@@ -32,7 +32,7 @@ services:
     container_name: astra_redis_prod
     restart: always
     ports:
-      - "6379:6379"
+      - "6378:6379"
     volumes:
       - redis_data_prod:/data
     deploy:
@@ -89,7 +89,7 @@ services:
     restart: always
     env_file: .env.docker
     expose:
-      - "8000"
+      - "8006"
     deploy:
       resources:
         limits:
@@ -141,7 +141,7 @@ services:
     container_name: astra_frontend_prod
     restart: always
     ports:
-      - "80:80"
+      - "8085:80"
     deploy:
       resources:
         limits:
@@ -275,7 +275,7 @@ services:
       - /sys:/sys:ro
       - /var/lib/docker:/var/lib/docker:ro
     ports:
-      - "8080:8080"
+      - "8086:8080"
     networks:
       - astra_network_prod
 
