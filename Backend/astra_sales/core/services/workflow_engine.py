@@ -32,17 +32,19 @@ class WorkflowEngine:
     }
 
     # Validation rules: "Users cannot manually skip stages"
-    # Stage order is PENDING_ENGG -> PENDING_COSTING -> SALES_TO_QUOTE -> PENDING_SALES -> QUOTE_SUBMITTED
+    # Validation rules: "Users cannot manually skip stages"
+    # Stage order is PENDING_ENGG -> PENDING_COSTING -> PENDING_SALES -> SALES_TO_QUOTE -> QUOTE_SUBMITTED
     # Other terminal or auxiliary statuses (ON_HOLD, OPEN_L1, WON, LOST, REGRETTED, QUOTE_REGRETTED)
     # can be transitioned to from SALES_TO_QUOTE, PENDING_SALES, or QUOTE_SUBMITTED.
     VALID_TRANSITIONS = {
         'Pending with Engg': {'Pending with Costing'},
-        'Pending with Costing': {'Sales to Quote', 'Pending with Engg'},
-        'Sales to Quote': {
-            'Pending with Sales', 'On Hold', 'Regretted', 'Open - L1', 'Won', 'Lost', 'Quote Regretted'
-        },
+        'Pending with Costing': {'Pending with Sales', 'Pending with Engg'},
         'Pending with Sales': {
-            'Quote Submitted', 'Pending with Engg', 'Pending with Costing', 'Sales to Quote'
+            'Sales to Quote', 'Pending with Costing', 'Pending with Engg'
+        },
+        'Sales to Quote': {
+            'Quote Submitted', 'Pending with Sales', 'Pending with Costing', 'Pending with Engg',
+            'On Hold', 'Regretted', 'Open - L1', 'Won', 'Lost', 'Quote Regretted'
         },
         'Quote Submitted': {
             'Pending with Sales', 'Sales to Quote', 'On Hold', 'Open - L1', 'Won', 'Lost', 'Regretted', 'Quote Regretted'
@@ -64,8 +66,8 @@ class WorkflowEngine:
         if old_status == new_status:
             return
 
-        # Superadmins/Admins can override manual transition constraints
-        if user and user.role in ['SUPERADMIN', 'ADMIN']:
+        # Superadmins/Admins/RFQ Trackers can override manual transition constraints
+        if user and user.role in ['SUPERADMIN', 'ADMIN', 'RFQ_TRACKER']:
             return
 
         # Check transition map
@@ -89,16 +91,16 @@ class WorkflowEngine:
                     "non_field_errors": "Cannot move to 'Pending with Costing'. Engineering Expected and Actual dates are mandatory."
                 })
 
-        elif old_status == 'Pending with Costing' and new_status == 'Sales to Quote':
+        elif old_status == 'Pending with Costing' and new_status == 'Pending with Sales':
             if not enquiry.ed_of_costing or not enquiry.actual_date_of_costing:
                 raise ValidationError({
-                    "non_field_errors": "Cannot move to 'Sales to Quote'. Costing Expected and Actual dates are mandatory."
+                    "non_field_errors": "Cannot move to 'Pending with Sales'. Costing Expected and Actual dates are mandatory."
                 })
 
-        elif old_status == 'Sales to Quote' and new_status == 'Pending with Sales':
+        elif old_status == 'Sales to Quote' and new_status == 'Quote Submitted':
             if not enquiry.quote_date or not enquiry.quote_value:
                 raise ValidationError({
-                    "non_field_errors": "Cannot move to 'Pending with Sales'. Quote Date and Quote Value are mandatory."
+                    "non_field_errors": "Cannot move to 'Quote Submitted'. Quote Date and Quote Value are mandatory."
                 })
 
     @classmethod
@@ -109,17 +111,26 @@ class WorkflowEngine:
         """
         current_status = enquiry.status
 
+        # In Costing stage or beyond, if Expected or Actual Date of Engineering is empty, revert to Pending with Engg
+        if current_status in ['Pending with Costing', 'Pending with Sales', 'Sales to Quote']:
+            if not enquiry.ed_of_engg or not enquiry.actual_date_of_engg:
+                return 'Pending with Engg'
+
         if current_status == 'Pending with Engg':
             if enquiry.ed_of_engg and enquiry.actual_date_of_engg:
                 return 'Pending with Costing'
 
         elif current_status == 'Pending with Costing':
             if enquiry.ed_of_costing and enquiry.actual_date_of_costing:
+                return 'Pending with Sales'
+
+        elif current_status == 'Pending with Sales':
+            if enquiry.ed_of_sales and enquiry.actual_date_of_sales:
                 return 'Sales to Quote'
 
         elif current_status == 'Sales to Quote':
             if enquiry.quote_date and enquiry.quote_value:
-                return 'Pending with Sales'
+                return 'Quote Submitted'
 
         return current_status
 
@@ -132,8 +143,8 @@ class WorkflowEngine:
         if not user:
             return
 
-        # Superadmins and Admins have full access and override permission restrictions
-        if user.role in ['SUPERADMIN', 'ADMIN']:
+        # Superadmins, Admins, and RFQ Trackers have full access to edit and remove all fields
+        if user.role in ['SUPERADMIN', 'ADMIN', 'RFQ_TRACKER']:
             return
 
         current_status = enquiry.status

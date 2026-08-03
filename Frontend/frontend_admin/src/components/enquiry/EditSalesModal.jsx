@@ -407,6 +407,7 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                         ) : enq?.status === 'Pending with Sales' ? (
                                             <>
                                                 <option value="Pending with Sales">Pending with Sales</option>
+                                                <option value="Sales to Quote">Sales to Quote</option>
                                                 <option value="Quote Submitted">Quote Submitted</option>
                                                 <option value="Pending with Costing">Pending with Costing</option>
                                                 <option value="Pending with Engg">Pending with Engg</option>
@@ -414,6 +415,7 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                         ) : (
                                             <>
                                                 <option value="Sales to Quote">Sales to Quote</option>
+                                                <option value="Pending with Sales">Pending with Sales</option>
                                                 <option value="On Hold">On Hold</option>
                                                 <option value="Regretted">Regretted</option>
                                                 <option value="Open - L1">Open - L1</option>

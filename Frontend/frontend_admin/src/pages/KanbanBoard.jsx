@@ -13,8 +13,8 @@ import { hasPermission, PERMISSIONS } from '../config/permissions';
 const PIPELINE_STAGES = [
     { id: 'Pending with Engg', label: 'Pending with Engg', color: '#3b82f6', bgLight: '#eff6ff' },
     { id: 'Pending with Costing', label: 'Pending with Costing', color: '#f59e0b', bgLight: '#fef3c7' },
-    { id: 'Sales to Quote', label: 'Sales to Quote', color: '#ec4899', bgLight: '#fdf2f8' },
     { id: 'Pending with Sales', label: 'Pending with Sales', color: '#8b5cf6', bgLight: '#f5f3ff' },
+    { id: 'Sales to Quote', label: 'Sales to Quote', color: '#ec4899', bgLight: '#fdf2f8' },
     { id: 'Quote Submitted', label: 'Quote Submitted', color: '#10b981', bgLight: '#ecfdf5' }
 ];
 

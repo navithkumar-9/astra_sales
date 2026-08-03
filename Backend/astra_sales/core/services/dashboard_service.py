@@ -73,7 +73,7 @@ class DashboardService:
             open_l1_count = statuses.get('Open - L1', 0)
             hold_count = statuses.get('On Hold', 0)
             quote_submitted_count = statuses.get('Quote Submitted', 0)
-            pending_count = total - won_count - lost_count - regretted_count
+            pending_count = total - won_count - lost_count - regretted_count - quote_submitted_count
             win_loss_denominator = won_count + lost_count + regretted_count
             win_rate = round((won_count / win_loss_denominator) * 100, 1) if win_loss_denominator else 0.0
             values = value_rows.get(rep.id, {})
@@ -123,11 +123,12 @@ class DashboardService:
 
         qs = Enquiry.objects.all()
         terminal_statuses = ['Won', 'Lost', 'Regretted', 'Quote Regretted']
+        non_pending_statuses = ['Won', 'Lost', 'Regretted', 'Quote Regretted', 'Quote Submitted']
         pipeline_stages = [
             'Pending with Engg',
             'Pending with Costing',
-            'Sales to Quote',
             'Pending with Sales',
+            'Sales to Quote',
             'Quote Submitted',
             'Open - L1',
             'Won',
@@ -139,7 +140,7 @@ class DashboardService:
 
         aggregates = qs.aggregate(
             total_enquiry_count=Count('id'),
-            overall_pending_count=Count('id', filter=~Q(status__in=terminal_statuses)),
+            overall_pending_count=Count('id', filter=~Q(status__in=non_pending_statuses)),
             quoted_90_days=Count('id', filter=~Q(status__in=terminal_statuses) & Q(rfq_date__lte=date_90_days_ago)),
             budgetary_count=Count('id', filter=Q(rfq_type__name__icontains='Budgetary')),
             open_l1_count=Count('id', filter=Q(status='Open - L1')),

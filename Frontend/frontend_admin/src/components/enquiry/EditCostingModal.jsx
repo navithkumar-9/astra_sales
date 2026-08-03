@@ -17,6 +17,9 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
     const [submitting, setSubmitting] = useState(false);
     const [salesReps, setSalesReps] = useState([]);
 
+    const [edOfEngg, setEdOfEngg] = useState('');
+    const [actualDateOfEngg, setActualDateOfEngg] = useState('');
+    const [enggRemarks, setEnggRemarks] = useState('');
     const [edOfCosting, setEdOfCosting] = useState('');
     const [actualDateOfCosting, setActualDateOfCosting] = useState('');
     const [costingRemarks, setCostingRemarks] = useState('');
@@ -36,6 +39,9 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
                 setPoFile(null);
                 setWasOpen(true);
             }
+            setEdOfEngg(enq.ed_of_engg || '');
+            setActualDateOfEngg(enq.actual_date_of_engg || '');
+            setEnggRemarks(enq.engg_remarks || '');
             setEdOfCosting(enq.ed_of_costing || '');
             setActualDateOfCosting(enq.actual_date_of_costing || '');
             setCostingRemarks(enq.costing_remarks || '');
@@ -68,8 +74,13 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
 
         setSubmitting(true);
         let targetStatus = status;
-        if (edOfCosting && actualDateOfCosting) {
-            targetStatus = 'Sales to Quote';
+        if (!edOfEngg || !actualDateOfEngg) {
+            targetStatus = 'Pending with Engg';
+            showToast('Expected or Actual Date of Engineering is empty. Moving record to Pending with Engg.', 'info');
+        } else if (edOfCosting && actualDateOfCosting) {
+            targetStatus = 'Pending with Sales';
+        } else {
+            targetStatus = 'Pending with Costing';
         }
 
         const payload = {
@@ -81,6 +92,9 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
             fg_type: enq.fg_type?.id,
             fg_details: enq.fg_details || [],
             sales_rep: parseInt(selectedSalesRep),
+            ed_of_engg: edOfEngg || null,
+            actual_date_of_engg: actualDateOfEngg || null,
+            engg_remarks: enggRemarks || '',
             ed_of_costing: edOfCosting || null,
             actual_date_of_costing: actualDateOfCosting || null,
             costing_remarks: costingRemarks || '',
@@ -331,37 +345,55 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
                                         onChange={(e) => setStatus(e.target.value)}
                                         disabled={!canEdit || viewOnly}
                                     >
+                                        <option value="Pending with Engg">Pending with Engg</option>
                                         <option value="Pending with Costing">Pending with Costing</option>
+                                        <option value="Pending with Sales">Pending with Sales</option>
                                         <option value="Sales to Quote">Sales to Quote</option>
                                     </select>
                                 </div>
                             </div>
 
-                            {/* Engineering Estimation Details (READ ONLY) */}
+                            {/* Engineering Estimation Details (EDITABLE) */}
                             <h6 className="font-weight-bold mb-3 pb-2 border-bottom" style={{ color: '#9a55ff', fontSize: '0.95rem' }}>Engineering Estimation Details</h6>
                             <div className="row g-3 mb-4">
                                 <div className="col-md-6">
-                                    <div className="enq-details-card bg-white border-0 shadow-sm">
-                                        <div className="enq-details-label">Expected Date of Engineering</div>
-                                        <div className="enq-details-value text-secondary" style={{ fontSize: '0.9rem' }}>
-                                            {enq.ed_of_engg || 'N/A'}
-                                        </div>
-                                    </div>
+                                    <label className="form-label font-weight-semibold text-secondary small uppercase" style={{ letterSpacing: '0.5px' }}>
+                                        Expected Date of Engineering <span className="text-danger">*</span>
+                                    </label>
+                                    <input
+                                        type="date"
+                                        className="form-control border-0 shadow-sm"
+                                        style={{ padding: '0.75rem 1rem', borderRadius: '10px' }}
+                                        value={edOfEngg}
+                                        onChange={(e) => setEdOfEngg(e.target.value)}
+                                        disabled={!canEdit || viewOnly}
+                                    />
                                 </div>
                                 <div className="col-md-6">
-                                    <div className="enq-details-card bg-white border-0 shadow-sm">
-                                        <div className="enq-details-label">Actual Date of Engineering</div>
-                                        <div className="enq-details-value text-secondary" style={{ fontSize: '0.9rem' }}>
-                                            {enq.actual_date_of_engg || 'N/A'}
-                                        </div>
-                                    </div>
+                                    <label className="form-label font-weight-semibold text-secondary small uppercase" style={{ letterSpacing: '0.5px' }}>
+                                        Actual Date of Engineering <span className="text-danger">*</span>
+                                    </label>
+                                    <input
+                                        type="date"
+                                        className="form-control border-0 shadow-sm"
+                                        style={{ padding: '0.75rem 1rem', borderRadius: '10px' }}
+                                        value={actualDateOfEngg}
+                                        onChange={(e) => setActualDateOfEngg(e.target.value)}
+                                        disabled={!canEdit || viewOnly}
+                                    />
                                 </div>
                             </div>
                             <div className="mb-4">
-                                <div className="enq-details-label">Engineering Remarks</div>
-                                <div className="enq-remarks-box bg-white border-0 shadow-sm rounded-lg" style={{ color: '#475569' }}>
-                                    {enq.engg_remarks || 'No engineering remarks recorded.'}
-                                </div>
+                                <label className="form-label font-weight-semibold text-secondary small uppercase" style={{ letterSpacing: '0.5px' }}>Engineering Remarks</label>
+                                <textarea
+                                    className="form-control border shadow-sm"
+                                    style={{ borderRadius: '10px', fontSize: '0.9rem', padding: '0.75rem' }}
+                                    rows="2"
+                                    value={enggRemarks}
+                                    onChange={(e) => setEnggRemarks(e.target.value)}
+                                    disabled={!canEdit || viewOnly}
+                                    placeholder="Enter engineering remarks..."
+                                />
                             </div>
 
                             {/* Costing Estimation Details (EDITABLE) */}

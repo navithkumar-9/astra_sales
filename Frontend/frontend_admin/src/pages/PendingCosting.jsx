@@ -18,7 +18,7 @@ const PendingCosting = () => {
     const isSuperAdmin = user?.role === 'SUPERADMIN';
     const isAdmin = user?.role === 'ADMIN';
     const isRfqTracker = user?.role === 'RFQ_TRACKER';
-    const canEdit = isRfqTracker; // RFQ trackers can edit, Admins/Superadmins only view
+    const canEdit = isRfqTracker || isAdmin || isSuperAdmin;
 
     const [enquiries, setEnquiries] = useState([]);
     const [loading, setLoading] = useState(true);
