@@ -205,6 +205,7 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true }) => {
                                     <option value="Sales to Quote">Sales to Quote</option>
                                     <option value="Pending with Sales">Pending with Sales</option>
                                     <option value="Quote Submitted">Quote Submitted</option>
+                                    <option value="Budgetary Quote">Budgetary Quote</option>
                                     <option value="On Hold">On Hold</option>
                                     <option value="Open - L1">Open - L1</option>
                                     <option value="Won">Won</option>

@@ -198,6 +198,8 @@ CORS_ALLOW_CREDENTIALS = True
 # ──────────────────────────────────────────────
 # Celery Configuration
 # ──────────────────────────────────────────────
+from kombu import Exchange, Queue
+
 CELERY_BROKER_URL = os.getenv(
     "CELERY_BROKER_URL", "amqp://guest:guest@localhost:5672//"
 )
@@ -207,13 +209,36 @@ CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = "UTC"
 
-# Celery Hardening
+# Celery Hardening & Performance
 CELERY_TASK_SOFT_TIME_LIMIT = 300          # 5 min soft limit (raises SoftTimeLimitExceeded)
 CELERY_TASK_TIME_LIMIT = 360               # 6 min hard kill
 CELERY_TASK_ACKS_LATE = True               # Acknowledge after execution, not before
 CELERY_TASK_REJECT_ON_WORKER_LOST = True   # Re-queue if worker crashes
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1      # Prevent greedy prefetching
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True  # Retry broker connection on boot
+
+# Queue Architecture & Routing
+default_exchange = Exchange("default", type="direct")
+email_exchange = Exchange("email", type="direct")
+
+CELERY_TASK_QUEUES = (
+    Queue("default", default_exchange, routing_key="default"),
+    Queue("email_high_priority", email_exchange, routing_key="email.high"),
+    Queue("email_bulk", email_exchange, routing_key="email.bulk"),
+    Queue("email_dlq", email_exchange, routing_key="email.dlq"),
+)
+CELERY_QUEUES = CELERY_TASK_QUEUES
+
+CELERY_TASK_DEFAULT_QUEUE = "default"
+CELERY_TASK_DEFAULT_EXCHANGE = "default"
+CELERY_TASK_DEFAULT_ROUTINGKEY = "default"
+
+CELERY_TASK_ROUTES = {
+    "core.tasks.mail_tasks.send_single_email_task": {"queue": "email_high_priority", "routing_key": "email.high"},
+    "core.tasks.mail_tasks.send_email_batch_task": {"queue": "email_bulk", "routing_key": "email.bulk"},
+    "core.tasks.mail_tasks.dispatch_campaign_task": {"queue": "email_bulk", "routing_key": "email.bulk"},
+    "core.tasks.mail_tasks.send_mail_all_task": {"queue": "email_bulk", "routing_key": "email.bulk"},
+}
 
 # ──────────────────────────────────────────────
 # Email Configuration
@@ -226,6 +251,7 @@ EMAIL_PORT = int(os.getenv("EMAIL_PORT", 1025))
 EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "False").lower() in ("true", "1", "yes")
+EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", 15))  # 15s socket timeout
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@astracrm.com")
 
 PROMETHEUS_EXPORT_MIGRATIONS = False

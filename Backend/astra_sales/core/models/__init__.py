@@ -11,22 +11,26 @@ from .audit import EnquiryAuditLog
 from .activity import Activity
 from .export_job import ExportJob
 from .notification import Notification
+from .email_template import EmailTemplate
+from .email_campaign import EmailCampaign
 from .email_log import EmailLog
 
 __all__ = [
-    'TimeStampedModel',
-    'Customer',
-    'Division',
-    'Enquiry',
-    'EnquiryFGDetail',
-    'FG',
-    'Mail',
-    'RFQ',
-    'SBU',
-    'User',
-    'EnquiryAuditLog',
-    'Activity',
-    'ExportJob',
-    'Notification',
-    'EmailLog',
+    "TimeStampedModel",
+    "Customer",
+    "Division",
+    "Enquiry",
+    "EnquiryFGDetail",
+    "FG",
+    "Mail",
+    "RFQ",
+    "SBU",
+    "User",
+    "EnquiryAuditLog",
+    "Activity",
+    "ExportJob",
+    "Notification",
+    "EmailTemplate",
+    "EmailCampaign",
+    "EmailLog",
 ]

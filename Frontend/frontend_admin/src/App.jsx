@@ -25,6 +25,7 @@ const Regretted = lazy(() => import('./pages/Regretted'));
 const Lost = lazy(() => import('./pages/Lost'));
 const Hold = lazy(() => import('./pages/Hold'));
 const QuotedOver90 = lazy(() => import('./pages/QuotedOver90'));
+const BudgetaryQuote = lazy(() => import('./pages/BudgetaryQuote'));
 const SalesRepPerformance = lazy(() => import('./pages/SalesRepPerformance'));
 
 const LoadingFallback = () => (
@@ -202,6 +203,16 @@ function App() {
                                 }
                             />
                             <Route
+                                path="/pipeline/budgetary-quote"
+                                element={
+                                    <ProtectedRoute>
+                                        <Layout>
+                                            <BudgetaryQuote />
+                                        </Layout>
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
                                 path="/sales-rep-performance"
                                 element={
                                     <ProtectedRoute>
@@ -212,10 +223,7 @@ function App() {
                                 }
                             />
                             <Route path="/" element={<Navigate to="/dashboard" replace />} />
-                            <Route
-                                path="*"
-                                element={<Navigate to="/login" replace />}
-                            />
+                            <Route path="*" element={<Navigate to="/login" replace />} />
                         </Routes>
                     </Suspense>
                 </BrowserRouter>

@@ -18,6 +18,13 @@ from core.views.enquiry_views import EnquiryViewSet
 from core.views.activity_views import ActivityViewSet
 from core.views.export_views import ExportJobAPIView, ExportJobDetailAPIView, ExportJobDownloadAPIView
 
+from core.views.email_views import (
+    EmailTemplateViewSet,
+    EmailCampaignViewSet,
+    EmailLogViewSet,
+    EmailAnalyticsView,
+)
+
 router = DefaultRouter()
 router.register('sbus', SBUViewSet, basename='sbu')
 router.register('divisions', DivisionViewSet, basename='division')
@@ -27,6 +34,9 @@ router.register('customers', CustomerViewSet, basename='customer')
 router.register('mails', MailViewSet, basename='mail')
 router.register('enquiries', EnquiryViewSet, basename='enquiry')
 router.register('activities', ActivityViewSet, basename='activity')
+router.register('email-templates', EmailTemplateViewSet, basename='email-template')
+router.register('email-campaigns', EmailCampaignViewSet, basename='email-campaign')
+router.register('email-logs', EmailLogViewSet, basename='email-log')
 
 from core.views.dashboard_views import DashboardStatsView, SalesRepPerformanceView
 
@@ -38,6 +48,7 @@ urlpatterns = [
     path('profile/', ProfileView.as_view(), name='profile'),
     path('dashboard/stats/', DashboardStatsView.as_view(), name='dashboard_stats'),
     path('dashboard/sales-rep-performance/', SalesRepPerformanceView.as_view(), name='sales_rep_performance'),
+    path('email-analytics/', EmailAnalyticsView.as_view(), name='email_analytics'),
     path('exports/', ExportJobAPIView.as_view(), name='exports_list_create'),
     path('exports/<int:pk>/', ExportJobDetailAPIView.as_view(), name='exports_detail'),
     path('exports/<int:pk>/download/', ExportJobDownloadAPIView.as_view(), name='exports_download'),

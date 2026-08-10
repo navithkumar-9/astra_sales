@@ -95,11 +95,15 @@ class EnquiryService:
             
             # Reset subsequent stage dates if moving backwards
             if new_status == 'Pending with Engg':
+                instance.ed_of_engg = None
+                instance.actual_date_of_engg = None
                 instance.ed_of_costing = None
                 instance.actual_date_of_costing = None
                 instance.ed_of_sales = None
                 instance.actual_date_of_sales = None
             elif new_status == 'Pending with Costing':
+                instance.ed_of_costing = None
+                instance.actual_date_of_costing = None
                 instance.ed_of_sales = None
                 instance.actual_date_of_sales = None
 

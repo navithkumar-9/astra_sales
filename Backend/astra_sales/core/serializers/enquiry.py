@@ -16,7 +16,7 @@ class EnquiryFGDetailSerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(required=False)
     class Meta:
         model = EnquiryFGDetail
-        fields = ['id', 'fg_part_no', 'description', 'qty']
+        fields = ['id', 'fg_part_no', 'description', 'qty', 'transcon_value', 'l1_value']
 
 
 class EnquirySerializer(serializers.ModelSerializer):

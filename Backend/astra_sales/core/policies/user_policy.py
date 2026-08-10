@@ -11,6 +11,7 @@ class UserAuthorizationPolicy:
             RoleChoices.SALES_REP,
         ),
         RoleChoices.ADMIN: (
+            RoleChoices.ADMIN,
             RoleChoices.RFQ_TRACKER,
             RoleChoices.SALES_REP,
         ),
@@ -54,9 +55,9 @@ class UserAuthorizationPolicy:
             return
 
         if requestor.role == RoleChoices.ADMIN:
-            if target_user.role in (RoleChoices.RFQ_TRACKER, RoleChoices.SALES_REP):
+            if target_user.role != RoleChoices.SUPERADMIN:
                 return
-            raise PermissionDenied("Admin can only delete RFQ Trackers or Sales Reps.")
+            raise PermissionDenied("Admin cannot delete Superadmin.")
 
         raise PermissionDenied("You do not have permission to delete users.")
 
@@ -68,8 +69,8 @@ class UserAuthorizationPolicy:
                 raise PermissionDenied("You cannot elevate yourself to Superadmin.")
             return
 
-        if target_user.role not in (RoleChoices.RFQ_TRACKER, RoleChoices.SALES_REP):
-            raise PermissionDenied("Admin can only manage RFQ Trackers or Sales Reps.")
+        if target_user.role == RoleChoices.SUPERADMIN:
+            raise PermissionDenied("Admin cannot modify Superadmin.")
 
-        if requested_role in (RoleChoices.SUPERADMIN, RoleChoices.ADMIN):
-            raise PermissionDenied("You cannot elevate users above your role.")
+        if requested_role == RoleChoices.SUPERADMIN:
+            raise PermissionDenied("You cannot elevate users to Superadmin.")

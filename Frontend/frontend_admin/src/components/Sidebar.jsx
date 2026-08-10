@@ -21,9 +21,10 @@ const Sidebar = () => {
         openL1Count: 0,
         wonCount: 0,
         regrettedCount: 0,
-                lostCount: 0,
+        lostCount: 0,
         holdCount: 0,
-        quoteSubmittedCount: 0
+        quoteSubmittedCount: 0,
+        budgetaryQuoteCount: 0
     });
 
     useEffect(() => {
@@ -37,9 +38,10 @@ const Sidebar = () => {
                         openL1Count: k.openL1Count || 0,
                         wonCount: k.wonCount || 0,
                         regrettedCount: k.regrettedCount || 0,
-                                                lostCount: k.lostCount || 0,
+                        lostCount: k.lostCount || 0,
                         holdCount: k.holdCount || 0,
-                        quoteSubmittedCount: k.totalQuotedRecords || 0
+                        quoteSubmittedCount: k.totalQuotedRecords || 0,
+                        budgetaryQuoteCount: k.budgetaryQuoteCount || 0
                     });
                 }
             } catch (err) {
@@ -57,12 +59,14 @@ const Sidebar = () => {
                 return counts.wonCount;
             case 'Regretted':
                 return counts.regrettedCount;
-                        case 'Lost':
+            case 'Lost':
                 return counts.lostCount;
             case 'On Hold':
                 return counts.holdCount;
             case 'Quote Submitted':
                 return counts.quoteSubmittedCount;
+            case 'Budgetary Quote':
+                return counts.budgetaryQuoteCount;
             default:
                 return null;
         }
@@ -177,6 +181,7 @@ const Sidebar = () => {
                 { path: '/pipeline/regretted', label: 'Regretted' },
                 { path: '/pipeline/lost', label: 'Lost' },
                 { path: '/pipeline/hold', label: 'On Hold' },
+                { path: '/pipeline/budgetary-quote', label: 'Budgetary Quote' },
             ]
         },
     ];

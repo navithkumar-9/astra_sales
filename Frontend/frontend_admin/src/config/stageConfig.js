@@ -4,6 +4,7 @@ export const STAGES = {
   SALES_TO_QUOTE: 'Sales to Quote',
   PENDING_SALES: 'Pending with Sales',
   QUOTE_SUBMITTED: 'Quote Submitted',
+  BUDGETARY_QUOTE: 'Budgetary Quote',
   ON_HOLD: 'On Hold',
   OPEN_L1: 'Open - L1',
   WON: 'Won',

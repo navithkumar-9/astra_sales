@@ -31,6 +31,12 @@ const STATUS_CONFIG = {
         border: '#bae6fd',
         label: 'Quote Submitted'
     },
+    'Budgetary Quote': {
+        bg: '#eef2ff',
+        color: '#4f46e5',
+        border: '#c7d2fe',
+        label: 'Budgetary Quote'
+    },
     'On Hold': {
         bg: '#fffbe6',
         color: '#d97706',

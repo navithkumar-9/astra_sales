@@ -56,6 +56,9 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
     const [clarificationFromCs, setClarificationFromCs] = useState('');
     const [remarks, setRemarks] = useState('');
 
+    // FG Details state for transcon/L1 value editing
+    const [fgDetails, setFgDetails] = useState([]);
+
     const [wasOpen, setWasOpen] = useState(false);
 
     useEffect(() => {
@@ -99,6 +102,13 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
             setClarificationFromCs(enq.clarification_from_cs || '');
             setRemarks(enq.remarks || '');
 
+            // Initialize FG Details with transcon/L1 values
+            setFgDetails((enq.fg_details || []).map(fg => ({
+                ...fg,
+                transcon_value: fg.transcon_value || '',
+                l1_value: fg.l1_value || '',
+            })));
+
             fetchMasterData();
         } else if (!show) {
             setWasOpen(false);
@@ -122,6 +132,63 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
         }
     };
 
+    // Helper: Update a single FG detail field
+    const updateFgField = (idx, field, value) => {
+        setFgDetails(prev => prev.map((fg, i) => i === idx ? { ...fg, [field]: value } : fg));
+    };
+
+    // Helper: Approve transcon value — sum (transcon_value × qty) across all rows → set Quote Value
+    const approveTransconValue = (idx) => {
+        const fg = fgDetails[idx];
+        if (!fg.transcon_value || !fg.qty) {
+            showToast('Transcon Value and Quantity are required.', 'warning');
+            return;
+        }
+        const totalQuoteValue = fgDetails.reduce((sum, item) => {
+            const tv = parseFloat(item.transcon_value) || 0;
+            const qty = parseInt(item.qty) || 0;
+            return sum + (tv * qty);
+        }, 0);
+        setQuoteValue(totalQuoteValue.toFixed(2));
+        showToast(`Quote Value updated to ₹${totalQuoteValue.toFixed(2)}`, 'success');
+    };
+
+    // Helper: Decline transcon value — clear the field
+    const declineTransconValue = (idx) => {
+        updateFgField(idx, 'transcon_value', '');
+        showToast('Transcon Value declined.', 'info');
+    };
+
+    // Helper: Approve L1 value — sum (l1_value × qty) across all rows → set Open-L1 Value and update Lost Value (Quote Value - Open-L1 Value)
+    const approveL1Value = (idx) => {
+        const fg = fgDetails[idx];
+        if (!fg.l1_value || !fg.qty) {
+            showToast('L1 Value and Quantity are required.', 'warning');
+            return;
+        }
+        const totalL1Value = fgDetails.reduce((sum, item) => {
+            const lv = parseFloat(item.l1_value) || 0;
+            const qty = parseInt(item.qty) || 0;
+            return sum + (lv * qty);
+        }, 0);
+        setOpenL1Value(totalL1Value.toFixed(2));
+
+        const currentQuoteVal = parseFloat(quoteValue) || 0;
+        if (currentQuoteVal > 0) {
+            const calculatedLost = Math.max(0, currentQuoteVal - totalL1Value);
+            setLostValue(calculatedLost.toFixed(2));
+            showToast(`Open-L1 Value set to ₹${totalL1Value.toFixed(2)} & Lost Value updated to ₹${calculatedLost.toFixed(2)}`, 'success');
+        } else {
+            showToast(`Open-L1 Value updated to ₹${totalL1Value.toFixed(2)}`, 'success');
+        }
+    };
+
+    // Helper: Decline L1 value — clear the field
+    const declineL1Value = (idx) => {
+        updateFgField(idx, 'l1_value', '');
+        showToast('L1 Value declined.', 'info');
+    };
+
     const handleSave = async (e) => {
         e.preventDefault();
         if (!selectedSalesRep) {
@@ -142,7 +209,14 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
             rfq_due_date: rfqDueDate || enq.rfq_due_date,
             rfq_type: enq.rfq_type?.id,
             fg_type: enq.fg_type?.id,
-            fg_details: enq.fg_details || [],
+            fg_details: fgDetails.map(fg => ({
+                id: fg.id,
+                fg_part_no: fg.fg_part_no,
+                description: fg.description,
+                qty: fg.qty,
+                transcon_value: fg.transcon_value || null,
+                l1_value: fg.l1_value || null,
+            })),
             ed_of_engg: edOfEngg || null,
             actual_date_of_engg: actualDateOfEngg || null,
             engg_remarks: enggRemarks || '',
@@ -397,6 +471,7 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                         {enq?.status === 'Quote Submitted' ? (
                                             <>
                                                 <option value="Quote Submitted">Quote Submitted</option>
+                                                <option value="Budgetary Quote">Budgetary Quote</option>
                                                 <option value="Open - L1">Open - L1</option>
                                                 <option value="Won">Won</option>
                                                 <option value="Lost">Lost</option>
@@ -409,13 +484,18 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                                 <option value="Pending with Sales">Pending with Sales</option>
                                                 <option value="Sales to Quote">Sales to Quote</option>
                                                 <option value="Quote Submitted">Quote Submitted</option>
+                                                <option value="Budgetary Quote">Budgetary Quote</option>
                                                 <option value="Pending with Costing">Pending with Costing</option>
                                                 <option value="Pending with Engg">Pending with Engg</option>
                                             </>
                                         ) : (
                                             <>
                                                 <option value="Sales to Quote">Sales to Quote</option>
+                                                <option value="Quote Submitted">Quote Submitted</option>
+                                                <option value="Budgetary Quote">Budgetary Quote</option>
                                                 <option value="Pending with Sales">Pending with Sales</option>
+                                                <option value="Pending with Costing">Pending with Costing</option>
+                                                <option value="Pending with Engg">Pending with Engg</option>
                                                 <option value="On Hold">On Hold</option>
                                                 <option value="Regretted">Regretted</option>
                                                 <option value="Open - L1">Open - L1</option>
@@ -532,7 +612,7 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                 </div>
                             </div>
 
-                            {/* Finished Goods Details (READ ONLY) */}
+                            {/* Finished Goods Details with Transcon & L1 Value */}
                             <div className="mb-4">
                                 <div className="enq-details-label">Finished Goods (FG) Details</div>
                                 <div className="table-responsive bg-white rounded-lg shadow-sm border-0">
@@ -541,20 +621,94 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                             <tr>
                                                 <th className="ps-3 text-secondary py-2 border-0" style={{ fontSize: '0.75rem' }}>FG Part No</th>
                                                 <th className="text-secondary py-2 border-0" style={{ fontSize: '0.75rem' }}>Description</th>
-                                                <th className="text-secondary pe-3 text-end py-2 border-0" style={{ fontSize: '0.75rem' }}>Quantity</th>
+                                                <th className="text-secondary text-end py-2 border-0" style={{ fontSize: '0.75rem' }}>Qty</th>
+                                                <th className="text-secondary text-center py-2 border-0" style={{ fontSize: '0.75rem', minWidth: '160px' }}>Transcon Value (₹)</th>
+                                                <th className="text-secondary text-center py-2 border-0" style={{ fontSize: '0.75rem', width: '80px' }}>Action</th>
+                                                <th className="text-secondary text-center py-2 border-0" style={{ fontSize: '0.75rem', minWidth: '160px' }}>L1 Value (₹)</th>
+                                                <th className="text-secondary text-center pe-3 py-2 border-0" style={{ fontSize: '0.75rem', width: '80px' }}>Action</th>
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {enq.fg_details?.length === 0 ? (
+                                            {fgDetails.length === 0 ? (
                                                 <tr>
-                                                    <td colSpan="3" className="text-center p-3 text-muted">No FG details associated.</td>
+                                                    <td colSpan="7" className="text-center p-3 text-muted">No FG details associated.</td>
                                                 </tr>
                                             ) : (
-                                                enq.fg_details?.map((detail, idx) => (
+                                                fgDetails.map((detail, idx) => (
                                                     <tr key={detail.id || idx}>
                                                         <td className="ps-3 font-weight-semibold text-dark py-2 border-0" style={{ fontSize: '0.85rem' }}>{detail.fg_part_no}</td>
                                                         <td className="text-muted py-2 border-0" style={{ fontSize: '0.85rem' }}>{detail.description || 'N/A'}</td>
-                                                        <td className="pe-3 text-end font-weight-bold py-2 border-0" style={{ fontSize: '0.85rem' }}>{detail.qty}</td>
+                                                        <td className="text-end font-weight-bold py-2 border-0" style={{ fontSize: '0.85rem' }}>{detail.qty}</td>
+                                                        <td className="text-center py-1 border-0">
+                                                            <input
+                                                                type="number"
+                                                                className="form-control form-control-sm text-center"
+                                                                style={{ borderRadius: '8px', fontSize: '0.85rem', maxWidth: '140px', margin: '0 auto' }}
+                                                                value={detail.transcon_value}
+                                                                onChange={(e) => updateFgField(idx, 'transcon_value', e.target.value)}
+                                                                disabled={!canEdit || viewOnly}
+                                                                placeholder="0.00"
+                                                            />
+                                                        </td>
+                                                        <td className="text-center py-1 border-0">
+                                                            <div className="d-flex gap-1 justify-content-center">
+                                                                <button
+                                                                    type="button"
+                                                                    className="btn btn-sm btn-outline-success"
+                                                                    style={{ borderRadius: '50%', width: '28px', height: '28px', padding: 0, fontSize: '0.85rem' }}
+                                                                    onClick={() => approveTransconValue(idx)}
+                                                                    disabled={!canEdit || viewOnly}
+                                                                    title="Approve: Update Quote Value"
+                                                                >
+                                                                    ✓
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    className="btn btn-sm btn-outline-danger"
+                                                                    style={{ borderRadius: '50%', width: '28px', height: '28px', padding: 0, fontSize: '0.85rem' }}
+                                                                    onClick={() => declineTransconValue(idx)}
+                                                                    disabled={!canEdit || viewOnly}
+                                                                    title="Decline: Clear Transcon Value"
+                                                                >
+                                                                    ✗
+                                                                </button>
+                                                            </div>
+                                                        </td>
+                                                        <td className="text-center py-1 border-0">
+                                                            <input
+                                                                type="number"
+                                                                className="form-control form-control-sm text-center"
+                                                                style={{ borderRadius: '8px', fontSize: '0.85rem', maxWidth: '140px', margin: '0 auto' }}
+                                                                value={detail.l1_value}
+                                                                onChange={(e) => updateFgField(idx, 'l1_value', e.target.value)}
+                                                                disabled={!canEdit || viewOnly}
+                                                                placeholder="0.00"
+                                                            />
+                                                        </td>
+                                                        <td className="text-center pe-3 py-1 border-0">
+                                                            <div className="d-flex gap-1 justify-content-center">
+                                                                <button
+                                                                    type="button"
+                                                                    className="btn btn-sm btn-outline-success"
+                                                                    style={{ borderRadius: '50%', width: '28px', height: '28px', padding: 0, fontSize: '0.85rem' }}
+                                                                    onClick={() => approveL1Value(idx)}
+                                                                    disabled={!canEdit || viewOnly}
+                                                                    title="Approve: Update Open-L1 Value"
+                                                                >
+                                                                    ✓
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    className="btn btn-sm btn-outline-danger"
+                                                                    style={{ borderRadius: '50%', width: '28px', height: '28px', padding: 0, fontSize: '0.85rem' }}
+                                                                    onClick={() => declineL1Value(idx)}
+                                                                    disabled={!canEdit || viewOnly}
+                                                                    title="Decline: Clear L1 Value"
+                                                                >
+                                                                    ✗
+                                                                </button>
+                                                            </div>
+                                                        </td>
                                                     </tr>
                                                 ))
                                             )}

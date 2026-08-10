@@ -122,7 +122,7 @@ services:
     environment:
       - PYTHONDONTWRITEBYTECODE=1
       - SKIP_MIGRATIONS=1
-    command: celery -A astra_sales worker --loglevel=info
+    command: celery -A astra_sales worker -Q default,email_high_priority,email_bulk,email_dlq --loglevel=info
     volumes:
       - ./Backend/astra_sales:/app
     deploy:

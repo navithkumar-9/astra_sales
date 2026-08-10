@@ -141,15 +141,9 @@ const TeamList = () => {
 
     // Filter roles options creator can assign
     const getAllowedRoles = () => {
-        if (isSuperAdmin) {
+        if (isSuperAdmin || isAdmin) {
             return [
                 { value: 'ADMIN', label: 'Admin' },
-                { value: 'RFQ_TRACKER', label: 'RFQ Tracker' },
-                { value: 'SALES_REP', label: 'Sales Rep' },
-            ];
-        }
-        if (isAdmin) {
-            return [
                 { value: 'RFQ_TRACKER', label: 'RFQ Tracker' },
                 { value: 'SALES_REP', label: 'Sales Rep' },
             ];
@@ -189,14 +183,15 @@ const TeamList = () => {
 
     return (
         <div className="page container-fluid px-4 py-4">
-            <div className="page-header d-flex justify-content-between align-items-center mb-4">
+            <div className="page-header d-flex justify-content-between align-items-center mb-4" style={{ background: 'linear-gradient(135deg, #ffffff 0%, #f8f5ff 100%)', padding: '1.5rem', borderRadius: '16px', boxShadow: '0 4px 20px rgba(154, 85, 255, 0.08)' }}>
                 <div>
-                    <h1 className="page-title h3 font-weight-bold mb-1">Team Members</h1>
-                    <p className="page-subtitle text-muted mb-0">Manage user accounts and roles permissions</p>
+                    <h1 className="page-title h3 font-weight-bold mb-1" style={{ color: '#2a1b4e', letterSpacing: '-0.5px' }}>Team Members</h1>
+                    <p className="page-subtitle text-muted mb-0" style={{ fontSize: '0.9rem' }}>Manage user accounts and role permissions</p>
                 </div>
                 <button 
-                    className="btn btn-gradient-primary d-flex align-items-center gap-2 border-0 shadow-sm" 
+                    className="btn btn-gradient-primary d-flex align-items-center gap-2 border-0 shadow-sm rounded-pill px-4" 
                     onClick={() => navigate('/create-member')}
+                    style={{ background: 'linear-gradient(135deg, #da8cff 0%, #9a55ff 100%)' }}
                 >
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                         <line x1="12" y1="5" x2="12" y2="19" />

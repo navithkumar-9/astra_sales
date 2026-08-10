@@ -28,7 +28,7 @@ class WorkflowEngine:
     ALL_STATUSES = {
         'Pending with Engg', 'Pending with Costing', 'Sales to Quote',
         'Pending with Sales', 'Quote Submitted', 'On Hold', 'Open - L1',
-        'Won', 'Lost', 'Regretted', 'Quote Regretted'
+        'Won', 'Lost', 'Regretted', 'Quote Regretted', 'Budgetary Quote'
     }
 
     # Validation rules: "Users cannot manually skip stages"
@@ -44,10 +44,10 @@ class WorkflowEngine:
         },
         'Sales to Quote': {
             'Quote Submitted', 'Pending with Sales', 'Pending with Costing', 'Pending with Engg',
-            'On Hold', 'Regretted', 'Open - L1', 'Won', 'Lost', 'Quote Regretted'
+            'On Hold', 'Regretted', 'Open - L1', 'Won', 'Lost', 'Quote Regretted', 'Budgetary Quote'
         },
         'Quote Submitted': {
-            'Pending with Sales', 'Sales to Quote', 'On Hold', 'Open - L1', 'Won', 'Lost', 'Regretted', 'Quote Regretted'
+            'Pending with Sales', 'Sales to Quote', 'On Hold', 'Open - L1', 'Won', 'Lost', 'Regretted', 'Quote Regretted', 'Budgetary Quote'
         },
         'On Hold': ALL_STATUSES,
         'Open - L1': ALL_STATUSES,
@@ -55,6 +55,7 @@ class WorkflowEngine:
         'Lost': ALL_STATUSES,
         'Regretted': ALL_STATUSES,
         'Quote Regretted': ALL_STATUSES,
+        'Budgetary Quote': ALL_STATUSES,
     }
 
     @classmethod
@@ -115,6 +116,11 @@ class WorkflowEngine:
         if current_status in ['Pending with Costing', 'Pending with Sales', 'Sales to Quote']:
             if not enquiry.ed_of_engg or not enquiry.actual_date_of_engg:
                 return 'Pending with Engg'
+
+        # In Sales stage or beyond, if Expected or Actual Date of Costing is empty, revert to Pending with Costing
+        if current_status in ['Pending with Sales', 'Sales to Quote']:
+            if not enquiry.ed_of_costing or not enquiry.actual_date_of_costing:
+                return 'Pending with Costing'
 
         if current_status == 'Pending with Engg':
             if enquiry.ed_of_engg and enquiry.actual_date_of_engg:
@@ -183,7 +189,7 @@ class WorkflowEngine:
         # 4. Pending with Sales & Quote Submitted
         # Engineering: Edit (RFQ_TRACKER, SALES_REP) | Costing: Edit (RFQ_TRACKER, SALES_REP) | Sales: Edit (RFQ_TRACKER, SALES_REP)
         # All info can be edited by RFQ_TRACKER and SALES_REP.
-        elif current_status in ['Pending with Sales', 'Quote Submitted']:
+        elif current_status in ['Pending with Sales', 'Quote Submitted', 'Budgetary Quote']:
             if user.role not in ['RFQ_TRACKER', 'SALES_REP']:
                 cls.check_modified_fields(validated_data, enquiry, cls.ENGINEERING_FIELDS | cls.COSTING_FIELDS | cls.SALES_FIELDS, "Only Sales Reps and RFQ Trackers can edit fields in this stage.")
 

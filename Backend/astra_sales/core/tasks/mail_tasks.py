@@ -1,18 +1,138 @@
 import logging
+import os
+from typing import List, Optional
 from celery import shared_task
 from smtplib import SMTPException
 
+from core.services.email_service import EmailService
+from core.services.campaign_service import CampaignService
+from core.services.report_service import ReportService
+from django.utils import timezone
+
 logger = logging.getLogger(__name__)
 
-# Cooldown key prefix for idempotency
 MAIL_COOLDOWN_CACHE_KEY = "mail_report_cooldown"
 MAIL_COOLDOWN_SECONDS = 60
 
 
 @shared_task(
+    name="core.tasks.mail_tasks.send_single_email_task",
+    bind=True,
+    autoretry_for=(ConnectionError, OSError, TimeoutError),
+    retry_backoff=15,
+    retry_backoff_max=180,
+    retry_jitter=True,
+    max_retries=3,
+    soft_time_limit=120,
+    time_limit=150,
+    acks_late=True,
+    reject_on_worker_lost=True,
+)
+def send_single_email_task(
+    self,
+    recipient_email: str,
+    subject: str,
+    body_html: str,
+    body_text: str = "",
+    triggered_by_id: Optional[int] = None,
+    campaign_id: Optional[int] = None,
+):
+    """
+    High-priority Celery task for single transactional emails.
+    Routed to high_priority queue.
+    Retries transient errors only with exponential backoff.
+    """
+    try:
+        log_entry = EmailService.send_single_email(
+            recipient_email=recipient_email,
+            subject=subject,
+            body_html=body_html,
+            body_text=body_text,
+            triggered_by_id=triggered_by_id,
+            campaign_id=campaign_id,
+        )
+        return f"Successfully sent single email to {recipient_email} log_id={log_entry.id}"
+    except Exception as exc:
+        if EmailService.is_transient_error(exc) and self.request.retries < self.max_retries:
+            logger.warning(f"Transient error sending single email to {recipient_email}. Retrying task...")
+            raise self.retry(exc=exc)
+        logger.error(f"Permanent or exhausted failure sending email to {recipient_email}: {exc}")
+        raise
+
+
+@shared_task(
+    name="core.tasks.mail_tasks.send_email_batch_task",
+    bind=True,
+    autoretry_for=(ConnectionError, OSError, TimeoutError),
+    retry_backoff=30,
+    retry_backoff_max=300,
+    retry_jitter=True,
+    max_retries=3,
+    soft_time_limit=300,
+    time_limit=360,
+    acks_late=True,
+    reject_on_worker_lost=True,
+)
+def send_email_batch_task(self, log_ids: List[int], batch_id: str):
+    """
+    Bulk worker task processing a chunk of pre-logged email records.
+    Uses pooled SMTP connections and bulk DB updates.
+    """
+    try:
+        worker_id = f"worker-{os.getpid()}"
+        logger.info(f"Worker {worker_id} processing batch_id={batch_id} with {len(log_ids)} log records.")
+
+        from core.models.email_log import EmailLog
+        first_log = EmailLog.objects.filter(id__in=log_ids, campaign__isnull=False).select_related("campaign").first()
+
+        attachments = []
+        if first_log and first_log.campaign and first_log.campaign.attachment_path:
+            attachments.append(first_log.campaign.attachment_path)
+
+        res = EmailService.send_batch_emails(log_ids=log_ids, batch_id=batch_id, attachments=attachments)
+
+        if first_log and first_log.campaign:
+            CampaignService.update_campaign_statistics(first_log.campaign.id)
+
+        msg = f"Batch {batch_id} chunk complete: sent={res['sent']}, failed={res['failed']}"
+        logger.info(msg)
+        return msg
+
+    except Exception as exc:
+        if EmailService.is_transient_error(exc) and self.request.retries < self.max_retries:
+            logger.warning(f"Transient batch failure for batch_id={batch_id}. Retrying...")
+            raise self.retry(exc=exc)
+        logger.error(f"Permanent failure for batch_id={batch_id}: {exc}")
+        raise
+
+
+@shared_task(
+    name="core.tasks.mail_tasks.dispatch_campaign_task",
+    bind=True,
+    soft_time_limit=300,
+    time_limit=360,
+    acks_late=True,
+)
+def dispatch_campaign_task(self, campaign_id: int):
+    """
+    Orchestrator task that streams campaign recipients, creates log records in bulk,
+    and dispatches chunked batch tasks asynchronously.
+    """
+    try:
+        logger.info(f"Dispatching campaign_id={campaign_id}")
+        result = CampaignService.process_campaign_chunks(campaign_id=campaign_id)
+        return f"Campaign {campaign_id} dispatched: total={result['total']}, chunks={result['dispatched_chunks']}"
+    except Exception as e:
+        logger.exception(f"Failed to dispatch campaign_id={campaign_id}: {e}")
+        from core.models.email_campaign import EmailCampaign
+        EmailCampaign.objects.filter(pk=campaign_id).update(status=EmailCampaign.Status.FAILED, updated_at=timezone.now())
+        raise
+
+
+@shared_task(
     name="core.tasks.mail_tasks.send_mail_all_task",
     bind=True,
-    autoretry_for=(SMTPException, ConnectionError, OSError),
+    autoretry_for=(ConnectionError, OSError, TimeoutError),
     retry_backoff=30,
     retry_backoff_max=300,
     retry_jitter=True,
@@ -26,65 +146,43 @@ def send_mail_all_task(self, triggered_by_id=None):
     """
     Production-hardened Celery task to send CRM pipeline report
     to all registered email addresses.
-
-    Fixes applied:
-    - Bug #1:  Individual emails per recipient (no shared TO header)
-    - Bug #2:  Auto-retry with exponential backoff for SMTP failures
-    - Bug #3:  Soft/hard time limits to prevent worker exhaustion
-    - Bug #4:  Streaming queryset via iterator()
-    - Bug #5:  Full audit trail via EmailLog model
-    - Bug #7:  Uses cached dashboard KPIs when available
-    - Bug #8:  Bare 'raise' preserves traceback
-    - Bug #10: SMTP connection pooling via get_connection()
-    - Bug #11: Rate limiting with batch sleep intervals
     """
-    from core.services.email_service import EmailService
-    from core.services.report_service import ReportService
-    from django.utils import timezone
-
     try:
-        # Generate unique batch ID for this run
         batch_id = EmailService.generate_batch_id()
         logger.info(f"Starting mail report task. batch_id={batch_id}")
 
-        # Get recipients
         recipients = EmailService.get_all_recipient_emails()
         if not recipients:
             logger.info("No registered email addresses found.")
             return "No recipients found."
 
-        # Step 1: Generate latest report attachment
         attachments = []
         try:
             report_path = ReportService.generate_latest_rfq_report()
             attachments.append(report_path)
             logger.info(f"Successfully generated RFQ report: {report_path}")
         except Exception as e:
-            # Log failure but continue with email dispatch (graceful fallback)
             logger.exception("Failed to generate RFQ report attachment. Dispatching email summary without attachment.")
 
-        # Step 2: Compose report
         subject = f"RFQ Update - {timezone.now().strftime('%d-%m-%Y')}"
         body = EmailService.compose_crm_report_body()
 
-        # Step 3: Send with connection pooling, rate limiting, and logging
-        result = EmailService.send_bulk_report(
+        # Step 1: Create campaign to track progress with generated CSV report attachment
+        campaign = CampaignService.create_campaign(
+            name=f"CRM Report - {timezone.now().strftime('%d-%m-%Y %H:%M')}",
             subject=subject,
-            body=body,
-            recipients=recipients,
-            batch_id=batch_id,
-            triggered_by_id=triggered_by_id,
-            attachments=attachments,
+            body_html=body,
+            created_by_id=triggered_by_id,
+            attachment_path=report_path if attachments else "",
         )
 
-        msg = (
-            f"Batch {batch_id} complete: "
-            f"sent={result['sent']}, failed={result['failed']}, "
-            f"total={len(recipients)}"
-        )
+        # Step 2: Dispatch chunked campaign
+        CampaignService.execute_campaign_async(campaign.id)
+
+        msg = f"Report campaign id={campaign.id} queued successfully for {len(recipients)} recipients."
         logger.info(msg)
         return msg
 
     except Exception:
         logger.exception("Error executing send_mail_all_task")
-        raise  # Bug #8 fix: bare raise preserves traceback
+        raise

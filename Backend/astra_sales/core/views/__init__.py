@@ -1,3 +1,13 @@
-# Views package
-# Import viewsets/views here as they are created.
-# Views should be thin controllers that delegate to services (SRP).
+from .email_views import (
+    EmailTemplateViewSet,
+    EmailCampaignViewSet,
+    EmailLogViewSet,
+    EmailAnalyticsView,
+)
+
+__all__ = [
+    "EmailTemplateViewSet",
+    "EmailCampaignViewSet",
+    "EmailLogViewSet",
+    "EmailAnalyticsView",
+]

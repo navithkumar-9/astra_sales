@@ -48,6 +48,7 @@ class Enquiry(TimeStampedModel):
         LOST = 'Lost', 'Lost'
         REGRETTED = 'Regretted', 'Regretted'
         QUOTE_REGRETTED = 'Quote Regretted', 'Quote Regretted'
+        BUDGETARY_QUOTE = 'Budgetary Quote', 'Budgetary Quote'
 
     status = models.CharField(
         max_length=50,
@@ -174,6 +175,8 @@ class EnquiryFGDetail(models.Model):
     fg_part_no = models.CharField(max_length=100)
     description = models.TextField(blank=True, default='')
     qty = models.IntegerField()
+    transcon_value = models.DecimalField(max_digits=15, decimal_places=2, blank=True, null=True)
+    l1_value = models.DecimalField(max_digits=15, decimal_places=2, blank=True, null=True)
 
     class Meta:
         db_table = 'enquiry_fg_details'

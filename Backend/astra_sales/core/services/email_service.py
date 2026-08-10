@@ -1,172 +1,278 @@
 import logging
+import socket
 import time
 import uuid
-from typing import List, Optional
+from smtplib import (
+    SMTPException,
+    SMTPResponseException,
+    SMTPServerDisconnected,
+    SMTPConnectError,
+    SMTPHeloError,
+    SMTPAuthenticationError,
+)
+from typing import List, Optional, Tuple, Dict, Any
 
-from django.core.mail import get_connection, EmailMessage
 from django.conf import settings
+from django.core.mail import get_connection, EmailMessage
+from django.template.loader import render_to_string
 from django.utils import timezone
 
-from core.models.mail import Mail
 from core.models.email_log import EmailLog
+from core.models.mail import Mail
 from core.services.dashboard_service import DashboardService
 from core.services.cache_service import CacheService
+from core.services.template_service import TemplateService
 
 logger = logging.getLogger(__name__)
 
-# Rate limit: max emails per batch before sleeping
-BATCH_SIZE = 25
-BATCH_SLEEP_SECONDS = 2  # Sleep between batches to respect SMTP rate limits
+# Batching & Rate Limiting constants
+DEFAULT_BATCH_SIZE = 50
+BATCH_SLEEP_SECONDS = 1.0  # Pause between batches to respect provider rate limits
 
 
 class EmailService:
     """
-    Dedicated service for composing and sending emails.
-    Handles connection pooling, batching, rate limiting, logging, and error handling.
-    Follows Single Responsibility Principle (SRP) and Dependency Inversion Principle (DIP).
+    Core Email Delivery Service.
+    Handles connection pooling, SMTP error classification (transient vs permanent),
+    header injection prevention, bulk database status updates, and logging telemetry.
+    Follows Single Responsibility Principle (SRP) and Open/Closed Principle (OCP).
     """
 
     @staticmethod
     def generate_batch_id() -> str:
-        """Generate a unique batch ID for a group of emails."""
+        """Generate a unique batch ID for grouping email logs."""
         return uuid.uuid4().hex
+
+    @staticmethod
+    def is_transient_error(exc: Exception) -> bool:
+        """
+        Classify if an exception is transient (retryable) or permanent (non-retryable).
+        Transient errors: 4xx SMTP codes, socket timeouts, connection reset, temporary network issues.
+        Permanent errors: 5xx SMTP codes (550 User Unknown, 554 Invalid Recipient), authentication errors.
+        """
+        if isinstance(exc, (SMTPAuthenticationError, SMTPHeloError)):
+            return False
+
+        if isinstance(exc, SMTPResponseException):
+            code = getattr(exc, "smtp_code", 0)
+            if 500 <= code < 600:
+                return False
+            if 400 <= code < 500:
+                return True
+
+        if isinstance(exc, (SMTPServerDisconnected, SMTPConnectError, socket.timeout, ConnectionResetError, TimeoutError)):
+            return True
+
+        if isinstance(exc, SMTPException):
+            return True
+
+        if isinstance(exc, (socket.error, ConnectionError, TimeoutError, OSError)):
+            return True
+
+        return False
 
     @staticmethod
     def compose_crm_report_body() -> str:
         """
-        Compile the CRM KPI report body.
-        Uses cached dashboard data when available to avoid heavy re-computation.
+        Compile the CRM KPI report HTML body.
+        Uses cached dashboard stats when available to avoid database load.
         """
-        from django.template.loader import render_to_string
         from core.models.enquiry import Enquiry
-        
-        # Try cache first, fall back to live computation
+
         stats = CacheService.get_dashboard_stats()
         if not stats:
             stats = DashboardService.calculate_stats()
 
-        kpis = stats.get('kpis', {})
-        
-        # Query open enquiries to display in the email template table
-        terminal_statuses = ['Won', 'Lost', 'Regretted', 'Quote Regretted']
-        enquiries = Enquiry.objects.exclude(status__in=terminal_statuses).order_by('-created_at').select_related(
-            'customer', 'sbu', 'division', 'rfq_type', 'fg_type', 'sales_rep'
+        kpis = stats.get("kpis", {})
+
+        terminal_statuses = ["Won", "Lost", "Regretted", "Quote Regretted"]
+        enquiries = Enquiry.objects.exclude(status__in=terminal_statuses).order_by("-created_at").select_related(
+            "customer", "sbu", "division", "rfq_type", "fg_type", "sales_rep"
         )
 
         context = {
-            'kpis': kpis,
-            'current_date': timezone.now().strftime("%d-%m-%Y"),
-            'enquiries': enquiries,
+            "kpis": kpis,
+            "current_date": timezone.now().strftime("%d-%m-%Y"),
+            "enquiries": enquiries,
         }
-        
-        return render_to_string('emails/crm_report.html', context)
+        return render_to_string("emails/crm_report.html", context)
 
     @staticmethod
     def get_all_recipient_emails() -> List[str]:
         """
-        Retrieve all registered email addresses using iterator() for memory efficiency.
-        Returns a list since we need to iterate multiple times.
+        Retrieve all active email recipients using streaming iterator() for memory efficiency.
         """
         return list(
-            Mail.objects.values_list('email', flat=True).iterator(chunk_size=500)
+            Mail.objects.values_list("email", flat=True).iterator(chunk_size=500)
         )
 
-    @staticmethod
-    def send_bulk_report(
+    @classmethod
+    def send_single_email(
+        cls,
+        recipient_email: str,
         subject: str,
-        body: str,
-        recipients: List[str],
-        batch_id: str,
+        body_html: str,
+        body_text: str = "",
         triggered_by_id: Optional[int] = None,
-        attachments: Optional[List[str]] = None
-    ) -> dict:
+        campaign_id: Optional[int] = None,
+        attachments: Optional[List[str]] = None,
+        connection=None,
+    ) -> EmailLog:
         """
-        Send individual emails to each recipient using SMTP connection pooling.
-        Each recipient gets their own email (Bug #1 fix: no shared TO header).
-        Sends in batches with sleep intervals for rate limiting (Bug #11 fix).
-        Logs every email to EmailLog (Bug #5 fix).
+        Send a single transactional email.
+        Sanitizes headers to prevent header injection attacks.
+        Returns the updated EmailLog record.
+        """
+        clean_subject = TemplateService.sanitize_header_value(subject)
+        clean_recipient = TemplateService.sanitize_header_value(recipient_email)
+        from_email = settings.DEFAULT_FROM_EMAIL or "no-reply@astracrm.com"
+        batch_id = cls.generate_batch_id()
 
-        Returns: dict with 'sent' and 'failed' counts.
+        log_entry = EmailLog.objects.create(
+            recipient_email=clean_recipient,
+            subject=clean_subject,
+            status=EmailLog.Status.SENDING,
+            triggered_by_id=triggered_by_id,
+            campaign_id=campaign_id,
+            batch_id=batch_id,
+            started_at=timezone.now(),
+        )
+
+        close_connection = False
+        if connection is None:
+            connection = get_connection(fail_silently=False, timeout=getattr(settings, "EMAIL_TIMEOUT", 15))
+            connection.open()
+            close_connection = True
+
+        start_time = time.time()
+        try:
+            msg = EmailMessage(
+                subject=clean_subject,
+                body=body_html or body_text,
+                from_email=from_email,
+                to=[clean_recipient],
+                connection=connection,
+            )
+            msg.content_subtype = "html" if body_html else "plain"
+
+            if attachments:
+                from core.services.attachment_service import AttachmentService
+                for attach_path in attachments:
+                    try:
+                        AttachmentService.attach_file(msg, attach_path)
+                    except Exception as ae:
+                        logger.error(f"Failed to attach {attach_path}: {ae}")
+
+            msg.send(fail_silently=False)
+
+            duration_ms = int((time.time() - start_time) * 1000)
+            log_entry.status = EmailLog.Status.SENT
+            log_entry.sent_at = timezone.now()
+            log_entry.completed_at = timezone.now()
+            log_entry.processing_duration_ms = duration_ms
+            log_entry.provider_message_id = f"smtp-{uuid.uuid4().hex[:12]}"
+            log_entry.save(update_fields=["status", "sent_at", "completed_at", "processing_duration_ms", "provider_message_id", "updated_at"])
+
+        except Exception as e:
+            duration_ms = int((time.time() - start_time) * 1000)
+            is_transient = cls.is_transient_error(e)
+            log_entry.status = EmailLog.Status.FAILED
+            log_entry.is_transient_failure = is_transient
+            log_entry.failure_reason = str(e)[:1000]
+            log_entry.completed_at = timezone.now()
+            log_entry.processing_duration_ms = duration_ms
+            log_entry.save(update_fields=["status", "is_transient_failure", "failure_reason", "completed_at", "processing_duration_ms", "updated_at"])
+            logger.error(f"Failed to send email to {clean_recipient} (transient={is_transient}): {e}")
+            raise
+        finally:
+            if close_connection:
+                try:
+                    connection.close()
+                except Exception:
+                    pass
+
+        return log_entry
+
+    @classmethod
+    def send_batch_emails(
+        cls,
+        log_ids: List[int],
+        batch_id: str,
+        attachments: Optional[List[str]] = None,
+    ) -> Dict[str, int]:
         """
-        from_email = settings.DEFAULT_FROM_EMAIL or 'no-reply@astracrm.com'
+        Process a batch of pre-created EmailLog objects using SMTP connection pooling.
+        Optimized with bulk database updates (0 N+1 query overhead).
+        """
+        logs = list(EmailLog.objects.filter(id__in=log_ids).select_related("campaign", "triggered_by"))
+        if not logs:
+            return {"sent": 0, "failed": 0}
+
+        from_email = settings.DEFAULT_FROM_EMAIL or "no-reply@astracrm.com"
         sent_count = 0
         failed_count = 0
 
-        # Create log records upfront as QUEUED
-        log_records = []
-        for email_addr in recipients:
-            log_records.append(EmailLog(
-                recipient_email=email_addr,
-                subject=subject,
-                status=EmailLog.Status.QUEUED,
-                triggered_by_id=triggered_by_id,
-                batch_id=batch_id,
-            ))
-        EmailLog.objects.bulk_create(log_records, batch_size=500)
+        # Connection pooling with 15s socket timeout
+        timeout = getattr(settings, "EMAIL_TIMEOUT", 15)
+        connection = get_connection(fail_silently=False, timeout=timeout)
 
-        # Build a lookup: email -> log record id
-        log_map = {
-            log.recipient_email: log
-            for log in EmailLog.objects.filter(batch_id=batch_id)
-        }
+        logs_to_update = []
+        now = timezone.now()
 
-        # Open a single SMTP connection and reuse it (Bug #10 fix: connection pooling)
-        connection = get_connection(fail_silently=False)
         try:
             connection.open()
-
-            for i, email_addr in enumerate(recipients):
-                log_entry = log_map.get(email_addr)
+            for log in logs:
+                log.started_at = timezone.now()
+                log.status = EmailLog.Status.SENDING
+                start_time = time.time()
 
                 try:
-                    if log_entry:
-                        log_entry.status = EmailLog.Status.SENDING
-                        log_entry.save(update_fields=['status', 'updated_at'])
+                    clean_subject = TemplateService.sanitize_header_value(log.subject)
+                    clean_recipient = TemplateService.sanitize_header_value(log.recipient_email)
+
+                    # Determine body content
+                    body = log.campaign.body_html if log.campaign and log.campaign.body_html else cls.compose_crm_report_body()
 
                     msg = EmailMessage(
-                        subject=subject,
+                        subject=clean_subject,
                         body=body,
                         from_email=from_email,
-                        to=[email_addr],
+                        to=[clean_recipient],
                         connection=connection,
                     )
                     msg.content_subtype = "html"
 
-                    # Attach files if provided
                     if attachments:
                         from core.services.attachment_service import AttachmentService
                         for attach_path in attachments:
                             try:
                                 AttachmentService.attach_file(msg, attach_path)
                             except Exception as ae:
-                                logger.error(f"Failed to attach file {attach_path} to email: {ae}")
+                                logger.error(f"Failed to attach {attach_path}: {ae}")
 
                     msg.send(fail_silently=False)
 
+                    duration_ms = int((time.time() - start_time) * 1000)
+                    log.status = EmailLog.Status.SENT
+                    log.sent_at = timezone.now()
+                    log.completed_at = timezone.now()
+                    log.processing_duration_ms = duration_ms
+                    log.provider_message_id = f"smtp-{uuid.uuid4().hex[:12]}"
                     sent_count += 1
-                    if log_entry:
-                        log_entry.status = EmailLog.Status.SENT
-                        log_entry.sent_at = timezone.now()
-                        log_entry.save(update_fields=['status', 'sent_at', 'updated_at'])
 
                 except Exception as e:
+                    duration_ms = int((time.time() - start_time) * 1000)
+                    is_transient = cls.is_transient_error(e)
+                    log.status = EmailLog.Status.FAILED
+                    log.is_transient_failure = is_transient
+                    log.failure_reason = str(e)[:1000]
+                    log.completed_at = timezone.now()
+                    log.processing_duration_ms = duration_ms
+                    log.retry_count += 1
                     failed_count += 1
-                    logger.warning(f"Failed to send email to {email_addr}: {e}")
-                    if log_entry:
-                        log_entry.status = EmailLog.Status.FAILED
-                        log_entry.failure_reason = str(e)[:1000]
-                        log_entry.retry_count += 1
-                        log_entry.save(update_fields=[
-                            'status', 'failure_reason', 'retry_count', 'updated_at'
-                        ])
+                    logger.warning(f"Batch email send failure for {log.recipient_email} (transient={is_transient}): {e}")
 
-                # Rate limiting: sleep between batches (Bug #11 fix)
-                if (i + 1) % BATCH_SIZE == 0 and i + 1 < len(recipients):
-                    logger.info(
-                        f"Rate limit pause after {i + 1}/{len(recipients)} emails. "
-                        f"Sleeping {BATCH_SLEEP_SECONDS}s..."
-                    )
-                    time.sleep(BATCH_SLEEP_SECONDS)
+                logs_to_update.append(log)
 
         finally:
             try:
@@ -174,8 +280,24 @@ class EmailService:
             except Exception:
                 pass
 
-        logger.info(
-            f"Batch {batch_id}: sent={sent_count}, failed={failed_count}, "
-            f"total={len(recipients)}"
-        )
-        return {'sent': sent_count, 'failed': failed_count}
+        # Perform high-performance bulk update for the whole batch
+        if logs_to_update:
+            EmailLog.objects.bulk_update(
+                logs_to_update,
+                fields=[
+                    "status",
+                    "started_at",
+                    "sent_at",
+                    "completed_at",
+                    "processing_duration_ms",
+                    "provider_message_id",
+                    "is_transient_failure",
+                    "failure_reason",
+                    "retry_count",
+                    "updated_at",
+                ],
+                batch_size=500,
+            )
+
+        logger.info(f"Batch {batch_id} execution finished: sent={sent_count}, failed={failed_count}")
+        return {"sent": sent_count, "failed": failed_count}

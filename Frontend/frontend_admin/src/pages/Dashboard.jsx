@@ -300,7 +300,7 @@ const Dashboard = () => {
                     <KpiCard title="Quoted (>90 Days)" value={kpis.quoted90Days} gradient="linear-gradient(to right, #84d9d2, #07cdae)" shadowColor="rgba(7, 205, 174, 0.25)" icon={icons.alert} subtitle="RFQ date > 90 days ago" onClick={goTo('/pipeline/quoted-90')} />
                 </div>
                 <div className="col-xl-3 col-md-4 col-sm-6">
-                    <KpiCard title="Budgetary Quotes" value={kpis.budgetaryCount} gradient="linear-gradient(to right, #c3a1ff, #7f39fb)" shadowColor="rgba(127, 57, 251, 0.25)" icon={icons.bookmark} subtitle={`Value: ${formatCurrency(kpis.budgetaryValue)}`} onClick={goTo('/enquiries?rfq_type=Budgetary')} />
+                    <KpiCard title="Budgetary Quote" value={kpis.budgetaryQuoteCount || 0} gradient="linear-gradient(to right, #c3a1ff, #7f39fb)" shadowColor="rgba(127, 57, 251, 0.25)" icon={icons.bookmark} subtitle={`Value: ${formatCurrency(kpis.budgetaryQuoteValue || 0)}`} onClick={goTo('/pipeline/budgetary-quote')} />
                 </div>
                 <div className="col-xl-3 col-md-4 col-sm-6">
                     <KpiCard title="Open - L1" value={kpis.openL1Count} gradient="linear-gradient(to right, #ffbf96, #fe7096)" shadowColor="rgba(254, 112, 150, 0.25)" icon={icons.award} subtitle={`Value: ${formatCurrency(kpis.openL1Value)}`} onClick={goTo('/pipeline/open-l1')} />

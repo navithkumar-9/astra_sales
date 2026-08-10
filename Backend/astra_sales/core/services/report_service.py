@@ -25,9 +25,9 @@ class ReportService:
         current_date_str = timezone.now().strftime("%d-%m-%Y")
         file_key = f"Daily-Tracker-{current_date_str}.csv"
         
-        # Exclude terminal statuses to send only pending/open records
-        terminal_statuses = ['Won', 'Lost', 'Regretted', 'Quote Regretted']
-        queryset = Enquiry.objects.exclude(status__in=terminal_statuses).order_by('-created_at')
+        # Exclude terminal statuses and Quote Submitted to send only pending/open records
+        excluded_statuses = ['Won', 'Lost', 'Regretted', 'Quote Regretted', 'Quote Submitted']
+        queryset = Enquiry.objects.exclude(status__in=excluded_statuses).order_by('-created_at')
         
         # Export using strategy and storage provider
         completed_path = strategy.export(

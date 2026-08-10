@@ -73,7 +73,12 @@ class DashboardService:
             open_l1_count = statuses.get('Open - L1', 0)
             hold_count = statuses.get('On Hold', 0)
             quote_submitted_count = statuses.get('Quote Submitted', 0)
-            pending_count = total - won_count - lost_count - regretted_count - quote_submitted_count
+            pending_count = (
+                statuses.get('Pending with Engg', 0) +
+                statuses.get('Pending with Costing', 0) +
+                statuses.get('Pending with Sales', 0) +
+                statuses.get('Sales to Quote', 0)
+            )
             win_loss_denominator = won_count + lost_count + regretted_count
             win_rate = round((won_count / win_loss_denominator) * 100, 1) if win_loss_denominator else 0.0
             values = value_rows.get(rep.id, {})
@@ -123,13 +128,14 @@ class DashboardService:
 
         qs = Enquiry.objects.all()
         terminal_statuses = ['Won', 'Lost', 'Regretted', 'Quote Regretted']
-        non_pending_statuses = ['Won', 'Lost', 'Regretted', 'Quote Regretted', 'Quote Submitted']
+        pending_statuses = ['Pending with Engg', 'Pending with Costing', 'Pending with Sales', 'Sales to Quote']
         pipeline_stages = [
             'Pending with Engg',
             'Pending with Costing',
             'Pending with Sales',
             'Sales to Quote',
             'Quote Submitted',
+            'Budgetary Quote',
             'Open - L1',
             'Won',
         ]
@@ -140,9 +146,10 @@ class DashboardService:
 
         aggregates = qs.aggregate(
             total_enquiry_count=Count('id'),
-            overall_pending_count=Count('id', filter=~Q(status__in=non_pending_statuses)),
+            overall_pending_count=Count('id', filter=Q(status__in=pending_statuses)),
             quoted_90_days=Count('id', filter=~Q(status__in=terminal_statuses) & Q(rfq_date__lte=date_90_days_ago)),
             budgetary_count=Count('id', filter=Q(rfq_type__name__icontains='Budgetary')),
+            budgetary_quote_count=Count('id', filter=Q(status='Budgetary Quote')),
             open_l1_count=Count('id', filter=Q(status='Open - L1')),
             won_count=Count('id', filter=Q(status='Won')),
             regretted_count=Count('id', filter=Q(status='Regretted')),
@@ -150,6 +157,7 @@ class DashboardService:
             hold_count=Count('id', filter=Q(status='On Hold')),
             quoted_value=Sum('quote_value'),
             budgetary_value=Sum('quote_value', filter=Q(rfq_type__name__icontains='Budgetary')),
+            budgetary_quote_value=Sum('quote_value', filter=Q(status='Budgetary Quote')),
             po_value=Sum('po_value'),
             open_l1_value=Sum('open_l1_value'),
             lost_value=Sum('lost_value'),
@@ -174,13 +182,16 @@ class DashboardService:
 
         won_cnt = aggregates['won_count'] or 0
         lost_cnt = aggregates['lost_count'] or 0
-        win_rate = round((won_cnt / (won_cnt + lost_cnt)) * 100, 1) if (won_cnt + lost_cnt) > 0 else 0.0
+        regretted_cnt = aggregates['regretted_count'] or 0
+        win_loss_denom = won_cnt + lost_cnt + regretted_cnt
+        win_rate = round((won_cnt / win_loss_denom) * 100, 1) if win_loss_denom > 0 else 0.0
 
         kpis = {
             "totalEnquiryCount": aggregates['total_enquiry_count'],
             "overallPendingCount": aggregates['overall_pending_count'],
             "quoted90Days": aggregates['quoted_90_days'],
             "budgetaryCount": aggregates['budgetary_count'],
+            "budgetaryQuoteCount": aggregates['budgetary_quote_count'],
             "openL1Count": aggregates['open_l1_count'],
             "wonCount": aggregates['won_count'],
             "regrettedCount": aggregates['regretted_count'],
@@ -188,6 +199,7 @@ class DashboardService:
             "holdCount": aggregates['hold_count'],
             "quotedValue": aggregates['quoted_value'] or 0,
             "budgetaryValue": aggregates['budgetary_value'] or 0,
+            "budgetaryQuoteValue": aggregates['budgetary_quote_value'] or 0,
             "poValue": aggregates['po_value'] or 0,
             "openL1Value": aggregates['open_l1_value'] or 0,
             "lostValue": aggregates['lost_value'] or 0,

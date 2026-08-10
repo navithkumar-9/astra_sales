@@ -74,13 +74,23 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
 
         setSubmitting(true);
         let targetStatus = status;
+        // Mandatory: if engineering dates are empty, always force Pending with Engg
         if (!edOfEngg || !actualDateOfEngg) {
             targetStatus = 'Pending with Engg';
             showToast('Expected or Actual Date of Engineering is empty. Moving record to Pending with Engg.', 'info');
-        } else if (edOfCosting && actualDateOfCosting) {
-            targetStatus = 'Pending with Sales';
-        } else {
+        }
+        // Mandatory: if costing dates are empty, cannot go past Pending with Costing
+        else if ((!edOfCosting || !actualDateOfCosting) && ['Pending with Sales', 'Sales to Quote', 'Quote Submitted'].includes(status)) {
             targetStatus = 'Pending with Costing';
+            showToast('Expected or Actual Date of Costing is empty. Moving record to Pending with Costing.', 'info');
+        }
+        // Auto-advance only if user hasn't manually changed the status dropdown
+        else if (status === enq?.status) {
+            if (edOfCosting && actualDateOfCosting) {
+                targetStatus = 'Pending with Sales';
+            } else {
+                targetStatus = 'Pending with Costing';
+            }
         }
 
         const payload = {
