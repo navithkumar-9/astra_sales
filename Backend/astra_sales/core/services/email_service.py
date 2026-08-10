@@ -85,8 +85,8 @@ class EmailService:
 
         kpis = stats.get("kpis", {})
 
-        terminal_statuses = ["Won", "Lost", "Regretted", "Quote Regretted"]
-        enquiries = Enquiry.objects.exclude(status__in=terminal_statuses).order_by("-created_at").select_related(
+        pending_statuses = ['Pending with Engg', 'Pending with Costing', 'Pending with Sales', 'Sales to Quote']
+        enquiries = Enquiry.objects.filter(status__in=pending_statuses).order_by("-created_at").select_related(
             "customer", "sbu", "division", "rfq_type", "fg_type", "sales_rep"
         )
 
