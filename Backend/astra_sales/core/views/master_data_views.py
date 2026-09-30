@@ -1,4 +1,5 @@
 from rest_framework import viewsets
+from rest_framework.views import APIView
 from rest_framework import status, filters
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
@@ -156,3 +157,17 @@ class MailViewSet(BaseModelViewSet):
             },
             status=status.HTTP_202_ACCEPTED,
         )
+
+
+class FinancialYearView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from core.services.financial_year_service import FinancialYearService
+        return Response({
+            "success": True,
+            "data": {
+                "current": FinancialYearService.get_current_fy_code(),
+                "financial_years": FinancialYearService.get_available_financial_years(),
+            }
+        })

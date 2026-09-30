@@ -1,18 +1,22 @@
 /* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import React, { useState, useEffect } from 'react';
+import API from '../../api/axios';
 import { masterDataService } from '../../services/masterDataService';
 import { userService } from '../../services/userService';
+import { getFinancialYearOptions } from '../../utils/financialYear';
 
-const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true }) => {
+const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFinancialYearFilter = false }) => {
     const [customers, setCustomers] = useState([]);
     const [salesReps, setSalesReps] = useState([]);
     const [divisions, setDivisions] = useState([]);
     const [sbus, setSbus] = useState([]);
+    const [fyOptions, setFyOptions] = useState(() => getFinancialYearOptions());
     const [isExpanded, setIsExpanded] = useState(false);
 
     // Count of active filters (excluding search, which is always visible)
     const activeFilterCount = [
         filters.status,
+        filters.financial_year,
         filters.customer,
         filters.sales_rep,
         filters.division,
@@ -37,12 +41,31 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true }) => {
                 
                 const repRes = await userService.getSalesReps();
                 setSalesReps(repRes.results || repRes || []);
+
+                if (showFinancialYearFilter) {
+                    try {
+                        const fyRes = await API.get('/financial-years/');
+                        if (fyRes.data?.success && fyRes.data?.data?.financial_years) {
+                            const dynamicOpts = [
+                                { value: '', label: 'All Financial Years' },
+                                ...fyRes.data.data.financial_years.map(f => ({
+                                    value: f.code,
+                                    label: f.label,
+                                    isCurrent: f.is_current
+                                }))
+                            ];
+                            setFyOptions(dynamicOpts);
+                        }
+                    } catch {
+                        // Keep default helper options
+                    }
+                }
             } catch (err) {
                 console.error('Failed to fetch lookups for filters', err);
             }
         };
         fetchLookups();
-    }, []);
+    }, [showFinancialYearFilter]);
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -52,6 +75,7 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true }) => {
     const handleClear = () => {
         onFilterChange({
             search: '',
+            financial_year: '',
             status: filters.status && !showStatusFilter ? filters.status : '',
             customer: '',
             sales_rep: '',
@@ -108,6 +132,38 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true }) => {
                         style={{ ...inputStyle, paddingLeft: '36px' }}
                     />
                 </div>
+
+                {/* Financial Year filter — visible on Sales Pipeline */}
+                {showFinancialYearFilter && (
+                    <div className="d-flex align-items-center gap-2">
+                        <label
+                            className="mb-0 small fw-semibold text-nowrap d-none d-md-inline"
+                            style={{ fontSize: '0.8rem', color: '#64748b' }}
+                        >
+                            Financial Year:
+                        </label>
+                        <select
+                            className="form-select form-select-sm"
+                            name="financial_year"
+                            value={filters.financial_year || ''}
+                            onChange={handleChange}
+                            style={{
+                                ...inputStyle,
+                                minWidth: '175px',
+                                fontWeight: 600,
+                                color: filters.financial_year ? '#7c3aed' : '#374151',
+                                borderColor: filters.financial_year ? '#c4b5fd' : '#e5e7eb',
+                                backgroundColor: filters.financial_year ? 'rgba(124, 58, 237, 0.04)' : '#ffffff',
+                            }}
+                        >
+                            {fyOptions.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                )}
 
                 {/* Spacer */}
                 <div className="flex-grow-1" />

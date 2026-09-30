@@ -61,7 +61,23 @@ class EnquiryViewSet(BaseModelViewSet):
 
         # Exact and contains filters
         status = params.get("status", "").strip()
-        if status:
+        is_budgetary = params.get("is_budgetary", "").strip().lower()
+
+        if is_budgetary == "true" or status == "Budgetary Quote":
+            budgetary_statuses = [
+                "Quote Submitted",
+                "Open - L1",
+                "Won",
+                "Lost",
+                "Quote Regretted",
+                "Regretted",
+                "On Hold",
+            ]
+            if status and status != "Budgetary Quote":
+                queryset = queryset.filter(rfq_type__name__icontains="Budget", status=status)
+            else:
+                queryset = queryset.filter(rfq_type__name__icontains="Budget", status__in=budgetary_statuses)
+        elif status:
             queryset = queryset.filter(status=status)
 
         rfq_no = params.get("rfq_no", "").strip()
@@ -97,6 +113,20 @@ class EnquiryViewSet(BaseModelViewSet):
         rfq_date_to = params.get("rfq_date_to", "").strip()
         if rfq_date_to:
             queryset = queryset.filter(rfq_date__lte=rfq_date_to)
+
+        # Financial Year filter (SOLID - FinancialYearService)
+        from core.services.financial_year_service import FinancialYearService
+        financial_year = params.get("financial_year", "").strip()
+
+        # If user did not specify explicit rfq_date_from or rfq_date_to
+        if not rfq_date_from and not rfq_date_to:
+            if financial_year:
+                queryset = FinancialYearService.apply_fy_filter(queryset, financial_year)
+            elif params.get("is_pipeline", "").strip().lower() != "true" and params.get("all_years", "").strip().lower() != "true":
+                # Default to Current Financial Year for all non-pipeline views
+                queryset = FinancialYearService.apply_fy_filter(
+                    queryset, FinancialYearService.get_current_fy_code()
+                )
 
         # Aging Range filters
         aging_type = params.get(

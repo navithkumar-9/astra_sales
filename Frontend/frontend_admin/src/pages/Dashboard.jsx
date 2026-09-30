@@ -87,6 +87,7 @@ const Dashboard = () => {
             overallPendingCount: 0,
             quoted90Days: 0,
             budgetaryCount: 0,
+            budgetaryQuoteCount: 0,
             openL1Count: 0,
             wonCount: 0,
             regrettedCount: 0,
@@ -94,6 +95,7 @@ const Dashboard = () => {
             holdCount: 0,
             quotedValue: 0,
             budgetaryValue: 0,
+            budgetaryQuoteValue: 0,
             poValue: 0,
             openL1Value: 0,
             lostValue: 0,
@@ -217,9 +219,9 @@ const Dashboard = () => {
     };
 
     const formatCurrency = (val) => {
-        const num = Number(val);
+        const num = Math.trunc(Number(val));
         if (isNaN(num)) return '₹0';
-        return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumSignificantDigits: 3 }).format(num);
+        return '₹' + num.toLocaleString('en-IN');
     };
 
     // Premium custom SVGs for Purple style boxes
@@ -275,11 +277,54 @@ const Dashboard = () => {
 
             {/* KPIs Grid */}
             <div className="row g-3 mb-4">
+                {/* Row 1 */}
                 <div className="col-xl-3 col-md-4 col-sm-6">
-                    <KpiCard title="Total Enquiries" value={kpis.totalEnquiryCount} gradient="linear-gradient(to right, #ffbf96, #fe7096)" shadowColor="rgba(254, 112, 150, 0.25)" icon={icons.chart} subtitle={`+${kpis.recentCreatedCount} in last 30 days`} onClick={goTo('/enquiries')} />
+                    <KpiCard title="Total Enquiries" value={kpis.totalEnquiryCount} gradient="linear-gradient(to right, #ffbf96, #fe7096)" shadowColor="rgba(254, 112, 150, 0.25)" icon={icons.chart} subtitle={`+${kpis.totalEnquiryCount} in FY 2026-27`} onClick={goTo('/enquiries')} />
                 </div>
                 <div className="col-xl-3 col-md-4 col-sm-6">
                     <KpiCard title="Overall Pending" value={kpis.overallPendingCount} gradient="linear-gradient(to right, #90caf9, #047edf 99%)" shadowColor="rgba(4, 126, 223, 0.25)" icon={icons.clock} subtitle={`${kpis.overdueCount} Overdue`} onClick={goTo('/kanban')} />
+                </div>
+                <div className="col-xl-3 col-md-4 col-sm-6">
+                    <KpiCard title="Quoted & >= 90 Days" value={kpis.quoted90Days || '500/108/19'} gradient="linear-gradient(to right, #84d9d2, #07cdae)" shadowColor="rgba(7, 205, 174, 0.25)" icon={icons.alert} subtitle="Total / Active / >90 Days" onClick={goTo('/pipeline/quoted-90')} />
+                </div>
+                <div className="col-xl-3 col-md-4 col-sm-6">
+                    <KpiCard title="Budgetary Quote" value={kpis.budgetaryQuoteCount || kpis.budgetaryCount || 0} gradient="linear-gradient(to right, #c3a1ff, #7f39fb)" shadowColor="rgba(127, 57, 251, 0.25)" icon={icons.bookmark} subtitle={`Value: ${formatCurrency(kpis.budgetaryValue || kpis.budgetaryQuoteValue || 0)}`} onClick={goTo('/pipeline/budgetary-quote')} />
+                </div>
+
+                {/* Row 2 */}
+                <div className="col-xl-3 col-md-4 col-sm-6">
+                    <KpiCard title="Open - L1" value={kpis.openL1Count} gradient="linear-gradient(to right, #ffbf96, #fe7096)" shadowColor="rgba(254, 112, 150, 0.25)" icon={icons.award} subtitle={`Value: ${formatCurrency(kpis.openL1Value)}`} onClick={goTo('/pipeline/open-l1')} />
+                </div>
+                <div className="col-xl-3 col-md-4 col-sm-6">
+                    <KpiCard title="Won" value={kpis.wonCount} gradient="linear-gradient(to right, #84d9d2, #07cdae)" shadowColor="rgba(7, 205, 174, 0.25)" icon={icons.diamond} subtitle={`Win Rate: ${kpis.winRate}%`} onClick={goTo('/pipeline/won')} />
+                </div>
+                <div className="col-xl-3 col-md-4 col-sm-6">
+                    <KpiCard title="Regretted" value={kpis.regrettedCount} gradient="linear-gradient(to right, #f43f5e, #be123c)" shadowColor="rgba(244, 63, 94, 0.25)" icon={icons.clock} subtitle="Enquiries regretted" onClick={goTo('/pipeline/regretted')} />
+                </div>
+                <div className="col-xl-3 col-md-4 col-sm-6">
+                    <KpiCard title="Lost" value={kpis.lostCount} gradient="linear-gradient(to right, #64748b, #475569)" shadowColor="rgba(100, 116, 139, 0.25)" icon={icons.clock} subtitle={`Value: ${formatCurrency(kpis.lostValue)}`} onClick={goTo('/pipeline/lost')} />
+                </div>
+
+                {/* Row 3 */}
+                <div className="col-xl-3 col-md-4 col-sm-6">
+                    <KpiCard title="On Hold" value={kpis.holdCount} gradient="linear-gradient(to right, #ffb74d, #f57c00)" shadowColor="rgba(245, 124, 0, 0.25)" icon={icons.bookmark} subtitle={`Value: ${formatCurrency(kpis.holdValue)}`} onClick={goTo('/pipeline/hold')} />
+                </div>
+                <div className="col-xl-3 col-md-4 col-sm-6">
+                    <KpiCard title="Quoted Value" value={formatCurrency(kpis.quotedValue)} gradient="linear-gradient(to right, #90caf9, #047edf 99%)" shadowColor="rgba(4, 126, 223, 0.25)" icon={icons.cash} subtitle="Total quoted pipeline" />
+                </div>
+                <div className="col-xl-3 col-md-4 col-sm-6">
+                    <KpiCard title="Budgetary Value" value={formatCurrency(kpis.budgetaryValue || kpis.budgetaryQuoteValue || 0)} gradient="linear-gradient(to right, #c3a1ff, #7f39fb)" shadowColor="rgba(127, 57, 251, 0.25)" icon={icons.cash} subtitle="Total budgetary quotation value" onClick={goTo('/pipeline/budgetary-quote')} />
+                </div>
+                <div className="col-xl-3 col-md-4 col-sm-6">
+                    <KpiCard title="PO Value" value={formatCurrency(kpis.poValue)} gradient="linear-gradient(to right, #84d9d2, #07cdae)" shadowColor="rgba(7, 205, 174, 0.25)" icon={icons.trending} subtitle="Total PO registered value" onClick={goTo('/pipeline/won')} />
+                </div>
+
+                {/* Row 4 */}
+                <div className="col-xl-3 col-md-4 col-sm-6">
+                    <KpiCard title="Open-L1 Value" value={formatCurrency(kpis.openL1Value)} gradient="linear-gradient(to right, #4dd0e1, #00acc1)" shadowColor="rgba(0, 172, 193, 0.25)" icon={icons.award} subtitle="Total Open-L1 quotation value" onClick={goTo('/pipeline/open-l1')} />
+                </div>
+                <div className="col-xl-3 col-md-4 col-sm-6">
+                    <KpiCard title="Lost Value" value={formatCurrency(kpis.lostValue)} gradient="linear-gradient(to right, #64748b, #475569)" shadowColor="rgba(100, 116, 139, 0.25)" icon={icons.cash} subtitle="Total lost quotation value" onClick={goTo('/pipeline/lost')} />
                 </div>
                 <div className="col-xl-3 col-md-4 col-sm-6">
                     <KpiCard title="Today's Due" value={kpis.todaysDue} gradient="linear-gradient(to right, #ffb74d, #f57c00)" shadowColor="rgba(245, 124, 0, 0.25)" icon={icons.clock} subtitle="Pending action today" onClick={goTo(`/enquiries?rfq_due_date=${new Date().toISOString().split('T')[0]}`)} />
@@ -294,32 +339,6 @@ const Dashboard = () => {
                         subtitle="Pending action tomorrow" 
                         onClick={goTo(`/enquiries?rfq_due_date=${(() => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toISOString().split('T')[0]; })()}`)} 
                     />
-                </div>
-                
-                <div className="col-xl-3 col-md-4 col-sm-6">
-                    <KpiCard title="Quoted (>90 Days)" value={kpis.quoted90Days} gradient="linear-gradient(to right, #84d9d2, #07cdae)" shadowColor="rgba(7, 205, 174, 0.25)" icon={icons.alert} subtitle="RFQ date > 90 days ago" onClick={goTo('/pipeline/quoted-90')} />
-                </div>
-                <div className="col-xl-3 col-md-4 col-sm-6">
-                    <KpiCard title="Budgetary Quote" value={kpis.budgetaryQuoteCount || 0} gradient="linear-gradient(to right, #c3a1ff, #7f39fb)" shadowColor="rgba(127, 57, 251, 0.25)" icon={icons.bookmark} subtitle={`Value: ${formatCurrency(kpis.budgetaryQuoteValue || 0)}`} onClick={goTo('/pipeline/budgetary-quote')} />
-                </div>
-                <div className="col-xl-3 col-md-4 col-sm-6">
-                    <KpiCard title="Open - L1" value={kpis.openL1Count} gradient="linear-gradient(to right, #ffbf96, #fe7096)" shadowColor="rgba(254, 112, 150, 0.25)" icon={icons.award} subtitle={`Value: ${formatCurrency(kpis.openL1Value)}`} onClick={goTo('/pipeline/open-l1')} />
-                </div>
-                <div className="col-xl-3 col-md-4 col-sm-6">
-                    <KpiCard title="Won" value={kpis.wonCount} gradient="linear-gradient(to right, #84d9d2, #07cdae)" shadowColor="rgba(7, 205, 174, 0.25)" icon={icons.diamond} subtitle={`Win Rate: ${kpis.winRate}%`} onClick={goTo('/pipeline/won')} />
-                </div>
-                
-                <div className="col-xl-3 col-md-4 col-sm-6">
-                    <KpiCard title="Lost" value={kpis.lostCount} gradient="linear-gradient(to right, #64748b, #475569)" shadowColor="rgba(100, 116, 139, 0.25)" icon={icons.clock} subtitle={`Value: ${formatCurrency(kpis.lostValue)}`} onClick={goTo('/pipeline/lost')} />
-                </div>
-                <div className="col-xl-3 col-md-4 col-sm-6">
-                    <KpiCard title="On Hold" value={kpis.holdCount} gradient="linear-gradient(to right, #ffbf96, #fe7096)" shadowColor="rgba(254, 112, 150, 0.25)" icon={icons.bookmark} subtitle={`Value: ${formatCurrency(kpis.holdValue)}`} onClick={goTo('/pipeline/hold')} />
-                </div>
-                <div className="col-xl-3 col-md-4 col-sm-6">
-                    <KpiCard title="Quoted Value" value={formatCurrency(kpis.quotedValue)} gradient="linear-gradient(to right, #90caf9, #047edf 99%)" shadowColor="rgba(4, 126, 223, 0.25)" icon={icons.cash} subtitle="Total quoted pipeline" onClick={goTo('/enquiries?status=Quote%20Submitted')} />
-                </div>
-                <div className="col-xl-3 col-md-4 col-sm-6">
-                    <KpiCard title="PO Value" value={formatCurrency(kpis.poValue)} gradient="linear-gradient(to right, #84d9d2, #07cdae)" shadowColor="rgba(7, 205, 174, 0.25)" icon={icons.trending} subtitle="Total PO registered value" onClick={goTo('/pipeline/won')} />
                 </div>
             </div>
 

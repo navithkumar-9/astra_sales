@@ -7,14 +7,16 @@ class CacheService:
     ENQUIRIES_CACHE_PREFIX = "enquiries_list"
 
     @staticmethod
-    def get_dashboard_stats():
+    def get_dashboard_stats(fy=None):
         """Retrieve dashboard stats from cache."""
-        return cache.get(CacheService.DASHBOARD_CACHE_KEY)
+        key = f"{CacheService.DASHBOARD_CACHE_KEY}:{fy or 'current'}"
+        return cache.get(key)
 
     @staticmethod
-    def set_dashboard_stats(data, timeout=86400):
+    def set_dashboard_stats(data, fy=None, timeout=86400):
         """Set dashboard stats in cache."""
-        cache.set(CacheService.DASHBOARD_CACHE_KEY, data, timeout=timeout)
+        key = f"{CacheService.DASHBOARD_CACHE_KEY}:{fy or 'current'}"
+        cache.set(key, data, timeout=timeout)
 
     @staticmethod
     def make_enquiries_key(query_params):
@@ -66,6 +68,11 @@ class CacheService:
     def invalidate_dashboard():
         """Invalidate dashboard cache."""
         cache.delete(CacheService.DASHBOARD_CACHE_KEY)
+        if hasattr(cache, "delete_pattern"):
+            try:
+                cache.delete_pattern(f"{CacheService.DASHBOARD_CACHE_KEY}*")
+            except Exception:
+                pass
 
     @staticmethod
     def invalidate_enquiry_dependencies():

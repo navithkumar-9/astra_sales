@@ -39,6 +39,7 @@ const Lost = () => {
                 page,
                 page_size: pageSize,
                 ordering: sortField ? `${sortDirection === 'desc' ? '-' : ''}${sortField}` : undefined,
+                is_pipeline: true,
                 ...filters
             };
             if (!params.status) params.status = 'Lost';
@@ -86,7 +87,7 @@ const Lost = () => {
 
             <div className="row mb-4">
                 <div className="col-12">
-                    <FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={false} />
+                    <FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={false} showFinancialYearFilter={true} />
                 </div>
             </div>
 

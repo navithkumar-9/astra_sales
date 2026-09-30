@@ -44,7 +44,9 @@ const QuotedOver90 = () => {
     const fetchStats = async () => {
         try {
             setStatsLoading(true);
-            const res = await API.get('/dashboard/stats/');
+            const res = await API.get('/dashboard/stats/', {
+                params: filters.financial_year ? { financial_year: filters.financial_year } : {}
+            });
             const data = res.data;
             if (data && data.data && data.data.kpis) {
                 const k = data.data.kpis;
@@ -77,6 +79,7 @@ const QuotedOver90 = () => {
                 page_size: pageSize,
                 ordering: sortField ? `${sortDirection === 'desc' ? '-' : ''}${sortField}` : undefined,
                 status: 'Quote Submitted',
+                is_pipeline: true,
                 ...filters
             };
             
@@ -100,10 +103,10 @@ const QuotedOver90 = () => {
         }
     };
 
-    // Initial load
+    // Load stats initially or when financial year filter changes
     useEffect(() => {
         fetchStats();
-    }, []);
+    }, [filters.financial_year]);
 
     // Reset pagination on filter, sort, or toggle change
     useEffect(() => {
@@ -322,7 +325,7 @@ const QuotedOver90 = () => {
             {/* Filters */}
             <div className="row mb-4">
                 <div className="col-12">
-                    <FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={false} />
+                    <FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={false} showFinancialYearFilter={true} />
                 </div>
             </div>
 

@@ -13,6 +13,7 @@ from core.views.master_data_views import (
     RFQViewSet,
     CustomerViewSet,
     MailViewSet,
+    FinancialYearView,
 )
 from core.views.enquiry_views import EnquiryViewSet
 from core.views.activity_views import ActivityViewSet
@@ -49,6 +50,7 @@ urlpatterns = [
     path('dashboard/stats/', DashboardStatsView.as_view(), name='dashboard_stats'),
     path('dashboard/sales-rep-performance/', SalesRepPerformanceView.as_view(), name='sales_rep_performance'),
     path('email-analytics/', EmailAnalyticsView.as_view(), name='email_analytics'),
+    path('financial-years/', FinancialYearView.as_view(), name='financial_years'),
     path('exports/', ExportJobAPIView.as_view(), name='exports_list_create'),
     path('exports/<int:pk>/', ExportJobDetailAPIView.as_view(), name='exports_detail'),
     path('exports/<int:pk>/download/', ExportJobDownloadAPIView.as_view(), name='exports_download'),

@@ -11,7 +11,7 @@ from core.models.customer import Customer
 class Enquiry(TimeStampedModel):
     project_number = models.CharField(max_length=50, unique=True)
     rfq_date = models.DateField()
-    rfq_no = models.CharField(max_length=100, db_index=True)
+    rfq_no = models.CharField(max_length=255, db_index=True)
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name='enquiries')
     sbu = models.ForeignKey(SBU, on_delete=models.PROTECT, related_name='enquiries')
     project_name = models.CharField(max_length=255, db_index=True)

@@ -10,11 +10,12 @@ class DashboardStatsView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        # Cache-Aside Pattern
-        data = CacheService.get_dashboard_stats()
+        fy = request.query_params.get('financial_year')
+        # Cache-Aside Pattern with FY key
+        data = CacheService.get_dashboard_stats(fy)
         if not data:
-            data = DashboardService.calculate_stats()
-            CacheService.set_dashboard_stats(data)
+            data = DashboardService.calculate_stats(financial_year=fy)
+            CacheService.set_dashboard_stats(data, fy)
 
         return Response({"success": True, "data": data})
 
@@ -37,9 +38,10 @@ class SalesRepPerformanceView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        fy = request.query_params.get('financial_year')
         return Response(
             {
                 "success": True,
-                "data": DashboardService.calculate_sales_rep_performance(),
+                "data": DashboardService.calculate_sales_rep_performance(financial_year=fy),
             }
         )
