@@ -88,6 +88,8 @@ services:
     container_name: astra_backend_prod
     restart: always
     env_file: .env.docker
+    environment:
+      - SKIP_MIGRATIONS=1
     expose:
       - "8006"
     volumes:
@@ -117,6 +119,8 @@ services:
     container_name: astra_celery_worker_prod
     restart: always
     env_file: .env.docker
+    environment:
+      - SKIP_MIGRATIONS=1
     command: celery -A astra_sales worker --loglevel=info
     deploy:
       resources:
@@ -143,6 +147,8 @@ services:
     container_name: astra_celery_beat_prod
     restart: always
     env_file: .env.docker
+    environment:
+      - SKIP_MIGRATIONS=1
     command: celery -A astra_sales beat --loglevel=info
     deploy:
       resources:
@@ -272,6 +278,8 @@ services:
     container_name: astra_celery_exporter_prod
     restart: always
     env_file: .env.docker
+    environment:
+      - SKIP_MIGRATIONS=1
     command: celery-prometheus-exporter --broker amqp://guest:guest@rabbitmq:5672//
     depends_on:
       rabbitmq:
