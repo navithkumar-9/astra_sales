@@ -140,6 +140,35 @@ services:
       - astra_network
 
   # ──────────────────────────────────────────────
+  # Celery Beat (Periodic Task Scheduler)
+  # ──────────────────────────────────────────────
+  celery_beat:
+    build:
+      context: ./Backend/astra_sales
+      dockerfile: Dockerfile
+      target: development
+    container_name: astra_celery_beat
+    restart: unless-stopped
+    env_file: .env.docker
+    environment:
+      - PYTHONDONTWRITEBYTECODE=1
+      - SKIP_MIGRATIONS=1
+    command: celery -A astra_sales beat --loglevel=info
+    volumes:
+      - ./Backend/astra_sales:/app
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - astra_network
+
+  # ──────────────────────────────────────────────
   # React Frontend (Development — Vite dev server)
   # ──────────────────────────────────────────────
   frontend:

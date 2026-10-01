@@ -1,5 +1,7 @@
 from rest_framework import permissions, filters
 from rest_framework.response import Response
+from rest_framework.decorators import action
+from core.response import success_response
 from core.views.master_data_views import BaseModelViewSet
 from core.models.enquiry import Enquiry
 from core.models.user import RoleChoices
@@ -10,7 +12,7 @@ from core.serializers.enquiry import (
 )
 from core.permissions import CanEditEnquiry
 from core.services.cache_service import CacheService
-from core.services.enquiry_service import refresh_enquiry_caches_after_commit
+from core.services.enquiry_service import EnquiryService, refresh_enquiry_caches_after_commit
 
 ENQUIRY_SELECT_RELATED = (
     "customer",
@@ -195,3 +197,16 @@ class EnquiryViewSet(BaseModelViewSet):
         response_data = serializer.data
         CacheService.set_enquiries(cache_key, response_data)
         return Response(response_data)
+
+    @action(detail=False, methods=["get"], url_path="next-project-number")
+    def next_project_number(self, request):
+        latest = Enquiry.objects.order_by("-id").first()
+        prev_num = latest.project_number if latest else "None (First Enquiry)"
+        next_num = EnquiryService.generate_next_project_number()
+        return success_response(
+            data={
+                "next_project_number": next_num,
+                "previous_project_number": prev_num,
+            },
+            message="Next project number generated successfully.",
+        )

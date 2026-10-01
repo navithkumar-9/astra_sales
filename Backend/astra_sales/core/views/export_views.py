@@ -27,7 +27,7 @@ def streaming_export(queryset):
     yield b'\xef\xbb\xbf'
     
     headers = [
-        "Customer Name", "SBU", "Division", "RFQ Type", "Status", "RFQ Date", "RFQ Due Date", 
+        "Project Number", "RFQ No", "Project Name", "Customer Name", "SBU", "Division", "RFQ Type", "Status", "RFQ Date", "RFQ Due Date", 
         "RFQ Aging", "Clarification To CS", "Clarification From CS", "Remarks / Description", 
         "Expected Date of Engineering", "Actual Date of Engineering", "Engineering Remarks", 
         "Expected Date of Costing", "Actual Date of Costing", "Costing Remarks", 
@@ -38,43 +38,50 @@ def streaming_export(queryset):
     
     optimized_qs = queryset.select_related('customer', 'sbu', 'division', 'rfq_type').prefetch_related('fg_details')
     
-    # Batch query records using database cursor
-    for enquiry in optimized_qs.iterator(chunk_size=1000):
-        fg_str = " | ".join([
-            f"{fg.fg_part_no} - {fg.description} (Qty: {fg.qty})" 
-            for fg in enquiry.fg_details.all()
-        ])
-        
-        row = [
-            enquiry.customer.name if enquiry.customer else "",
-            enquiry.sbu.name if enquiry.sbu else "",
-            enquiry.division.name if enquiry.division else "",
-            enquiry.rfq_type.name if enquiry.rfq_type else "",
-            enquiry.status,
-            str(enquiry.rfq_date) if enquiry.rfq_date else "",
-            str(enquiry.rfq_due_date) if enquiry.rfq_due_date else "",
-            str(enquiry.rfq_aging),
-            enquiry.clarification_to_cs,
-            enquiry.clarification_from_cs,
-            enquiry.remarks,
-            str(enquiry.ed_of_engg) if enquiry.ed_of_engg else "",
-            str(enquiry.actual_date_of_engg) if enquiry.actual_date_of_engg else "",
-            enquiry.engg_remarks,
-            str(enquiry.ed_of_costing) if enquiry.ed_of_costing else "",
-            str(enquiry.actual_date_of_costing) if enquiry.actual_date_of_costing else "",
-            enquiry.costing_remarks,
-            fg_str,
-            str(enquiry.quote_date) if enquiry.quote_date else "",
-            str(enquiry.quote_value) if enquiry.quote_value is not None else "",
-            str(enquiry.open_l1_value) if enquiry.open_l1_value is not None else "",
-            str(enquiry.open_l1_date) if enquiry.open_l1_date else "",
-            str(enquiry.lost_value) if enquiry.lost_value is not None else "",
-            enquiry.po_no,
-            str(enquiry.po_receipt_date) if enquiry.po_receipt_date else "",
-            str(enquiry.po_value) if enquiry.po_value is not None else "",
-            enquiry.created_at.strftime('%Y-%m-%d %H:%M:%S') if enquiry.created_at else ""
-        ]
-        yield writer.writerow(row).encode('utf-8')
+    # Batch query records using chunked prefetching to avoid N+1 query explosion
+    chunk_size = 500
+    total_count = optimized_qs.count()
+    for offset in range(0, total_count, chunk_size):
+        chunk = list(optimized_qs[offset:offset + chunk_size])
+        for enquiry in chunk:
+            fg_str = " | ".join([
+                f"{fg.fg_part_no} - {fg.description} (Qty: {fg.qty})" 
+                for fg in enquiry.fg_details.all()
+            ])
+            
+            row = [
+                enquiry.project_number or "",
+                enquiry.rfq_no or "",
+                enquiry.project_name or "",
+                enquiry.customer.name if enquiry.customer else "",
+                enquiry.sbu.name if enquiry.sbu else "",
+                enquiry.division.name if enquiry.division else "",
+                enquiry.rfq_type.name if enquiry.rfq_type else "",
+                enquiry.status,
+                str(enquiry.rfq_date) if enquiry.rfq_date else "",
+                str(enquiry.rfq_due_date) if enquiry.rfq_due_date else "",
+                str(enquiry.rfq_aging),
+                enquiry.clarification_to_cs,
+                enquiry.clarification_from_cs,
+                enquiry.remarks,
+                str(enquiry.ed_of_engg) if enquiry.ed_of_engg else "",
+                str(enquiry.actual_date_of_engg) if enquiry.actual_date_of_engg else "",
+                enquiry.engg_remarks,
+                str(enquiry.ed_of_costing) if enquiry.ed_of_costing else "",
+                str(enquiry.actual_date_of_costing) if enquiry.actual_date_of_costing else "",
+                enquiry.costing_remarks,
+                fg_str,
+                str(enquiry.quote_date) if enquiry.quote_date else "",
+                str(enquiry.quote_value) if enquiry.quote_value is not None else "",
+                str(enquiry.open_l1_value) if enquiry.open_l1_value is not None else "",
+                str(enquiry.open_l1_date) if enquiry.open_l1_date else "",
+                str(enquiry.lost_value) if enquiry.lost_value is not None else "",
+                enquiry.po_no,
+                str(enquiry.po_receipt_date) if enquiry.po_receipt_date else "",
+                str(enquiry.po_value) if enquiry.po_value is not None else "",
+                enquiry.created_at.strftime('%Y-%m-%d %H:%M:%S') if enquiry.created_at else ""
+            ]
+            yield writer.writerow(row).encode('utf-8')
 
 class ExportJobAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated]
@@ -83,8 +90,13 @@ class ExportJobAPIView(APIView):
         serializer = ExportRequestSerializer(data=request.data)
         if serializer.is_valid():
             try:
+                from core.models.user import RoleChoices
                 filters = serializer.validated_data.get('filters', {})
                 queryset = Enquiry.objects.all().order_by('-created_at')
+
+                # Scope queryset: SALES_REP can only export their own assigned enquiries
+                if request.user.role == RoleChoices.SALES_REP:
+                    queryset = queryset.filter(sales_rep=request.user)
 
                 if filters:
                     status_filter = filters.get('status')

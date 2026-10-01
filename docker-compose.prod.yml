@@ -90,6 +90,8 @@ services:
     env_file: .env.docker
     expose:
       - "8006"
+    volumes:
+      - media_volume_prod:/app/media
     deploy:
       resources:
         limits:
@@ -131,6 +133,30 @@ services:
       - astra_network_prod
 
   # ──────────────────────────────────────────────
+  # Celery Beat (Periodic Task Scheduler)
+  # ──────────────────────────────────────────────
+  celery_beat:
+    build:
+      context: ./Backend/astra_sales
+      dockerfile: Dockerfile
+      target: production
+    container_name: astra_celery_beat_prod
+    restart: always
+    env_file: .env.docker
+    command: celery -A astra_sales beat --loglevel=info
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - astra_network_prod
+
+  # ──────────────────────────────────────────────
   # React Frontend + Nginx SPA Proxy
   # ──────────────────────────────────────────────
   frontend:
@@ -142,6 +168,8 @@ services:
     restart: always
     ports:
       - "8085:80"
+    volumes:
+      - media_volume_prod:/app/media:ro
     deploy:
       resources:
         limits:
@@ -312,6 +340,8 @@ volumes:
   prometheus_data_prod:
     driver: local
   grafana_data_prod:
+    driver: local
+  media_volume_prod:
     driver: local
 
 # ──────────────────────────────────────────────

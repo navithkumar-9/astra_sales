@@ -5,23 +5,42 @@ from django.core.cache import cache
 class CacheService:
     DASHBOARD_CACHE_KEY = "dashboard_stats_data"
     ENQUIRIES_CACHE_PREFIX = "enquiries_list"
+    ENQUIRIES_VERSION_KEY = "enquiries_cache_ver"
+    DASHBOARD_VERSION_KEY = "dashboard_cache_ver"
+
+    @staticmethod
+    def get_enquiries_version():
+        """Retrieve current version for enquiry list caches."""
+        try:
+            return cache.get_or_set(CacheService.ENQUIRIES_VERSION_KEY, 1, timeout=None)
+        except Exception:
+            return 1
+
+    @staticmethod
+    def get_dashboard_version():
+        """Retrieve current version for dashboard cache."""
+        try:
+            return cache.get_or_set(CacheService.DASHBOARD_VERSION_KEY, 1, timeout=None)
+        except Exception:
+            return 1
 
     @staticmethod
     def get_dashboard_stats(fy=None):
-        """Retrieve dashboard stats from cache."""
-        key = f"{CacheService.DASHBOARD_CACHE_KEY}:{fy or 'current'}"
+        """Retrieve dashboard stats from cache using versioned key."""
+        ver = CacheService.get_dashboard_version()
+        key = f"{CacheService.DASHBOARD_CACHE_KEY}:v{ver}:{fy or 'current'}"
         return cache.get(key)
 
     @staticmethod
     def set_dashboard_stats(data, fy=None, timeout=86400):
-        """Set dashboard stats in cache."""
-        key = f"{CacheService.DASHBOARD_CACHE_KEY}:{fy or 'current'}"
+        """Set dashboard stats in cache using versioned key."""
+        ver = CacheService.get_dashboard_version()
+        key = f"{CacheService.DASHBOARD_CACHE_KEY}:v{ver}:{fy or 'current'}"
         cache.set(key, data, timeout=timeout)
 
     @staticmethod
     def make_enquiries_key(query_params, user=None):
-        """Generate a deterministic cache key based on sorted query parameters and user scope."""
-        # Convert QueryDict to a standard dict and convert list values to tuples
+        """Generate a deterministic cache key including cache version and user scope."""
         params_dict = {}
         for key in query_params:
             val = query_params.getlist(key)
@@ -36,7 +55,8 @@ class CacheService:
         else:
             user_scope = "all"
 
-        return f"{CacheService.ENQUIRIES_CACHE_PREFIX}:{user_scope}:{params_hash}"
+        ver = CacheService.get_enquiries_version()
+        return f"{CacheService.ENQUIRIES_CACHE_PREFIX}:v{ver}:{user_scope}:{params_hash}"
 
     @staticmethod
     def get_enquiries(key):
@@ -50,33 +70,28 @@ class CacheService:
 
     @staticmethod
     def invalidate_all_enquiries():
-        """Invalidate all cached enquiry lists."""
-        if hasattr(cache, "delete_pattern"):
+        """
+        Invalidate all cached enquiry lists in O(1) time complexity.
+        Increments the version counter. Never blocks Redis with KEYS * and NEVER flushes DB.
+        """
+        try:
+            cache.incr(CacheService.ENQUIRIES_VERSION_KEY)
+        except Exception:
             try:
-                cache.delete_pattern(f"{CacheService.ENQUIRIES_CACHE_PREFIX}:*")
-                return
+                cache.set(CacheService.ENQUIRIES_VERSION_KEY, 2, timeout=None)
             except Exception:
                 pass
-        
-        # Robust fallback for django-redis or default backends
-        try:
-            if hasattr(cache, "_cache") and hasattr(cache._cache, "get_client"):
-                client = cache._cache.get_client()
-                keys = client.keys(f"*{CacheService.ENQUIRIES_CACHE_PREFIX}:*")
-                if keys:
-                    client.delete(*keys)
-            else:
-                cache.clear()
-        except Exception:
-            cache.clear()
 
     @staticmethod
     def invalidate_dashboard():
-        """Invalidate dashboard cache."""
-        cache.delete(CacheService.DASHBOARD_CACHE_KEY)
-        if hasattr(cache, "delete_pattern"):
+        """
+        Invalidate dashboard cache in O(1) time complexity.
+        """
+        try:
+            cache.incr(CacheService.DASHBOARD_VERSION_KEY)
+        except Exception:
             try:
-                cache.delete_pattern(f"{CacheService.DASHBOARD_CACHE_KEY}*")
+                cache.set(CacheService.DASHBOARD_VERSION_KEY, 2, timeout=None)
             except Exception:
                 pass
 
@@ -88,7 +103,7 @@ class CacheService:
 
     @staticmethod
     def refresh_enquiry_dependencies_async():
-        """Refresh common enquiry/dashboard caches in the background after invalidation."""
-        from core.tasks.cache_tasks import refresh_all_caches
+        """Refresh dashboard cache in the background after invalidation."""
+        from core.tasks.cache_tasks import refresh_dashboard_cache
 
-        refresh_all_caches.delay()
+        refresh_dashboard_cache.delay()

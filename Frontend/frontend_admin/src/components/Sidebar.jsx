@@ -49,7 +49,9 @@ const Sidebar = () => {
             }
         };
         fetchCounts();
-    }, [location, user]);
+        const interval = setInterval(fetchCounts, 300000); // Poll every 5 minutes
+        return () => clearInterval(interval);
+    }, [user]);
 
     const getSubmenuCount = (subLabel) => {
         switch (subLabel) {

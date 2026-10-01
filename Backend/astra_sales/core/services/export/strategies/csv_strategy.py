@@ -60,7 +60,7 @@ class CSVExportStrategy(BaseExportStrategy):
         header_bytes = ChunkedCSVWriter.write_header(self.HEADERS)
         storage_provider.save_chunk(file_key, header_bytes, append=False)
 
-        chunk_size = 1000
+        chunk_size = 500
         buffer = []
         exported_count = 0
 
@@ -68,58 +68,61 @@ class CSVExportStrategy(BaseExportStrategy):
             "customer", "sbu", "division", "sales_rep", "rfq_type", "fg_type"
         ).prefetch_related("fg_details")
 
-        for enquiry in optimized_qs.iterator(chunk_size=chunk_size):
-            parts = enquiry.fg_details.all()
-            fg_part_nos = " | ".join([p.fg_part_no for p in parts if p.fg_part_no])
-            descriptions = " | ".join([p.description for p in parts if p.description])
-            quantities = " | ".join([str(p.qty) for p in parts if p.qty is not None])
-            transcon_vals = " | ".join(
-                [str(p.transcon_value) for p in parts if p.transcon_value is not None]
-            )
-            l1_vals = " | ".join([str(p.l1_value) for p in parts if p.l1_value is not None])
+        total_records = optimized_qs.count()
+        for offset in range(0, total_records, chunk_size):
+            chunk = list(optimized_qs[offset:offset + chunk_size])
+            for enquiry in chunk:
+                parts = enquiry.fg_details.all()
+                fg_part_nos = " | ".join([p.fg_part_no for p in parts if p.fg_part_no])
+                descriptions = " | ".join([p.description for p in parts if p.description])
+                quantities = " | ".join([str(p.qty) for p in parts if p.qty is not None])
+                transcon_vals = " | ".join(
+                    [str(p.transcon_value) for p in parts if p.transcon_value is not None]
+                )
+                l1_vals = " | ".join([str(p.l1_value) for p in parts if p.l1_value is not None])
 
-            row = [
-                enquiry.project_number or "",
-                enquiry.rfq_no or "",
-                enquiry.project_name or "",
-                enquiry.customer.name if enquiry.customer else "",
-                enquiry.sbu.name if enquiry.sbu else "",
-                enquiry.division.name if enquiry.division else "",
-                enquiry.rfq_type.name if enquiry.rfq_type else "",
-                enquiry.fg_type.fg_type if enquiry.fg_type else "",
-                enquiry.sales_rep.name if enquiry.sales_rep else "",
-                enquiry.status or "",
-                str(enquiry.rfq_date) if enquiry.rfq_date else "",
-                str(enquiry.rfq_due_date) if enquiry.rfq_due_date else "",
-                str(enquiry.rfq_aging),
-                enquiry.clarification_to_cs or "",
-                enquiry.clarification_from_cs or "",
-                enquiry.remarks or "",
-                str(enquiry.ed_of_engg) if enquiry.ed_of_engg else "",
-                str(enquiry.actual_date_of_engg) if enquiry.actual_date_of_engg else "",
-                enquiry.engg_remarks or "",
-                str(enquiry.ed_of_costing) if enquiry.ed_of_costing else "",
-                str(enquiry.actual_date_of_costing) if enquiry.actual_date_of_costing else "",
-                enquiry.costing_remarks or "",
-                fg_part_nos,
-                descriptions,
-                quantities,
-                transcon_vals,
-                l1_vals,
-                str(enquiry.quote_date) if enquiry.quote_date else "",
-                str(enquiry.quote_value) if enquiry.quote_value is not None else "",
-                str(enquiry.open_l1_value) if enquiry.open_l1_value is not None else "",
-                str(enquiry.open_l1_date) if enquiry.open_l1_date else "",
-                str(enquiry.lost_value) if enquiry.lost_value is not None else "",
-                enquiry.po_no or "",
-                str(enquiry.po_receipt_date) if enquiry.po_receipt_date else "",
-                str(enquiry.po_value) if enquiry.po_value is not None else "",
-                enquiry.created_at.strftime("%Y-%m-%d %H:%M:%S") if enquiry.created_at else "",
-            ]
-            buffer.append(row)
-            exported_count += 1
+                row = [
+                    enquiry.project_number or "",
+                    enquiry.rfq_no or "",
+                    enquiry.project_name or "",
+                    enquiry.customer.name if enquiry.customer else "",
+                    enquiry.sbu.name if enquiry.sbu else "",
+                    enquiry.division.name if enquiry.division else "",
+                    enquiry.rfq_type.name if enquiry.rfq_type else "",
+                    enquiry.fg_type.fg_type if enquiry.fg_type else "",
+                    enquiry.sales_rep.name if enquiry.sales_rep else "",
+                    enquiry.status or "",
+                    str(enquiry.rfq_date) if enquiry.rfq_date else "",
+                    str(enquiry.rfq_due_date) if enquiry.rfq_due_date else "",
+                    str(enquiry.rfq_aging),
+                    enquiry.clarification_to_cs or "",
+                    enquiry.clarification_from_cs or "",
+                    enquiry.remarks or "",
+                    str(enquiry.ed_of_engg) if enquiry.ed_of_engg else "",
+                    str(enquiry.actual_date_of_engg) if enquiry.actual_date_of_engg else "",
+                    enquiry.engg_remarks or "",
+                    str(enquiry.ed_of_costing) if enquiry.ed_of_costing else "",
+                    str(enquiry.actual_date_of_costing) if enquiry.actual_date_of_costing else "",
+                    enquiry.costing_remarks or "",
+                    fg_part_nos,
+                    descriptions,
+                    quantities,
+                    transcon_vals,
+                    l1_vals,
+                    str(enquiry.quote_date) if enquiry.quote_date else "",
+                    str(enquiry.quote_value) if enquiry.quote_value is not None else "",
+                    str(enquiry.open_l1_value) if enquiry.open_l1_value is not None else "",
+                    str(enquiry.open_l1_date) if enquiry.open_l1_date else "",
+                    str(enquiry.lost_value) if enquiry.lost_value is not None else "",
+                    enquiry.po_no or "",
+                    str(enquiry.po_receipt_date) if enquiry.po_receipt_date else "",
+                    str(enquiry.po_value) if enquiry.po_value is not None else "",
+                    enquiry.created_at.strftime("%Y-%m-%d %H:%M:%S") if enquiry.created_at else "",
+                ]
+                buffer.append(row)
+                exported_count += 1
 
-            if len(buffer) >= chunk_size:
+            if buffer:
                 row_bytes = ChunkedCSVWriter.write_rows(buffer)
                 storage_provider.save_chunk(file_key, row_bytes, append=True)
                 buffer.clear()

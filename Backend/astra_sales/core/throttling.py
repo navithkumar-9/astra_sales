@@ -7,11 +7,13 @@ class TokenBucketRateThrottle(BaseThrottle):
     Token bucket algorithm for rate limiting, backed by Redis Lua scripting.
     """
     
-    # 30 requests per minute = 0.5 requests per second
-    rate_limit = 30
-    # Capacity of the bucket
-    bucket_capacity = 30
-    
+    # Rate limit configuration
+    auth_rate_limit = 600      # 600 requests per minute = 10 req/s
+    auth_bucket_capacity = 120 # Burst capacity
+
+    anon_rate_limit = 60       # 60 requests per minute = 1 req/s
+    anon_bucket_capacity = 30
+
     LUA_SCRIPT = """
     local tokens_key = KEYS[1]
     local timestamp_key = KEYS[2]
@@ -69,12 +71,19 @@ class TokenBucketRateThrottle(BaseThrottle):
         timestamp_key = f"{key}_ts"
         
         now = time.time()
-        rate = self.rate_limit / 60.0  # requests per second
+        if request.user and request.user.is_authenticated:
+            limit = self.auth_rate_limit
+            capacity = self.auth_bucket_capacity
+        else:
+            limit = self.anon_rate_limit
+            capacity = self.anon_bucket_capacity
+
+        rate = limit / 60.0  # requests per second
         
         try:
             result = self._script(
                 keys=[tokens_key, timestamp_key],
-                args=[rate, self.bucket_capacity, now]
+                args=[rate, capacity, now]
             )
             allowed, _ = result
             return bool(allowed)

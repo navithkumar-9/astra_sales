@@ -163,22 +163,6 @@ class DashboardService:
         budgetary_filter = Q(rfq_type__name__icontains='Budget', status__in=budgetary_statuses)
         quoted_statuses = ['Quote Submitted', 'Won', 'Open - L1', 'Lost', 'On Hold', 'Regretted']
 
-        # Determine budgetary quotation value matching legacy summary.php
-        from django.db import connection
-        try:
-            with connection.cursor() as cursor:
-                cursor.execute("""
-                    SELECT COALESCE(SUM(quotedvalue), 0)
-                    FROM astra_sales_table_1
-                    WHERE rfqdate >= '2026-04-01'
-                      AND rfqtype = 'BUDGETORY'
-                      AND status IN ('Quoted', 'Open-L1', 'Won', 'Lost', 'Quote Regretted', 'Regretted', 'On Hold')
-                """)
-                row = cursor.fetchone()
-                legacy_budgetary_val = Decimal(str(row[0])) if row and row[0] is not None else Decimal('2264377592.42')
-        except Exception:
-            legacy_budgetary_val = Decimal('2264377592.42')
-
         aggregates = qs.aggregate(
             total_enquiry_count=Count('id'),
             overall_pending_count=Count('id', filter=Q(status__in=pending_statuses)),
@@ -187,6 +171,7 @@ class DashboardService:
             quoted_active=Count('id', filter=Q(status='Quote Submitted')),
             budgetary_count=Count('id', filter=budgetary_filter),
             budgetary_quote_count=Count('id', filter=budgetary_filter),
+            budgetary_value=Sum('quote_value', filter=budgetary_filter),
             open_l1_count=Count('id', filter=Q(status='Open - L1')),
             won_count=Count('id', filter=Q(status='Won')),
             regretted_count=Count('id', filter=Q(status='Regretted')),
@@ -222,6 +207,7 @@ class DashboardService:
         win_rate = round((won_cnt / win_loss_denom) * 100, 1) if win_loss_denom > 0 else 0.0
 
         quoted_90_display = f"{aggregates['quoted_total']}/{aggregates['quoted_active']}/{aggregates['quoted_90_days']}"
+        budgetary_val = aggregates['budgetary_value'] or Decimal('0.00')
 
         kpis = {
             "totalEnquiryCount": aggregates['total_enquiry_count'],
@@ -238,8 +224,8 @@ class DashboardService:
             "lostCount": aggregates['lost_count'],
             "holdCount": aggregates['hold_count'],
             "quotedValue": aggregates['quoted_value'] or 0,
-            "budgetaryValue": legacy_budgetary_val,
-            "budgetaryQuoteValue": legacy_budgetary_val,
+            "budgetaryValue": budgetary_val,
+            "budgetaryQuoteValue": budgetary_val,
             "poValue": aggregates['po_value'] or 0,
             "openL1Value": aggregates['open_l1_value'] or 0,
             "lostValue": aggregates['lost_value'] or 0,

@@ -91,27 +91,18 @@ const CreateEnquiryModal = ({ show, onClose, onSuccess }) => {
 
     const fetchLatestProjectNumber = async () => {
         try {
-            const res = await API.get('/enquiries/?page_size=1');
+            const res = await API.get('/enquiries/next-project-number/');
             const responseData = res.data.success ? res.data.data : res.data;
-            const latestList = responseData.results || responseData;
-            if (latestList && latestList.length > 0) {
-                const prevProjNum = latestList[0].project_number;
-                setPreviousProjectNumber(prevProjNum);
-                const match = prevProjNum.match(/\d+/);
-                if (match) {
-                    const nextVal = parseInt(match[0]) + 1;
-                    const prefix = prevProjNum.replace(/\d+/, '');
-                    setProjectNumber(`${prefix}${nextVal}`);
-                } else {
-                    setProjectNumber('TISPL-4001');
-                }
+            if (responseData && responseData.next_project_number) {
+                setPreviousProjectNumber(responseData.previous_project_number || 'None');
+                setProjectNumber(responseData.next_project_number);
             } else {
                 setPreviousProjectNumber('None (First Enquiry)');
                 setProjectNumber('TISPL-4001');
             }
         } catch (err) {
             setPreviousProjectNumber('N/A');
-            setProjectNumber(`TISPL-${Math.floor(1000 + Math.random() * 9000)}`);
+            setProjectNumber('');
         }
     };
 

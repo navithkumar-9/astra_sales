@@ -16,10 +16,49 @@ def refresh_enquiry_caches_after_commit():
         logger.exception("Unable to queue enquiry cache refresh task.")
 
 class EnquiryService:
-    @staticmethod
+    @classmethod
     @transaction.atomic
-    def create_enquiry(validated_data, user=None):
+    def generate_next_project_number(cls, prefix="TISPL-"):
+        """
+        Atomically compute and return the next sequential project number.
+        Uses database row locking to prevent race conditions during concurrent requests.
+        """
+        import re
+        
+        # Lock recent enquiries with prefix to find max numeric suffix
+        recent_numbers = (
+            Enquiry.objects.select_for_update()
+            .filter(project_number__startswith=prefix)
+            .order_by('-id')[:50]
+            .values_list('project_number', flat=True)
+        )
+        
+        max_num = 4000
+        for pn in recent_numbers:
+            match = re.search(r'\d+', pn)
+            if match:
+                val = int(match.group())
+                if val > max_num:
+                    max_num = val
+                    
+        next_num = max_num + 1
+        # Guarantee uniqueness in case of manual entries or past gaps
+        while Enquiry.objects.filter(project_number=f"{prefix}{next_num}").exists():
+            next_num += 1
+            
+        return f"{prefix}{next_num}"
+
+    @classmethod
+    @transaction.atomic
+    def create_enquiry(cls, validated_data, user=None):
         fg_details_data = validated_data.pop('fg_details', [])
+        
+        project_number = validated_data.get('project_number')
+        # If project_number is empty, blank, or already exists, atomically allocate next
+        if not project_number or Enquiry.objects.filter(project_number=project_number).exists():
+            project_number = cls.generate_next_project_number()
+            validated_data['project_number'] = project_number
+
         enquiry = Enquiry.objects.create(**validated_data)
         for detail_data in fg_details_data:
             detail_data.pop('id', None)

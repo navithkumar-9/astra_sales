@@ -144,6 +144,27 @@ class EnquirySerializer(serializers.ModelSerializer):
                     }
                     raise serializers.ValidationError(errors)
 
+        # File validation: extension and size limits
+        ALLOWED_EXTENSIONS = {
+            '.pdf', '.dwg', '.dxf', '.step', '.stp', '.iges', '.igs',
+            '.png', '.jpg', '.jpeg', '.xlsx', '.xls', '.doc', '.docx'
+        }
+        MAX_FILE_SIZE = 25 * 1024 * 1024  # 25 MB
+
+        for doc_field in ['rfq_document', 'po_document']:
+            doc = data.get(doc_field)
+            if doc and hasattr(doc, 'name') and hasattr(doc, 'size'):
+                import os
+                ext = os.path.splitext(doc.name)[1].lower()
+                if ext not in ALLOWED_EXTENSIONS:
+                    raise serializers.ValidationError({
+                        doc_field: f"Unsupported file format '{ext}'. Allowed: PDF, CAD (DWG/DXF/STEP/IGES), Images (PNG/JPG), Excel, Word."
+                    })
+                if doc.size > MAX_FILE_SIZE:
+                    raise serializers.ValidationError({
+                        doc_field: f"File size exceeds maximum allowed limit of 25MB."
+                    })
+
         return data
 
     def create(self, validated_data):

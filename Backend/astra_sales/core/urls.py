@@ -4,7 +4,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 from core.metrics import register_collectors
 register_collectors()
 
-from core.views.auth_views import LoginView
+from core.views.auth_views import LoginView, LogoutView
 from core.views.user_views import UserListView, UserDetailView, ProfileView
 from core.views.master_data_views import (
     SBUViewSet,
@@ -43,6 +43,7 @@ from core.views.dashboard_views import DashboardStatsView, SalesRepPerformanceVi
 
 urlpatterns = [
     path('login/', LoginView.as_view(), name='login'),
+    path('logout/', LogoutView.as_view(), name='logout'),
     path('token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('users/', UserListView.as_view(), name='users_list_create'),
     path('users/<int:pk>/', UserDetailView.as_view(), name='users_detail'),

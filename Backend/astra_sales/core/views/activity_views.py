@@ -1,5 +1,6 @@
 from rest_framework import viewsets, permissions
 from core.models.activity import Activity
+from core.models.user import RoleChoices
 from core.serializers.activity import ActivitySerializer
 from core.permissions import IsActivityOwnerOrAdmin
 from core.services.enquiry_service import refresh_enquiry_caches_after_commit
@@ -9,7 +10,10 @@ class ActivityViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated, IsActivityOwnerOrAdmin]
 
     def get_queryset(self):
-        return Activity.objects.select_related('user', 'enquiry').order_by('-created_at')
+        queryset = Activity.objects.select_related('user', 'enquiry').order_by('-created_at')
+        if getattr(self.request.user, 'role', None) == RoleChoices.SALES_REP:
+            queryset = queryset.filter(enquiry__sales_rep=self.request.user)
+        return queryset
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
