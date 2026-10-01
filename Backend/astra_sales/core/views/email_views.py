@@ -57,7 +57,7 @@ class EmailCampaignViewSet(viewsets.ModelViewSet):
         """
         Asynchronously trigger an Email Campaign without blocking the API call.
         """
-        if request.user.role not in (RoleChoices.SUPERADMIN, RoleChoices.ADMIN, RoleChoices.RFQ_TRACKER):
+        if request.user.role not in (RoleChoices.SUPERADMIN, RoleChoices.ADMIN, RoleChoices.RFQ_TRACKER, RoleChoices.SALES_REP):
             return error_response(
                 message="You do not have permission to execute campaigns.",
                 status_code=status.HTTP_403_FORBIDDEN,

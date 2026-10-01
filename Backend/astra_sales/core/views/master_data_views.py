@@ -125,6 +125,7 @@ class MailViewSet(BaseModelViewSet):
             RoleChoices.SUPERADMIN,
             RoleChoices.ADMIN,
             RoleChoices.RFQ_TRACKER,
+            RoleChoices.SALES_REP,
         ):
             return Response(
                 {

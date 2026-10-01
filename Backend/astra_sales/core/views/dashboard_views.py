@@ -26,6 +26,7 @@ class SalesRepPerformanceView(APIView):
         RoleChoices.SUPERADMIN,
         RoleChoices.ADMIN,
         RoleChoices.RFQ_TRACKER,
+        RoleChoices.SALES_REP,
     }
 
     def get(self, request):

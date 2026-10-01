@@ -1,7 +1,23 @@
+from django.db import transaction
+from django.db.models import ProtectedError
+
 from core.models.user import User, RoleChoices
+from core.models.enquiry import Enquiry
 from core.metrics import record_user_operation
 from core.policies import UserAuthorizationPolicy
 from core.services.enquiry_service import refresh_enquiry_caches_after_commit
+
+
+class UserHasEnquiriesError(Exception):
+    """Raised when attempting to delete a user who has assigned enquiries."""
+
+    def __init__(self, user, enquiry_count):
+        self.user = user
+        self.enquiry_count = enquiry_count
+        super().__init__(
+            f"Cannot delete user '{user.username}'. "
+            f"They are assigned as sales rep on {enquiry_count} enquiries."
+        )
 
 
 class UserService:
@@ -93,12 +109,57 @@ class UserService:
         try:
             target_user = cls._get_user(user_id)
             cls.policy.assert_can_delete(requestor, target_user)
-            target_user.delete()
+            try:
+                target_user.delete()
+            except ProtectedError:
+                enquiry_count = Enquiry.objects.filter(sales_rep=target_user).count()
+                raise UserHasEnquiriesError(
+                    user=target_user,
+                    enquiry_count=enquiry_count,
+                )
             record_user_operation("delete", True)
             refresh_enquiry_caches_after_commit()
             return True
+        except UserHasEnquiriesError:
+            raise
         except Exception:
             record_user_operation("delete", False)
+            raise
+
+    @classmethod
+    @transaction.atomic
+    def reassign_and_delete_user(cls, requestor, user_id, reassign_to_id):
+        """Reassign all enquiries from one user to another, then delete the original user."""
+        try:
+            target_user = cls._get_user(user_id)
+            reassign_to = cls._get_user(reassign_to_id)
+            cls.policy.assert_can_reassign(requestor, target_user, reassign_to)
+
+            reassigned_count = Enquiry.objects.filter(
+                sales_rep=target_user
+            ).update(sales_rep=reassign_to)
+
+            target_user.delete()
+            record_user_operation("delete", True)
+            refresh_enquiry_caches_after_commit()
+            return reassigned_count
+        except Exception:
+            record_user_operation("delete", False)
+            raise
+
+    @classmethod
+    def deactivate_user(cls, requestor, user_id):
+        """Deactivate a user instead of deleting when they have assigned enquiries."""
+        try:
+            target_user = cls._get_user(user_id)
+            cls.policy.assert_can_delete(requestor, target_user)
+            target_user.is_active = False
+            target_user.save(update_fields=["is_active"])
+            record_user_operation("deactivate", True)
+            refresh_enquiry_caches_after_commit()
+            return target_user
+        except Exception:
+            record_user_operation("deactivate", False)
             raise
 
     @staticmethod

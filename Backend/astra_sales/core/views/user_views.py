@@ -1,6 +1,6 @@
 from rest_framework import status, permissions
 from rest_framework.views import APIView
-from core.services.user_service import UserService
+from core.services.user_service import UserService, UserHasEnquiriesError
 from core.serializers.user import (
     UserCreateSerializer,
     UserSerializer,
@@ -101,8 +101,37 @@ class UserDetailView(APIView):
 
     def delete(self, request, pk):
         try:
+            reassign_to = request.query_params.get("reassign_to")
+            if reassign_to:
+                reassigned_count = UserService.reassign_and_delete_user(
+                    request.user, pk, int(reassign_to)
+                )
+                return success_response(
+                    data={"reassigned_count": reassigned_count},
+                    message=f"Enquiries reassigned and user deleted successfully.",
+                )
+
+            deactivate = request.query_params.get("deactivate")
+            if deactivate == "true":
+                user = UserService.deactivate_user(request.user, pk)
+                return success_response(
+                    data={"id": user.pk, "is_active": False},
+                    message="User deactivated successfully.",
+                )
+
             UserService.delete_user(request.user, pk)
             return success_response(message="User deleted successfully.")
+        except UserHasEnquiriesError as e:
+            return error_response(
+                message=str(e),
+                errors={
+                    "action_required": "reassign_or_deactivate",
+                    "enquiry_count": e.enquiry_count,
+                    "user_id": e.user.pk,
+                    "username": e.user.username,
+                },
+                status_code=409,
+            )
         except Exception as e:
             return error_response(
                 message=str(e), status_code=status.HTTP_400_BAD_REQUEST

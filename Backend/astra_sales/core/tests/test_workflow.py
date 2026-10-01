@@ -59,7 +59,7 @@ class WorkflowEngineTestCase(TestCase):
         )
         self.assertEqual(self.enquiry.status, 'Pending with Costing')
 
-        # If we fill costing fields, it should auto-advance to Sales to Quote
+        # If we fill costing fields, it should auto-advance to Pending with Sales
         self.enquiry = EnquiryService.update_enquiry(
             self.enquiry,
             {
@@ -69,9 +69,21 @@ class WorkflowEngineTestCase(TestCase):
             },
             self.rfq_tracker
         )
+        self.assertEqual(self.enquiry.status, 'Pending with Sales')
+
+        # If we fill sales fields, it should auto-advance to Sales to Quote
+        self.enquiry = EnquiryService.update_enquiry(
+            self.enquiry,
+            {
+                'ed_of_sales': '2026-07-18',
+                'actual_date_of_sales': '2026-07-19',
+                'sales_remarks': 'Sales complete.'
+            },
+            self.sales_rep
+        )
         self.assertEqual(self.enquiry.status, 'Sales to Quote')
 
-        # If we fill quote details, it should auto-advance to Pending with Sales
+        # If we fill quote details, it should auto-advance to Quote Submitted
         self.enquiry = EnquiryService.update_enquiry(
             self.enquiry,
             {
@@ -80,7 +92,7 @@ class WorkflowEngineTestCase(TestCase):
             },
             self.sales_rep
         )
-        self.assertEqual(self.enquiry.status, 'Pending with Sales')
+        self.assertEqual(self.enquiry.status, 'Quote Submitted')
 
     def test_prevent_skipping_stages(self):
         # Attempting to move manually from Pending with Engg directly to Pending with Sales should fail
@@ -124,8 +136,10 @@ class WorkflowEngineTestCase(TestCase):
         self.assertIsNone(self.enquiry.ed_of_engg)
         self.assertIsNone(self.enquiry.actual_date_of_engg)
 
-        # Set status to On Hold
+        # Set status to On Hold with engineering dates so auto-advance doesn't revert to Pending with Engg
         self.enquiry.status = 'On Hold'
+        self.enquiry.ed_of_engg = '2026-07-10'
+        self.enquiry.actual_date_of_engg = '2026-07-11'
         self.enquiry.save()
 
         # Try to transition from On Hold to Pending with Costing

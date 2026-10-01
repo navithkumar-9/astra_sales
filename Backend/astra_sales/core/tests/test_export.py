@@ -88,12 +88,12 @@ class CSVExportStrategyTest(TestCase):
         with open(completed_path, 'r', encoding='utf-8-sig') as f:
             reader = csv.reader(f)
             headers = next(reader)
-            self.assertEqual(headers[0], "Customer Name")
-            self.assertEqual(headers[1], "SBU")
+            self.assertEqual(headers[0], "Project Number")
+            self.assertEqual(headers[1], "RFQ No")
             
             row = next(reader)
-            self.assertEqual(row[0], "Test Customer")
-            self.assertEqual(row[1], "Test SBU")
+            self.assertEqual(row[0], self.enquiry.project_number)
+            self.assertEqual(row[1], self.enquiry.rfq_no)
 
         # Cleanup
         storage.delete(completed_path)

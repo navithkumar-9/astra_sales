@@ -12,13 +12,15 @@ import { userService } from '../services/userService';
 import { masterDataService } from '../services/masterDataService';
 
 const PendingSales = () => {
+    const { user } = useAuth();
     const { showToast } = useToast();
 
     // Check roles
     const isSuperAdmin = user?.role === 'SUPERADMIN';
     const isAdmin = user?.role === 'ADMIN';
     const isRfqTracker = user?.role === 'RFQ_TRACKER';
-    const canEdit = isRfqTracker; // RFQ trackers can edit, Admins/Superadmins only view
+    const isSalesRep = user?.role === 'SALES_REP';
+    const canEdit = isRfqTracker || isSalesRep; // RFQ trackers can edit, Admins/Superadmins only view
 
     const [enquiries, setEnquiries] = useState([]);
     const [loading, setLoading] = useState(true);

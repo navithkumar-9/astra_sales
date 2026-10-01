@@ -19,8 +19,8 @@ class CacheService:
         cache.set(key, data, timeout=timeout)
 
     @staticmethod
-    def make_enquiries_key(query_params):
-        """Generate a deterministic cache key based on sorted query parameters."""
+    def make_enquiries_key(query_params, user=None):
+        """Generate a deterministic cache key based on sorted query parameters and user scope."""
         # Convert QueryDict to a standard dict and convert list values to tuples
         params_dict = {}
         for key in query_params:
@@ -30,7 +30,13 @@ class CacheService:
         sorted_items = sorted(params_dict.items())
         params_str = str(sorted_items)
         params_hash = hashlib.md5(params_str.encode('utf-8')).hexdigest()
-        return f"{CacheService.ENQUIRIES_CACHE_PREFIX}:{params_hash}"
+
+        if user and getattr(user, 'is_authenticated', False) and getattr(user, 'role', '') == 'SALES_REP':
+            user_scope = f"rep_{user.id}"
+        else:
+            user_scope = "all"
+
+        return f"{CacheService.ENQUIRIES_CACHE_PREFIX}:{user_scope}:{params_hash}"
 
     @staticmethod
     def get_enquiries(key):

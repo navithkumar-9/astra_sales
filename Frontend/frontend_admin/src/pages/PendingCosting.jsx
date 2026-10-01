@@ -18,7 +18,8 @@ const PendingCosting = () => {
     const isSuperAdmin = user?.role === 'SUPERADMIN';
     const isAdmin = user?.role === 'ADMIN';
     const isRfqTracker = user?.role === 'RFQ_TRACKER';
-    const canEdit = isRfqTracker || isAdmin || isSuperAdmin;
+    const isSalesRep = user?.role === 'SALES_REP';
+    const canEdit = isRfqTracker || isSalesRep || isAdmin || isSuperAdmin;
 
     const [enquiries, setEnquiries] = useState([]);
     const [loading, setLoading] = useState(true);

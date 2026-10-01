@@ -149,8 +149,8 @@ class WorkflowEngine:
         if not user:
             return
 
-        # Superadmins, Admins, and RFQ Trackers have full access to edit and remove all fields
-        if user.role in ['SUPERADMIN', 'ADMIN', 'RFQ_TRACKER']:
+        # Superadmins and Admins have full access to edit and remove all fields
+        if user.role in ['SUPERADMIN', 'ADMIN']:
             return
 
         current_status = enquiry.status
@@ -170,8 +170,8 @@ class WorkflowEngine:
         elif current_status == 'Pending with Costing':
             # Engineering fields are read-only
             cls.check_modified_fields(validated_data, enquiry, cls.ENGINEERING_FIELDS, "Engineering fields are read-only in this stage.")
-            # Only RFQ_TRACKER can edit Costing fields
-            if user.role != 'RFQ_TRACKER':
+            # RFQ_TRACKER and SALES_REP can edit Costing fields
+            if user.role not in ['RFQ_TRACKER', 'SALES_REP']:
                 cls.check_modified_fields(validated_data, enquiry, cls.COSTING_FIELDS, "Costing fields are read-only for your role in this stage.")
             # Sales fields are strictly read-only
             cls.check_modified_fields(validated_data, enquiry, cls.SALES_FIELDS, "Sales fields are read-only in this stage.")

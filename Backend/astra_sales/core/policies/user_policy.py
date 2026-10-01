@@ -61,6 +61,16 @@ class UserAuthorizationPolicy:
 
         raise PermissionDenied("You do not have permission to delete users.")
 
+    def assert_can_reassign(self, requestor, source_user, target_user):
+        """Verify requestor can reassign enquiries from source_user to target_user."""
+        self.assert_can_delete(requestor, source_user)
+
+        if source_user.pk == target_user.pk:
+            raise ValueError("Cannot reassign enquiries to the same user.")
+
+        if not target_user.is_active:
+            raise ValueError("Cannot reassign enquiries to an inactive user.")
+
     def _assert_admin_can_update(self, requestor, target_user, data):
         requested_role = data.get("role")
 

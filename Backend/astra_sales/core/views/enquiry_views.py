@@ -2,6 +2,7 @@ from rest_framework import permissions, filters
 from rest_framework.response import Response
 from core.views.master_data_views import BaseModelViewSet
 from core.models.enquiry import Enquiry
+from core.models.user import RoleChoices
 from core.serializers.enquiry import (
     EnquirySerializer,
     EnquiryListSerializer,
@@ -45,6 +46,10 @@ class EnquiryViewSet(BaseModelViewSet):
         queryset = Enquiry.objects.select_related(*ENQUIRY_SELECT_RELATED).order_by(
             "-created_at"
         )
+        # SALES_REP should only see their own assigned enquiries
+        if self.request.user.role == RoleChoices.SALES_REP:
+            queryset = queryset.filter(sales_rep=self.request.user)
+
         if self.action == "list":
             return queryset.prefetch_related("fg_details")
         return queryset.prefetch_related(
@@ -172,7 +177,7 @@ class EnquiryViewSet(BaseModelViewSet):
 
     def list(self, request, *args, **kwargs):
         # Cache-Aside Pattern
-        cache_key = CacheService.make_enquiries_key(request.query_params)
+        cache_key = CacheService.make_enquiries_key(request.query_params, user=request.user)
         cached_data = CacheService.get_enquiries(cache_key)
         if cached_data is not None:
             return Response(cached_data)

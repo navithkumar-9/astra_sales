@@ -17,7 +17,8 @@ const Hold = () => {
     const isSuperAdmin = user?.role === 'SUPERADMIN';
     const isAdmin = user?.role === 'ADMIN';
     const isRfqTracker = user?.role === 'RFQ_TRACKER';
-    const canEdit = isRfqTracker;
+    const isSalesRep = user?.role === 'SALES_REP';
+    const canEdit = isRfqTracker || isSalesRep;
 
     const [enquiries, setEnquiries] = useState([]);
     const [loading, setLoading] = useState(true);

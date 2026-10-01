@@ -34,6 +34,10 @@ const TeamList = () => {
 
     // Delete Modal State
     const [deletingMember, setDeletingMember] = useState(null);
+    const [reassignConflict, setReassignConflict] = useState(null);
+    const [reassignTarget, setReassignTarget] = useState('');
+    const [eligibleUsers, setEligibleUsers] = useState([]);
+    const [isDeleting, setIsDeleting] = useState(false);
 
     const isSuperAdmin = user?.role === 'SUPERADMIN';
     const isAdmin = user?.role === 'ADMIN';
@@ -117,25 +121,91 @@ const TeamList = () => {
         }
     };
 
+    const fetchEligibleUsers = async (excludeId) => {
+        try {
+            const res = await API.get('/users/?is_active=true&page_size=100');
+            const data = res.data.success ? res.data.data : res.data;
+            const list = data?.results || (Array.isArray(data) ? data : []);
+            setEligibleUsers(list.filter(u => u.id !== excludeId));
+        } catch {
+            setEligibleUsers(members.filter(u => u.id !== excludeId && u.is_active));
+        }
+    };
+
     const handleDeleteClick = (member) => {
         if (member.id === user.id) {
             showToast('You cannot delete your own account!', 'error');
             return;
         }
+        setReassignConflict(null);
+        setReassignTarget('');
         setDeletingMember(member);
     };
 
     const handleDeleteConfirm = async () => {
         if (!deletingMember) return;
+        setIsDeleting(true);
         try {
             const res = await API.delete(`/users/${deletingMember.id}/`);
             if (res.data.success) {
                 showToast('Member deleted successfully.', 'success');
                 setDeletingMember(null);
+                setReassignConflict(null);
                 fetchMembers();
             }
         } catch (err) {
-            showToast(err.response?.data?.error || 'Failed to delete member.', 'error');
+            if (err.response?.status === 409 && err.response?.data?.errors?.action_required === 'reassign_or_deactivate') {
+                const info = err.response.data.errors;
+                setReassignConflict({
+                    enquiryCount: info.enquiry_count,
+                    userId: info.user_id,
+                    username: info.username,
+                });
+                fetchEligibleUsers(deletingMember.id);
+            } else {
+                const msg = err.response?.data?.message || err.response?.data?.error || 'Failed to delete member.';
+                showToast(msg, 'error');
+            }
+        } finally {
+            setIsDeleting(false);
+        }
+    };
+
+    const handleReassignAndDelete = async () => {
+        if (!deletingMember || !reassignTarget) return;
+        setIsDeleting(true);
+        try {
+            const res = await API.delete(`/users/${deletingMember.id}/?reassign_to=${reassignTarget}`);
+            if (res.data.success) {
+                showToast(res.data.message || 'Enquiries reassigned and member deleted.', 'success');
+                setDeletingMember(null);
+                setReassignConflict(null);
+                fetchMembers();
+            }
+        } catch (err) {
+            const msg = err.response?.data?.message || err.response?.data?.error || 'Failed to reassign and delete member.';
+            showToast(msg, 'error');
+        } finally {
+            setIsDeleting(false);
+        }
+    };
+
+    const handleDeactivate = async () => {
+        if (!deletingMember) return;
+        setIsDeleting(true);
+        try {
+            const res = await API.delete(`/users/${deletingMember.id}/?deactivate=true`);
+            if (res.data.success) {
+                showToast(res.data.message || 'Member deactivated successfully.', 'success');
+                setDeletingMember(null);
+                setReassignConflict(null);
+                fetchMembers();
+            }
+        } catch (err) {
+            const msg = err.response?.data?.message || err.response?.data?.error || 'Failed to deactivate member.';
+            showToast(msg, 'error');
+        } finally {
+            setIsDeleting(false);
         }
     };
 
@@ -458,23 +528,102 @@ const TeamList = () => {
             {/* DELETE MEMBER MODAL */}
             {deletingMember && (
                 <div className="modal-overlay d-flex align-items-center justify-content-center position-fixed w-100 h-100 top-0 start-0 z-3 bg-dark bg-opacity-50">
-                    <div className="modal-card bg-white rounded shadow-lg p-4 w-100" style={{ maxWidth: '400px' }}>
+                    <div className="modal-card bg-white rounded shadow-lg p-4 w-100" style={{ maxWidth: reassignConflict ? '500px' : '420px' }}>
                         <div className="modal-header d-flex justify-content-between align-items-center mb-3">
-                            <h5 className="mb-0 font-weight-bold text-danger">Delete Team Member</h5>
-                            <button className="btn-close" onClick={() => setDeletingMember(null)}></button>
+                            <h5 className="mb-0 font-weight-bold text-danger">
+                                {reassignConflict ? 'Reassign Enquiries or Deactivate' : 'Delete Team Member'}
+                            </h5>
+                            <button className="btn-close" onClick={() => { setDeletingMember(null); setReassignConflict(null); }}></button>
                         </div>
-                        <div className="mb-4">
-                            <p className="mb-1">Are you sure you want to delete <strong>{deletingMember.name || deletingMember.username}</strong>?</p>
-                            <p className="text-muted small mb-0">This action is permanent and cannot be undone.</p>
-                        </div>
-                        <div className="d-flex justify-content-end gap-2">
-                            <button className="btn-cancel-white" onClick={() => setDeletingMember(null)}>
-                                Cancel
-                            </button>
-                            <button className="btn btn-danger border-0 shadow-sm" onClick={handleDeleteConfirm}>
-                                Confirm Delete
-                            </button>
-                        </div>
+
+                        {reassignConflict ? (
+                            <div>
+                                <div className="alert alert-warning mb-3 py-2 px-3 small" style={{ backgroundColor: '#fff3cd', borderColor: '#ffeeba', color: '#856404', borderRadius: '8px' }}>
+                                    <strong>Cannot delete directly:</strong> <strong>{deletingMember.name || deletingMember.username}</strong> is assigned as Sales Rep on <strong>{reassignConflict.enquiryCount}</strong> {reassignConflict.enquiryCount === 1 ? 'enquiry' : 'enquiries'}.
+                                </div>
+
+                                <div className="mb-3 p-3 rounded" style={{ background: '#f8f9fa', border: '1px solid #e9ecef' }}>
+                                    <label className="form-label font-weight-bold text-dark small mb-1">
+                                        Option 1: Reassign Enquiries & Delete
+                                    </label>
+                                    <p className="text-muted small mb-2">
+                                        Transfer all {reassignConflict.enquiryCount} enquiries to another team member, then permanently delete this user.
+                                    </p>
+                                    <select 
+                                        className="form-select form-select-sm mb-2" 
+                                        value={reassignTarget}
+                                        onChange={(e) => setReassignTarget(e.target.value)}
+                                    >
+                                        <option value="">-- Select Team Member to Reassign --</option>
+                                        {eligibleUsers.map((u) => (
+                                            <option key={u.id} value={u.id}>
+                                                {u.name ? `${u.name} (${u.username} - ${u.role})` : `${u.username} (${u.role})`}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <button
+                                        type="button"
+                                        className="btn btn-primary btn-sm w-100 shadow-sm"
+                                        disabled={!reassignTarget || isDeleting}
+                                        onClick={handleReassignAndDelete}
+                                    >
+                                        {isDeleting ? 'Processing...' : 'Reassign All Enquiries & Delete Member'}
+                                    </button>
+                                </div>
+
+                                <div className="mb-3 p-3 rounded" style={{ background: '#f8f9fa', border: '1px solid #e9ecef' }}>
+                                    <label className="form-label font-weight-bold text-dark small mb-1">
+                                        Option 2: Deactivate User (Recommended)
+                                    </label>
+                                    <p className="text-muted small mb-2">
+                                        Disables login access while preserving all enquiry references and audit trails intact.
+                                    </p>
+                                    <button
+                                        type="button"
+                                        className="btn btn-warning btn-sm w-100 shadow-sm"
+                                        disabled={isDeleting}
+                                        onClick={handleDeactivate}
+                                    >
+                                        {isDeleting ? 'Processing...' : 'Deactivate Member Instead'}
+                                    </button>
+                                </div>
+
+                                <div className="d-flex justify-content-end mt-3">
+                                    <button 
+                                        type="button" 
+                                        className="btn-cancel-white" 
+                                        onClick={() => { setDeletingMember(null); setReassignConflict(null); }}
+                                    >
+                                        Cancel
+                                    </button>
+                                </div>
+                            </div>
+                        ) : (
+                            <>
+                                <div className="mb-4">
+                                    <p className="mb-1">Are you sure you want to delete <strong>{deletingMember.name || deletingMember.username}</strong>?</p>
+                                    <p className="text-muted small mb-0">This action is permanent and cannot be undone.</p>
+                                </div>
+                                <div className="d-flex justify-content-end gap-2">
+                                    <button 
+                                        type="button" 
+                                        className="btn-cancel-white" 
+                                        onClick={() => setDeletingMember(null)}
+                                        disabled={isDeleting}
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button 
+                                        type="button" 
+                                        className="btn btn-danger border-0 shadow-sm" 
+                                        onClick={handleDeleteConfirm}
+                                        disabled={isDeleting}
+                                    >
+                                        {isDeleting ? 'Deleting...' : 'Confirm Delete'}
+                                    </button>
+                                </div>
+                            </>
+                        )}
                     </div>
                 </div>
             )}
