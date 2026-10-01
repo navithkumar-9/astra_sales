@@ -33,9 +33,10 @@ const KanbanBoard = () => {
 
     // Permission Logic
     const userRole = user?.role;
-    const canEditEngg = hasPermission(userRole, PERMISSIONS.CAN_EDIT_ENGG);
-    const canEditCosting = hasPermission(userRole, PERMISSIONS.CAN_EDIT_COSTING);
-    const canEditSales = hasPermission(userRole, PERMISSIONS.CAN_EDIT_SALES);
+    const isAdminUser = ['SUPERADMIN', 'ADMIN'].includes(userRole);
+    const canEditEngg = isAdminUser || hasPermission(userRole, PERMISSIONS.CAN_EDIT_ENGG);
+    const canEditCosting = isAdminUser || hasPermission(userRole, PERMISSIONS.CAN_EDIT_COSTING);
+    const canEditSales = isAdminUser || hasPermission(userRole, PERMISSIONS.CAN_EDIT_SALES);
 
     useEffect(() => {
         fetchEnquiries();

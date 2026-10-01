@@ -29,32 +29,33 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
     const [clarificationFromCs, setClarificationFromCs] = useState('');
     const [remarks, setRemarks] = useState('');
 
-    const [wasOpen, setWasOpen] = useState(false);
+    const [lastOpenedId, setLastOpenedId] = useState(null);
 
     useEffect(() => {
         if (enq && show) {
-            if (!wasOpen) {
+            const isNewOpen = !lastOpenedId || lastOpenedId !== enq.id;
+            if (isNewOpen) {
+                setLastOpenedId(enq.id);
                 setActiveTab('details');
                 setRfqFile(null);
                 setPoFile(null);
-                setWasOpen(true);
+                setEdOfEngg(enq.ed_of_engg || '');
+                setActualDateOfEngg(enq.actual_date_of_engg || '');
+                setEnggRemarks(enq.engg_remarks || '');
+                setEdOfCosting(enq.ed_of_costing || '');
+                setActualDateOfCosting(enq.actual_date_of_costing || '');
+                setCostingRemarks(enq.costing_remarks || '');
+                setSelectedSalesRep(enq.sales_rep?.id || '');
+                setStatus(enq.status || 'Pending with Costing');
+                setClarificationToCs(enq.clarification_to_cs || '');
+                setClarificationFromCs(enq.clarification_from_cs || '');
+                setRemarks(enq.remarks || '');
             }
-            setEdOfEngg(enq.ed_of_engg || '');
-            setActualDateOfEngg(enq.actual_date_of_engg || '');
-            setEnggRemarks(enq.engg_remarks || '');
-            setEdOfCosting(enq.ed_of_costing || '');
-            setActualDateOfCosting(enq.actual_date_of_costing || '');
-            setCostingRemarks(enq.costing_remarks || '');
-            setSelectedSalesRep(enq.sales_rep?.id || '');
-            setStatus(enq.status || 'Pending with Costing');
-            setClarificationToCs(enq.clarification_to_cs || '');
-            setClarificationFromCs(enq.clarification_from_cs || '');
-            setRemarks(enq.remarks || '');
             fetchSalesReps();
         } else if (!show) {
-            setWasOpen(false);
+            setLastOpenedId(null);
         }
-    }, [enq, show, wasOpen]);
+    }, [enq, show, lastOpenedId]);
 
     const fetchSalesReps = async () => {
         try {

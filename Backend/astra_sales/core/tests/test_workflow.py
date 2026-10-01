@@ -149,3 +149,31 @@ class WorkflowEngineTestCase(TestCase):
             self.rfq_tracker
         )
         self.assertEqual(self.enquiry.status, 'Pending with Costing')
+
+    def test_manual_transition_pending_sales_to_sales_to_quote(self):
+        # Create an enquiry directly in 'Pending with Sales' (like legacy seed data without engg/costing dates)
+        self.enquiry.status = 'Pending with Sales'
+        self.enquiry.ed_of_engg = None
+        self.enquiry.actual_date_of_engg = None
+        self.enquiry.ed_of_costing = None
+        self.enquiry.actual_date_of_costing = None
+        self.enquiry.save()
+
+        # Sales Rep manually updates status to 'Sales to Quote' without needing prior dates
+        updated_enquiry = EnquiryService.update_enquiry(
+            self.enquiry,
+            {'status': 'Sales to Quote'},
+            self.sales_rep
+        )
+        self.assertEqual(updated_enquiry.status, 'Sales to Quote')
+
+        # Admin also can manually transition to 'Sales to Quote'
+        self.enquiry.status = 'Pending with Sales'
+        self.enquiry.save()
+        updated_enquiry_admin = EnquiryService.update_enquiry(
+            self.enquiry,
+            {'status': 'Sales to Quote'},
+            self.admin
+        )
+        self.assertEqual(updated_enquiry_admin.status, 'Sales to Quote')
+

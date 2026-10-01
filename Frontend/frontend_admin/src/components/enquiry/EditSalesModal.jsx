@@ -40,6 +40,8 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
     const [costingRemarks, setCostingRemarks] = useState('');
 
     // Sales States
+    const [edOfSales, setEdOfSales] = useState('');
+    const [actualDateOfSales, setActualDateOfSales] = useState('');
     const [salesRemarks, setSalesRemarks] = useState('');
     const [selectedSalesRep, setSelectedSalesRep] = useState('');
     const [status, setStatus] = useState(enq?.status || 'Sales to Quote');
@@ -59,61 +61,71 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
     // FG Details state for transcon/L1 value editing
     const [fgDetails, setFgDetails] = useState([]);
 
-    const [wasOpen, setWasOpen] = useState(false);
+    const [lastOpenedId, setLastOpenedId] = useState(null);
 
     useEffect(() => {
         if (enq && show) {
-            if (!wasOpen) {
+            const isNewOpen = !lastOpenedId || lastOpenedId !== enq.id;
+            if (isNewOpen) {
+                setLastOpenedId(enq.id);
                 setActiveTab('details');
                 setRfqFile(null);
                 setPoFile(null);
-                setWasOpen(true);
+                
+                // Core
+                setSelectedCustomer(enq.customer?.id || '');
+                setSelectedSbu(enq.sbu?.id || '');
+                setSelectedDivision(enq.division?.id || '');
+                setRfqNo(enq.rfq_no || '');
+                setRfqDate(enq.rfq_date || '');
+                setRfqDueDate(enq.rfq_due_date || '');
+
+                // Engg & Costing
+                setEdOfEngg(enq.ed_of_engg || '');
+                setActualDateOfEngg(enq.actual_date_of_engg || '');
+                setEnggRemarks(enq.engg_remarks || '');
+                setEdOfCosting(enq.ed_of_costing || '');
+                setActualDateOfCosting(enq.actual_date_of_costing || '');
+                setCostingRemarks(enq.costing_remarks || '');
+
+                // Sales
+                setEdOfSales(enq.ed_of_sales || '');
+                setActualDateOfSales(enq.actual_date_of_sales || '');
+                setSalesRemarks(enq.sales_remarks || '');
+                setSelectedSalesRep(enq.sales_rep?.id || '');
+                setStatus(enq.status || 'Sales to Quote');
+                
+                setQuoteDate(enq.quote_date || '');
+                setQuoteValue(enq.quote_value || '');
+                setOpenL1Value(enq.open_l1_value || '');
+                setOpenL1Date(enq.open_l1_date || '');
+                setLostValue(enq.lost_value || '');
+                setPoNo(enq.po_no || '');
+                setPoReceiptDate(enq.po_receipt_date || '');
+                setPoValue(enq.po_value || '');
+                setClarificationToCs(enq.clarification_to_cs || '');
+                setClarificationFromCs(enq.clarification_from_cs || '');
+                setRemarks(enq.remarks || '');
+
+                // Initialize FG Details with transcon/L1 values
+                setFgDetails((enq.fg_details || []).map(fg => ({
+                    ...fg,
+                    transcon_value: fg.transcon_value || '',
+                    l1_value: fg.l1_value || '',
+                })));
+            } else if (fgDetails.length === 0 && (enq.fg_details || []).length > 0) {
+                setFgDetails((enq.fg_details || []).map(fg => ({
+                    ...fg,
+                    transcon_value: fg.transcon_value || '',
+                    l1_value: fg.l1_value || '',
+                })));
             }
-            
-            // Core
-            setSelectedCustomer(enq.customer?.id || '');
-            setSelectedSbu(enq.sbu?.id || '');
-            setSelectedDivision(enq.division?.id || '');
-            setRfqNo(enq.rfq_no || '');
-            setRfqDate(enq.rfq_date || '');
-            setRfqDueDate(enq.rfq_due_date || '');
-
-            // Engg & Costing
-            setEdOfEngg(enq.ed_of_engg || '');
-            setActualDateOfEngg(enq.actual_date_of_engg || '');
-            setEnggRemarks(enq.engg_remarks || '');
-            setEdOfCosting(enq.ed_of_costing || '');
-            setActualDateOfCosting(enq.actual_date_of_costing || '');
-            setCostingRemarks(enq.costing_remarks || '');
-
-            setSalesRemarks(enq.sales_remarks || '');
-            setSelectedSalesRep(enq.sales_rep?.id || '');
-            setStatus(enq.status || 'Sales to Quote');
-            
-            setQuoteDate(enq.quote_date || '');
-            setQuoteValue(enq.quote_value || '');
-            setOpenL1Value(enq.open_l1_value || '');
-            setOpenL1Date(enq.open_l1_date || '');
-            setLostValue(enq.lost_value || '');
-            setPoNo(enq.po_no || '');
-            setPoReceiptDate(enq.po_receipt_date || '');
-            setPoValue(enq.po_value || '');
-            setClarificationToCs(enq.clarification_to_cs || '');
-            setClarificationFromCs(enq.clarification_from_cs || '');
-            setRemarks(enq.remarks || '');
-
-            // Initialize FG Details with transcon/L1 values
-            setFgDetails((enq.fg_details || []).map(fg => ({
-                ...fg,
-                transcon_value: fg.transcon_value || '',
-                l1_value: fg.l1_value || '',
-            })));
 
             fetchMasterData();
         } else if (!show) {
-            setWasOpen(false);
+            setLastOpenedId(null);
         }
-    }, [enq, show, wasOpen]);
+    }, [enq, show, lastOpenedId]);
 
     const fetchMasterData = async () => {
         try {
@@ -199,6 +211,10 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
         setSubmitting(true);
         let newStatus = status;
 
+        if (newStatus === 'Pending with Sales' && edOfSales && actualDateOfSales) {
+            newStatus = 'Sales to Quote';
+        }
+
         const payload = {
             ...enq,
             customer: parseInt(selectedCustomer) || enq.customer?.id,
@@ -223,6 +239,8 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
             ed_of_costing: edOfCosting || null,
             actual_date_of_costing: actualDateOfCosting || null,
             costing_remarks: costingRemarks || '',
+            ed_of_sales: edOfSales || null,
+            actual_date_of_sales: actualDateOfSales || null,
             sales_rep: parseInt(selectedSalesRep),
             sales_remarks: salesRemarks || '',
             quote_date: quoteDate || null,
@@ -552,6 +570,20 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
 
                             {/* Sales Estimation & Action */}
                             <h6 className="font-weight-bold mb-3 pb-2 border-bottom" style={{ color: '#9a55ff', fontSize: '0.95rem' }}>Sales Estimation & Action</h6>
+                            <div className="row g-3 mb-4">
+                                <div className="col-md-6">
+                                    <div className="enq-details-card bg-white border-0 shadow-sm">
+                                        <label className="enq-details-label">Expected Date of Sales</label>
+                                        <input type="date" className="form-control border-0 bg-transparent text-secondary p-0 font-weight-bold shadow-none" style={{ fontSize: '0.9rem' }} value={edOfSales} onChange={(e) => setEdOfSales(e.target.value)} disabled={!canEdit || viewOnly} />
+                                    </div>
+                                </div>
+                                <div className="col-md-6">
+                                    <div className="enq-details-card bg-white border-0 shadow-sm">
+                                        <label className="enq-details-label">Actual Date of Sales</label>
+                                        <input type="date" className="form-control border-0 bg-transparent text-secondary p-0 font-weight-bold shadow-none" style={{ fontSize: '0.9rem' }} value={actualDateOfSales} onChange={(e) => setActualDateOfSales(e.target.value)} disabled={!canEdit || viewOnly} />
+                                    </div>
+                                </div>
+                            </div>
                             <div className="mb-4">
                                 <label className="form-label font-weight-semibold text-secondary small uppercase" style={{ letterSpacing: '0.5px' }}>Sales Team Remarks</label>
                                 <textarea className="form-control border-0 shadow-sm" style={{ borderRadius: '12px', padding: '1rem' }} rows="2" placeholder="Add sales remarks" value={salesRemarks} onChange={(e) => setSalesRemarks(e.target.value)} disabled={!canEdit || viewOnly} />

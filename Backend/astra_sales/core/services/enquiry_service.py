@@ -159,21 +159,21 @@ class EnquiryService:
                 description=f"📋 Stage manually updated from '{old_status}' to '{new_status}' by {user_name}."
             )
             EnquiryService.send_stage_notifications(instance, new_status)
-
-        # Check and handle auto-advance loop
-        auto_status = WorkflowEngine.check_auto_advance(instance)
-        while auto_status != instance.status:
-            prev_status = instance.status
-            instance.status = auto_status
-            instance.save()
-            Activity.objects.create(
-                enquiry=instance,
-                user=None,
-                activity_type='SYSTEM',
-                description=f"🤖 Stage automatically advanced from '{prev_status}' to '{auto_status}' (mandatory fields completed)."
-            )
-            EnquiryService.send_stage_notifications(instance, auto_status)
+        else:
+            # Check and handle auto-advance loop only when status was not manually updated
             auto_status = WorkflowEngine.check_auto_advance(instance)
+            while auto_status != instance.status:
+                prev_status = instance.status
+                instance.status = auto_status
+                instance.save()
+                Activity.objects.create(
+                    enquiry=instance,
+                    user=None,
+                    activity_type='SYSTEM',
+                    description=f"🤖 Stage automatically advanced from '{prev_status}' to '{auto_status}' (mandatory fields completed)."
+                )
+                EnquiryService.send_stage_notifications(instance, auto_status)
+                auto_status = WorkflowEngine.check_auto_advance(instance)
 
         # Update FG details if provided
         if fg_details_data is not None:

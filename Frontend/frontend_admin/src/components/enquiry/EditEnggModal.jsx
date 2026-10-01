@@ -26,29 +26,30 @@ const EditEnggModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, view
     const [clarificationFromCs, setClarificationFromCs] = useState('');
     const [remarks, setRemarks] = useState('');
 
-    const [wasOpen, setWasOpen] = useState(false);
+    const [lastOpenedId, setLastOpenedId] = useState(null);
 
     useEffect(() => {
         if (enq && show) {
-            if (!wasOpen) {
+            const isNewOpen = !lastOpenedId || lastOpenedId !== enq.id;
+            if (isNewOpen) {
+                setLastOpenedId(enq.id);
                 setActiveTab('details');
                 setRfqFile(null);
                 setPoFile(null);
-                setWasOpen(true);
+                setEdOfEngg(enq.ed_of_engg || '');
+                setActualDateOfEngg(enq.actual_date_of_engg || '');
+                setEnggRemarks(enq.engg_remarks || '');
+                setSelectedSalesRep(enq.sales_rep?.id || '');
+                setStatus(enq.status || 'Pending with Engg');
+                setClarificationToCs(enq.clarification_to_cs || '');
+                setClarificationFromCs(enq.clarification_from_cs || '');
+                setRemarks(enq.remarks || '');
             }
-            setEdOfEngg(enq.ed_of_engg || '');
-            setActualDateOfEngg(enq.actual_date_of_engg || '');
-            setEnggRemarks(enq.engg_remarks || '');
-            setSelectedSalesRep(enq.sales_rep?.id || '');
-            setStatus(enq.status || 'Pending with Engg');
-            setClarificationToCs(enq.clarification_to_cs || '');
-            setClarificationFromCs(enq.clarification_from_cs || '');
-            setRemarks(enq.remarks || '');
             fetchSalesReps();
         } else if (!show) {
-            setWasOpen(false);
+            setLastOpenedId(null);
         }
-    }, [enq, show, wasOpen]);
+    }, [enq, show, lastOpenedId]);
 
     const fetchSalesReps = async () => {
         try {

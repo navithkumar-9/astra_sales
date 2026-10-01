@@ -112,16 +112,6 @@ class WorkflowEngine:
         """
         current_status = enquiry.status
 
-        # In Costing stage or beyond, if Expected or Actual Date of Engineering is empty, revert to Pending with Engg
-        if current_status in ['Pending with Costing', 'Pending with Sales', 'Sales to Quote']:
-            if not enquiry.ed_of_engg or not enquiry.actual_date_of_engg:
-                return 'Pending with Engg'
-
-        # In Sales stage or beyond, if Expected or Actual Date of Costing is empty, revert to Pending with Costing
-        if current_status in ['Pending with Sales', 'Sales to Quote']:
-            if not enquiry.ed_of_costing or not enquiry.actual_date_of_costing:
-                return 'Pending with Costing'
-
         if current_status == 'Pending with Engg':
             if enquiry.ed_of_engg and enquiry.actual_date_of_engg:
                 return 'Pending with Costing'
