@@ -52,15 +52,15 @@ const ExportButton = ({ filters = {} }) => {
         <div className="d-flex align-items-center gap-2">
             {!exporting ? (
                 <button
-                    className="btn d-flex align-items-center gap-2 border-0 shadow-sm"
+                    className="btn btn-gradient-primary d-flex align-items-center gap-2 border-0 shadow-sm"
                     onClick={startExport}
                     style={{
-                        background: 'linear-gradient(to right, #da8cff, #9a55ff)',
+                        background: 'linear-gradient(135deg, var(--primary-gradient-start, #da8cff) 0%, var(--primary-gradient-end, #9a55ff) 100%)',
                         color: 'white',
                         fontWeight: '600',
                         padding: '10px 20px',
                         borderRadius: '10px',
-                        transition: 'opacity 0.2s'
+                        transition: 'all 0.2s ease'
                     }}
                 >
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">

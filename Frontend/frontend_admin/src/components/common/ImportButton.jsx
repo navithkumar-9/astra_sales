@@ -15,10 +15,10 @@ const ImportButton = ({
         <>
             <button
                 type="button"
-                className={`btn d-flex align-items-center gap-2 border-0 shadow-sm ${className}`}
+                className={`btn btn-gradient-primary d-flex align-items-center gap-2 border-0 shadow-sm ${className}`}
                 onClick={() => setIsModalOpen(true)}
                 style={{
-                    background: 'linear-gradient(135deg, #7c3aed 0%, #6366f1 100%)',
+                    background: 'linear-gradient(135deg, var(--primary-gradient-start, #da8cff) 0%, var(--primary-gradient-end, #9a55ff) 100%)',
                     color: 'white',
                     fontWeight: '600',
                     padding: '10px 18px',

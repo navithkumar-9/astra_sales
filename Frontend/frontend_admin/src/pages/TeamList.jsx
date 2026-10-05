@@ -572,9 +572,10 @@ const TeamList = () => {
                                     </select>
                                     <button
                                         type="button"
-                                        className="btn btn-primary btn-sm w-100 shadow-sm"
+                                        className="btn btn-gradient-primary btn-sm w-100 shadow-sm"
                                         disabled={!reassignTarget || isDeleting}
                                         onClick={handleReassignAndDelete}
+                                        style={{ background: 'linear-gradient(135deg, var(--primary-gradient-start, #da8cff) 0%, var(--primary-gradient-end, #9a55ff) 100%)', color: 'white' }}
                                     >
                                         {isDeleting ? 'Processing...' : 'Reassign All Enquiries & Delete Member'}
                                     </button>

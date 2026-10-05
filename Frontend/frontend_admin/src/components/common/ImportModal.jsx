@@ -252,10 +252,16 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
                             <div className="d-flex gap-2 mt-2">
                                 <button
                                     type="button"
-                                    className="btn btn-sm btn-outline-primary d-flex align-items-center gap-1"
+                                    className="btn btn-sm btn-gradient-primary d-flex align-items-center gap-1 shadow-sm"
                                     onClick={() => handleDownloadTemplate('xlsx')}
                                     disabled={downloadingTemplate !== null}
-                                    style={{ borderColor: '#9a55ff', color: '#9a55ff' }}
+                                    style={{
+                                        background: 'linear-gradient(135deg, var(--primary-gradient-start, #da8cff) 0%, var(--primary-gradient-end, #9a55ff) 100%)',
+                                        color: 'white',
+                                        borderRadius: '6px',
+                                        fontSize: '0.82rem',
+                                        padding: '6px 14px'
+                                    }}
                                 >
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -266,9 +272,14 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
                                 </button>
                                 <button
                                     type="button"
-                                    className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
+                                    className="btn btn-sm btn-outline-primary d-flex align-items-center gap-1"
                                     onClick={() => handleDownloadTemplate('csv')}
                                     disabled={downloadingTemplate !== null}
+                                    style={{
+                                        borderRadius: '6px',
+                                        fontSize: '0.82rem',
+                                        padding: '6px 14px'
+                                    }}
                                 >
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -328,7 +339,7 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
                                 className="btn btn-gradient-primary d-flex align-items-center gap-2 px-4 shadow-sm"
                                 disabled={!selectedFile || uploading}
                                 onClick={handleStartImport}
-                                style={{ background: 'linear-gradient(135deg, #da8cff 0%, #9a55ff 100%)', color: 'white' }}
+                                style={{ background: 'linear-gradient(135deg, var(--primary-gradient-start, #da8cff) 0%, var(--primary-gradient-end, #9a55ff) 100%)', color: 'white' }}
                             >
                                 {uploading ? (
                                     <>
@@ -531,9 +542,9 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
                             </button>
                             <button
                                 type="button"
-                                className="btn btn-primary px-4"
+                                className="btn btn-gradient-primary px-4 shadow-sm"
                                 onClick={onClose}
-                                style={{ background: '#9a55ff', borderColor: '#9a55ff' }}
+                                style={{ background: 'linear-gradient(135deg, var(--primary-gradient-start, #da8cff) 0%, var(--primary-gradient-end, #9a55ff) 100%)', color: 'white' }}
                             >
                                 Done
                             </button>
