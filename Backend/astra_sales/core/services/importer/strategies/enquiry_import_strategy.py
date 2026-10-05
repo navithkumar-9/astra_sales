@@ -167,12 +167,25 @@ class EnquiryImportStrategy(BaseImportStrategy):
                     division=division,
                     rfq_type=rfq_type,
                     fg_type=fg_type,
-                    status=row.get("status") or "Pending with Sales",
+                    status=row.get("status") or "Pending with Engg",
                     rfq_date=rfq_date,
                     rfq_due_date=rfq_due_date,
                     rfq_due_time=rfq_due_time,
                     rfq_assign_date=rfq_assign_date,
                     sales_rep=sales_rep,
+                    # Engineering Estimation Details
+                    ed_of_engg=row.get("ed_of_engg"),
+                    actual_date_of_engg=row.get("actual_date_of_engg"),
+                    engg_remarks=row.get("engg_remarks") or "",
+                    # Costing Estimation Details
+                    ed_of_costing=row.get("ed_of_costing"),
+                    actual_date_of_costing=row.get("actual_date_of_costing"),
+                    costing_remarks=row.get("costing_remarks") or "",
+                    # Sales Estimation Details
+                    ed_of_sales=row.get("ed_of_sales"),
+                    actual_date_of_sales=row.get("actual_date_of_sales"),
+                    sales_remarks=row.get("sales_remarks") or "",
+                    # Quote & PO Tracking
                     quote_date=row.get("quote_date"),
                     quote_value=row.get("quote_value"),
                     open_l1_date=row.get("open_l1_date"),

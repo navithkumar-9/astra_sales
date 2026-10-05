@@ -146,22 +146,36 @@ class ValidatorsTest(TestCase):
     def test_enquiry_validator(self):
         validator = EnquiryValidator()
 
-        # Valid row
+        # Valid row in Sales to Quote stage with complete estimation dates
         valid_row = {
             "project_name": "Turbine Valve",
             "rfq_no": "RFQ-999",
             "customer_name": "Bharat Electronics",
             "rfq_date": "2026-03-15",
-            "quote_value": "15000.50",
             "status": "sales to quote",
+            "expected_date_of_engineering": "2026-03-18",
+            "actual_date_of_engineering": "2026-03-20",
+            "engineering_remarks": "Engg approved",
+            "expected_date_of_costing": "2026-03-22",
+            "actual_date_of_costing": "2026-03-23",
+            "costing_remarks": "Costing approved",
+            "expected_date_of_sales": "2026-03-25",
+            "actual_date_of_sales": "2026-03-25",
+            "sales_remarks": "Ready to quote",
         }
         is_valid, cleaned, err = validator.validate_row(valid_row, row_num=2)
         self.assertTrue(is_valid)
         self.assertEqual(cleaned["status"], "Sales to Quote")
         self.assertEqual(cleaned["rfq_date"], date(2026, 3, 15))
-        self.assertEqual(cleaned["quote_value"], 15000.50)
+        self.assertEqual(cleaned["ed_of_engg"], date(2026, 3, 18))
+        self.assertEqual(cleaned["actual_date_of_engg"], date(2026, 3, 20))
+        self.assertEqual(cleaned["engg_remarks"], "Engg approved")
+        self.assertEqual(cleaned["ed_of_costing"], date(2026, 3, 22))
+        self.assertEqual(cleaned["actual_date_of_costing"], date(2026, 3, 23))
+        self.assertEqual(cleaned["ed_of_sales"], date(2026, 3, 25))
+        self.assertEqual(cleaned["actual_date_of_sales"], date(2026, 3, 25))
 
-        # Missing required field
+        # Missing required field (Project Name)
         invalid_row = {"project_name": "", "rfq_no": "RFQ-1"}
         is_valid, cleaned, err = validator.validate_row(invalid_row, row_num=3)
         self.assertFalse(is_valid)
@@ -177,6 +191,70 @@ class ValidatorsTest(TestCase):
         is_valid, cleaned, err = validator.validate_row(bad_date_row, row_num=4)
         self.assertFalse(is_valid)
         self.assertIn("Invalid date format", err)
+
+    def test_stage_dependency_rules(self):
+        validator = EnquiryValidator()
+
+        # Rule 1: Pending with Costing without Engineering details must fail
+        row_costing_no_engg = {
+            "project_name": "Actuator",
+            "rfq_no": "RFQ-C1",
+            "customer_name": "Customer A",
+            "status": "Pending with Costing",
+            "expected_date_of_costing": "2026-10-05",
+        }
+        is_valid, _, err = validator.validate_row(row_costing_no_engg, row_num=2)
+        self.assertFalse(is_valid)
+        self.assertIn("without Engineering Estimation Details", err)
+
+        # Rule 2: Pending with Sales without Costing details must fail
+        row_sales_no_costing = {
+            "project_name": "Actuator",
+            "rfq_no": "RFQ-C2",
+            "customer_name": "Customer A",
+            "status": "Pending with Sales",
+            "expected_date_of_engineering": "2026-10-01",
+            "actual_date_of_engineering": "2026-10-02",
+        }
+        is_valid, _, err = validator.validate_row(row_sales_no_costing, row_num=3)
+        self.assertFalse(is_valid)
+        self.assertIn("both Costing dates", err)
+
+        # Rule 3: Quote Submitted without Quote Date or Quote Value must fail
+        row_quote_no_tracking = {
+            "project_name": "Actuator",
+            "rfq_no": "RFQ-C3",
+            "customer_name": "Customer A",
+            "status": "Quote Submitted",
+            "expected_date_of_engineering": "2026-10-01",
+            "actual_date_of_engineering": "2026-10-02",
+            "expected_date_of_costing": "2026-10-03",
+            "actual_date_of_costing": "2026-10-04",
+            "expected_date_of_sales": "2026-10-05",
+            "actual_date_of_sales": "2026-10-05",
+        }
+        is_valid, _, err = validator.validate_row(row_quote_no_tracking, row_num=4)
+        self.assertFalse(is_valid)
+        self.assertIn("Quote & PO Tracking details", err)
+
+        # Rule 4: Won without PO details must fail
+        row_won_no_po = {
+            "project_name": "Actuator",
+            "rfq_no": "RFQ-C4",
+            "customer_name": "Customer A",
+            "status": "Won",
+            "expected_date_of_engineering": "2026-10-01",
+            "actual_date_of_engineering": "2026-10-02",
+            "expected_date_of_costing": "2026-10-03",
+            "actual_date_of_costing": "2026-10-04",
+            "expected_date_of_sales": "2026-10-05",
+            "actual_date_of_sales": "2026-10-05",
+            "quote_date": "2026-10-06",
+            "quote_value": "50000.00",
+        }
+        is_valid, _, err = validator.validate_row(row_won_no_po, row_num=5)
+        self.assertFalse(is_valid)
+        self.assertIn("Purchase Order details", err)
 
     def test_user_validator(self):
         validator = UserValidator()

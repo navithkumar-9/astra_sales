@@ -1,4 +1,4 @@
-﻿Username,Full Name,Role,Password,Is Active
+Username,Full Name,Role,Password,Is Active
 john_doe,John Doe,SALES_REP,admin@123,True
 sarah_connor,Sarah Connor,RFQ_TRACKER,admin@123,True
 alex_admin,Alex Smith,ADMIN,admin@123,True

@@ -74,12 +74,16 @@ STATUS_SYNONYMS = {
     "won": "Won",
     "lost": "Lost",
     "regretted": "Regretted",
+    "quote regretted": "Quote Regretted",
+    "budgetary quote": "Budgetary Quote",
+    "budgetary": "Budgetary Quote",
 }
 
 
 class EnquiryValidator(BaseValidator):
     """
     Validates and normalizes enquiry row data from import files.
+    Enforces stage-dependency rules across Engineering, Costing, Sales, and Quote & PO Tracking.
     """
 
     VALID_STATUSES = set(choice[0] for choice in Enquiry.StatusChoices.choices)
@@ -113,33 +117,160 @@ class EnquiryValidator(BaseValidator):
             )
 
             # 4. Status
-            raw_status = str(row_data.get("status") or "Pending with Sales").strip()
+            raw_status = str(row_data.get("status") or "Pending with Engg").strip()
             norm_status = STATUS_SYNONYMS.get(raw_status.lower(), raw_status)
             if norm_status not in self.VALID_STATUSES:
-                norm_status = "Pending with Sales"
+                norm_status = "Pending with Engg"
 
-            # 5. Dates
+            # 5. Core RFQ Dates
             rfq_date = parse_date_flexible(row_data.get("rfq_date") or row_data.get("date")) or date.today()
             rfq_due_date = parse_date_flexible(row_data.get("rfq_due_date") or row_data.get("due_date"))
+
+            # 6. Engineering Estimation Details
+            ed_of_engg = parse_date_flexible(
+                row_data.get("expected_date_of_engineering")
+                or row_data.get("ed_of_engineering")
+                or row_data.get("ed_of_engg")
+                or row_data.get("expected_engineering_date")
+            )
+            actual_date_of_engg = parse_date_flexible(
+                row_data.get("actual_date_of_engineering")
+                or row_data.get("actual_date_of_engg")
+                or row_data.get("actual_engineering_date")
+            )
+            engg_remarks = str(
+                row_data.get("engineering_remarks")
+                or row_data.get("engg_remarks")
+                or ""
+            ).strip()
+
+            # 7. Costing Estimation Details
+            ed_of_costing = parse_date_flexible(
+                row_data.get("expected_date_of_costing")
+                or row_data.get("ed_of_costing")
+                or row_data.get("expected_costing_date")
+            )
+            actual_date_of_costing = parse_date_flexible(
+                row_data.get("actual_date_of_costing")
+                or row_data.get("actual_costing_date")
+            )
+            costing_remarks = str(
+                row_data.get("costing_remarks")
+                or ""
+            ).strip()
+
+            # 8. Sales Estimation Details
+            ed_of_sales = parse_date_flexible(
+                row_data.get("expected_date_of_sales")
+                or row_data.get("ed_of_sales")
+                or row_data.get("expected_sales_date")
+            )
+            actual_date_of_sales = parse_date_flexible(
+                row_data.get("actual_date_of_sales")
+                or row_data.get("actual_sales_date")
+            )
+            sales_remarks = str(
+                row_data.get("sales_remarks")
+                or row_data.get("sales_team_remarks")
+                or ""
+            ).strip()
+
+            # 9. Quote & PO Tracking Dates & Values
             quote_date = parse_date_flexible(row_data.get("quote_date"))
             open_l1_date = parse_date_flexible(row_data.get("open_l1_date") or row_data.get("openl1_date"))
             po_receipt_date = parse_date_flexible(row_data.get("po_receipt_date") or row_data.get("po_date"))
 
-            # 6. Values
             quote_value = parse_decimal_safe(row_data.get("quote_value") or row_data.get("quote_value_"))
-            open_l1_value = parse_decimal_safe(row_data.get("open_l1_value") or row_data.get("openl1_value"))
-            po_value = parse_decimal_safe(row_data.get("po_value"))
-            lost_value = parse_decimal_safe(row_data.get("lost_value"))
+            open_l1_value = parse_decimal_safe(
+                row_data.get("open_l1_value")
+                or row_data.get("openl1_value")
+                or row_data.get("open_l1_value_")
+                or row_data.get("openl1_value_")
+            )
+            po_value = parse_decimal_safe(row_data.get("po_value") or row_data.get("po_value_"))
+            lost_value = parse_decimal_safe(row_data.get("lost_value") or row_data.get("lost_value_"))
+            po_no = str(row_data.get("po_no") or "").strip()
 
-            # 7. Lookups
+            # 10. Stage-Dependency Validation Rules
+            # Rule 1: Without Engineering details, cannot proceed to Costing details or 'Pending with Costing'
+            if norm_status == "Pending with Costing" or ed_of_costing or actual_date_of_costing:
+                if not ed_of_engg or not actual_date_of_engg:
+                    return False, {}, (
+                        f"Row {row_num}: Cannot proceed to Costing Estimation Details or 'Pending with Costing' "
+                        f"without Engineering Estimation Details ('Expected Date of Engineering' and 'Actual Date of Engineering' are required)."
+                    )
+
+            # Rule 2: If record is in 'Pending with Sales', BOTH Engineering and Costing dates are required
+            if norm_status == "Pending with Sales":
+                if not ed_of_engg or not actual_date_of_engg:
+                    return False, {}, (
+                        f"Row {row_num}: For status 'Pending with Sales', both Engineering dates "
+                        f"('Expected Date of Engineering' and 'Actual Date of Engineering') are required."
+                    )
+                if not ed_of_costing or not actual_date_of_costing:
+                    return False, {}, (
+                        f"Row {row_num}: For status 'Pending with Sales', both Costing dates "
+                        f"('Expected Date of Costing' and 'Actual Date of Costing') are required."
+                    )
+
+            # Rule 3: If record is in 'Sales to Quote', Engineering, Costing, and Sales dates are required
+            if norm_status == "Sales to Quote":
+                if not ed_of_engg or not actual_date_of_engg:
+                    return False, {}, (
+                        f"Row {row_num}: For status 'Sales to Quote', Engineering dates "
+                        f"('Expected Date of Engineering' and 'Actual Date of Engineering') are required."
+                    )
+                if not ed_of_costing or not actual_date_of_costing:
+                    return False, {}, (
+                        f"Row {row_num}: For status 'Sales to Quote', Costing dates "
+                        f"('Expected Date of Costing' and 'Actual Date of Costing') are required."
+                    )
+                if not ed_of_sales or not actual_date_of_sales:
+                    return False, {}, (
+                        f"Row {row_num}: For status 'Sales to Quote', Sales dates "
+                        f"('Expected Date of Sales' and 'Actual Date of Sales') are required."
+                    )
+
+            # Rule 4: If status is 'Quote Submitted' or downstream pipeline stages, Quote & PO Tracking is required
+            if norm_status in ("Quote Submitted", "Open - L1", "Won", "Lost"):
+                if not ed_of_engg or not actual_date_of_engg:
+                    return False, {}, (
+                        f"Row {row_num}: For status '{norm_status}', Engineering dates "
+                        f"('Expected Date of Engineering' and 'Actual Date of Engineering') are required."
+                    )
+                if not ed_of_costing or not actual_date_of_costing:
+                    return False, {}, (
+                        f"Row {row_num}: For status '{norm_status}', Costing dates "
+                        f"('Expected Date of Costing' and 'Actual Date of Costing') are required."
+                    )
+                if not ed_of_sales or not actual_date_of_sales:
+                    return False, {}, (
+                        f"Row {row_num}: For status '{norm_status}', Sales dates "
+                        f"('Expected Date of Sales' and 'Actual Date of Sales') are required."
+                    )
+                if not quote_date or quote_value is None:
+                    return False, {}, (
+                        f"Row {row_num}: For status '{norm_status}', Quote & PO Tracking details "
+                        f"('Quote Date' and 'Quote Value') are required."
+                    )
+
+            # Rule 5: If status is 'Won', PO details in Quote & PO Tracking are required
+            if norm_status == "Won":
+                if not po_no or not po_receipt_date or po_value is None:
+                    return False, {}, (
+                        f"Row {row_num}: For status 'Won', Purchase Order details "
+                        f"('PO No', 'PO Receipt Date', and 'PO Value') are required in Quote & PO Tracking."
+                    )
+
+            # 11. Lookups
             sbu_name = row_data.get("sbu") or row_data.get("sbu_name")
             division_name = row_data.get("division") or row_data.get("division_name")
             rfq_type_name = row_data.get("rfq_type") or row_data.get("type")
 
-            # 8. Sales Rep
+            # 12. Sales Rep
             sales_rep_uname = row_data.get("sales_rep_username") or row_data.get("sales_rep") or row_data.get("salesrep")
 
-            # 9. Line Item (FG detail)
+            # 13. Line Item (FG detail)
             fg_part_no = row_data.get("fg_part_no") or row_data.get("part_no") or row_data.get("fg_part")
             fg_desc = row_data.get("fg_description") or row_data.get("description")
             fg_qty = parse_int_safe(row_data.get("fg_quantity") or row_data.get("qty") or row_data.get("quantity"))
@@ -154,19 +285,33 @@ class EnquiryValidator(BaseValidator):
                 "status": norm_status,
                 "rfq_date": rfq_date,
                 "rfq_due_date": rfq_due_date,
+                "sales_rep_username": str(sales_rep_uname).strip() if sales_rep_uname else None,
+                # Engineering Estimation Details
+                "ed_of_engg": ed_of_engg,
+                "actual_date_of_engg": actual_date_of_engg,
+                "engg_remarks": engg_remarks,
+                # Costing Estimation Details
+                "ed_of_costing": ed_of_costing,
+                "actual_date_of_costing": actual_date_of_costing,
+                "costing_remarks": costing_remarks,
+                # Sales Estimation Details
+                "ed_of_sales": ed_of_sales,
+                "actual_date_of_sales": actual_date_of_sales,
+                "sales_remarks": sales_remarks,
+                # Quote & PO Tracking
                 "quote_date": quote_date,
                 "quote_value": quote_value,
                 "open_l1_date": open_l1_date,
                 "open_l1_value": open_l1_value,
-                "po_no": str(row_data.get("po_no") or "").strip(),
+                "po_no": po_no,
                 "po_receipt_date": po_receipt_date,
                 "po_value": po_value,
                 "lost_value": lost_value,
-                "remarks": str(row_data.get("remarks") or "").strip(),
-                "sales_rep_username": str(sales_rep_uname).strip() if sales_rep_uname else None,
+                # Line Items & Overall Remarks
                 "fg_part_no": str(fg_part_no).strip() if fg_part_no else None,
                 "fg_desc": str(fg_desc).strip() if fg_desc else None,
                 "fg_qty": fg_qty,
+                "remarks": str(row_data.get("remarks") or "").strip(),
             }
             return True, cleaned, None
         except Exception as e:
