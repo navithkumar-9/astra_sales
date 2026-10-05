@@ -50,6 +50,8 @@ from core.views.dashboard_views import DashboardStatsView, SalesRepPerformanceVi
 urlpatterns = [
     path('login/', LoginView.as_view(), name='login'),
     path('logout/', LogoutView.as_view(), name='logout'),
+    path('auth/login/', LoginView.as_view(), name='auth_login'),
+    path('auth/logout/', LogoutView.as_view(), name='auth_logout'),
     path('token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('users/', UserListView.as_view(), name='users_list_create'),
     path('users/<int:pk>/', UserDetailView.as_view(), name='users_detail'),

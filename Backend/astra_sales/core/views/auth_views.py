@@ -33,5 +33,13 @@ class LoginView(APIView):
 
 class LogoutView(APIView):
     def post(self, request):
+        from rest_framework_simplejwt.tokens import RefreshToken, TokenError
+        refresh_token = request.data.get("refresh") or request.data.get("refresh_token")
+        if refresh_token:
+            try:
+                token = RefreshToken(refresh_token)
+                token.blacklist()
+            except TokenError:
+                pass
         return success_response(message="Logged out successfully.")
 

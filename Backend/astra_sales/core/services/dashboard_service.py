@@ -23,7 +23,7 @@ class DashboardService:
     ]
 
     @staticmethod
-    def calculate_sales_rep_performance(financial_year=None):
+    def calculate_sales_rep_performance(financial_year=None, user=None):
         """Return per-sales-rep enquiry counts and status distribution."""
         from core.services.financial_year_service import FinancialYearService
 
@@ -31,10 +31,14 @@ class DashboardService:
             financial_year = FinancialYearService.get_current_fy_code()
 
         base_enquiries = Enquiry.objects.filter(sales_rep__role=RoleChoices.SALES_REP)
+        reps = User.objects.filter(role=RoleChoices.SALES_REP).order_by('name', 'username')
+
+        if user and getattr(user, 'is_authenticated', False) and getattr(user, 'role', '') == RoleChoices.SALES_REP:
+            base_enquiries = base_enquiries.filter(sales_rep=user)
+            reps = reps.filter(id=user.id)
+
         if financial_year and financial_year.lower() != 'all':
             base_enquiries = FinancialYearService.apply_fy_filter(base_enquiries, financial_year)
-
-        reps = User.objects.filter(role=RoleChoices.SALES_REP).order_by('name', 'username')
         status_rows = (
             base_enquiries
             .values('sales_rep_id', 'status')
@@ -130,7 +134,7 @@ class DashboardService:
         }
 
     @staticmethod
-    def calculate_stats(financial_year=None):
+    def calculate_stats(financial_year=None, user=None):
         """Calculate all dashboard KPIs and chart data from the database."""
         from core.services.financial_year_service import FinancialYearService
 
@@ -141,6 +145,9 @@ class DashboardService:
         tomorrow_date = now_date + timedelta(days=1)
 
         qs = Enquiry.objects.all()
+        if user and getattr(user, 'is_authenticated', False) and getattr(user, 'role', '') == RoleChoices.SALES_REP:
+            qs = qs.filter(sales_rep=user)
+
         if financial_year and financial_year.lower() != 'all':
             qs = FinancialYearService.apply_fy_filter(qs, financial_year)
         terminal_statuses = ['Won', 'Lost', 'Regretted', 'Quote Regretted']

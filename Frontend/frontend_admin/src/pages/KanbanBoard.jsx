@@ -25,6 +25,7 @@ const KanbanBoard = () => {
     const [loading, setLoading] = useState(true);
     const [enquiries, setEnquiries] = useState([]);
     const [filters, setFilters] = useState({});
+    const [visibleLimits, setVisibleLimits] = useState({});
 
     // Modal & Interaction States
     const [selectedEnq, setSelectedEnq] = useState(null);
@@ -191,91 +192,111 @@ const KanbanBoard = () => {
                                             No Enquiries
                                         </div>
                                     ) : (
-                                        stageEnquiries.map(enq => {
-                                            const days = calculateDaysInStage(enq);
-                                            const ageColor = days > 60 ? '#ef4444' : days > 30 ? '#f59e0b' : '#10b981';
-                                            const isOverdue = new Date(enq.rfq_due_date) < new Date() && !['Won', 'Lost', 'Regretted'].includes(enq.status);
-                                            const priority = getPriority(enq);
-                                            
+                                        (() => {
+                                            const limit = visibleLimits[stage.id] || 30;
+                                            const displayedEnquiries = stageEnquiries.slice(0, limit);
+                                            const hasMore = stageEnquiries.length > limit;
+
                                             return (
-                                                <div 
-                                                    key={enq.id} 
-                                                    className="kanban-card card shadow-sm border-0 mb-3" 
-                                                    style={{ 
-                                                        borderRadius: '12px', 
-                                                        borderLeft: `4px solid ${stage.color}`, 
-                                                        cursor: 'pointer', 
-                                                        transition: 'transform 0.2s ease, box-shadow 0.2s ease',
-                                                        backgroundColor: '#ffffff'
-                                                    }}
-                                                    onClick={() => handleCardClick(enq)}
-                                                    onMouseOver={(e) => { 
-                                                        e.currentTarget.style.transform = 'translateY(-3px)'; 
-                                                        e.currentTarget.style.boxShadow = '0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -2px rgba(0,0,0,0.05)'; 
-                                                    }}
-                                                    onMouseOut={(e) => { 
-                                                        e.currentTarget.style.transform = 'none'; 
-                                                        e.currentTarget.style.boxShadow = '0 1px 3px 0 rgba(0,0,0,0.1), 0 1px 2px 0 rgba(0,0,0,0.06)'; 
-                                                    }}
-                                                >
-                                                    <div className="card-body p-3">
-                                                        <div className="d-flex justify-content-between align-items-start mb-2">
-                                                            <h6 className="font-weight-bold mb-0 text-dark" style={{ fontSize: '0.85rem' }}>{enq.project_number}</h6>
-                                                            <span className="badge text-white" style={{ fontSize: '0.65rem', backgroundColor: ageColor, padding: '0.25em 0.5em', borderRadius: '4px' }}>
-                                                                {days} Days Old
-                                                            </span>
-                                                        </div>
+                                                <>
+                                                    {displayedEnquiries.map(enq => {
+                                                        const days = calculateDaysInStage(enq);
+                                                        const ageColor = days > 60 ? '#ef4444' : days > 30 ? '#f59e0b' : '#10b981';
+                                                        const isOverdue = new Date(enq.rfq_due_date) < new Date() && !['Won', 'Lost', 'Regretted'].includes(enq.status);
+                                                        const priority = getPriority(enq);
                                                         
-                                                        <div className="text-secondary small mb-2 font-weight-medium text-truncate" title={enq.customer?.name} style={{ fontSize: '0.75rem' }}>
-                                                            🏢 {enq.customer?.name || 'Unknown Customer'}
-                                                        </div>
+                                                        return (
+                                                            <div 
+                                                                key={enq.id} 
+                                                                className="kanban-card card shadow-sm border-0 mb-3" 
+                                                                style={{ 
+                                                                    borderRadius: '12px', 
+                                                                    borderLeft: `4px solid ${stage.color}`, 
+                                                                    cursor: 'pointer', 
+                                                                    transition: 'transform 0.2s ease, box-shadow 0.2s ease',
+                                                                    backgroundColor: '#ffffff'
+                                                                }}
+                                                                onClick={() => handleCardClick(enq)}
+                                                                onMouseOver={(e) => { 
+                                                                    e.currentTarget.style.transform = 'translateY(-3px)'; 
+                                                                    e.currentTarget.style.boxShadow = '0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -2px rgba(0,0,0,0.05)'; 
+                                                                }}
+                                                                onMouseOut={(e) => { 
+                                                                    e.currentTarget.style.transform = 'none'; 
+                                                                    e.currentTarget.style.boxShadow = '0 1px 3px 0 rgba(0,0,0,0.1), 0 1px 2px 0 rgba(0,0,0,0.06)'; 
+                                                                }}
+                                                            >
+                                                                <div className="card-body p-3">
+                                                                    <div className="d-flex justify-content-between align-items-start mb-2">
+                                                                        <h6 className="font-weight-bold mb-0 text-dark" style={{ fontSize: '0.85rem' }}>{enq.project_number}</h6>
+                                                                        <span className="badge text-white" style={{ fontSize: '0.65rem', backgroundColor: ageColor, padding: '0.25em 0.5em', borderRadius: '4px' }}>
+                                                                            {days} Days Old
+                                                                        </span>
+                                                                    </div>
+                                                                    
+                                                                    <div className="text-secondary small mb-2 font-weight-medium text-truncate" title={enq.customer?.name} style={{ fontSize: '0.75rem' }}>
+                                                                        🏢 {enq.customer?.name || 'Unknown Customer'}
+                                                                    </div>
 
-                                                        {/* Badges/SBU/RFQs info */}
-                                                        <div className="d-flex flex-wrap align-items-center gap-1 mb-2">
-                                                            <StatusBadge status={enq.status} />
-                                                            <span className="badge text-white ms-1" style={{ fontSize: '0.65rem', backgroundColor: '#6366f1', fontWeight: '500' }}>
-                                                                {enq.sbu?.name || 'SBU'}
-                                                            </span>
-                                                            <span className="badge bg-light text-dark border" style={{ fontSize: '0.65rem', fontWeight: '500' }}>
-                                                                {enq.rfq_type?.name || 'RFQ'}
-                                                            </span>
-                                                        </div>
+                                                                    {/* Badges/SBU/RFQs info */}
+                                                                    <div className="d-flex flex-wrap align-items-center gap-1 mb-2">
+                                                                        <StatusBadge status={enq.status} />
+                                                                        <span className="badge text-white ms-1" style={{ fontSize: '0.65rem', backgroundColor: '#6366f1', fontWeight: '500' }}>
+                                                                            {enq.sbu?.name || 'SBU'}
+                                                                        </span>
+                                                                        <span className="badge bg-light text-dark border" style={{ fontSize: '0.65rem', fontWeight: '500' }}>
+                                                                            {enq.rfq_type?.name || 'RFQ'}
+                                                                        </span>
+                                                                    </div>
 
-                                                        <div className="text-muted small mb-2" style={{ fontSize: '0.65rem' }}>
-                                                            🕒 Updated: {new Date(enq.updated_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                                                        </div>
+                                                                    <div className="text-muted small mb-2" style={{ fontSize: '0.65rem' }}>
+                                                                        🕒 Updated: {new Date(enq.updated_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                                                    </div>
 
-                                                        {/* Card Footer: Date and Assignee */}
-                                                        <div className="d-flex justify-content-between align-items-center pt-2 border-top">
-                                                            <div className="d-flex align-items-center gap-1 text-muted" style={{ fontSize: '0.7rem' }}>
-                                                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                                                    <circle cx="12" cy="12" r="10" />
-                                                                    <polyline points="12 6 12 12 16 14" />
-                                                                </svg>
-                                                                Due: {new Date(enq.rfq_due_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                                                                    {/* Card Footer: Date and Assignee */}
+                                                                    <div className="d-flex justify-content-between align-items-center pt-2 border-top">
+                                                                        <div className="d-flex align-items-center gap-1 text-muted" style={{ fontSize: '0.7rem' }}>
+                                                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                                                                <circle cx="12" cy="12" r="10" />
+                                                                                <polyline points="12 6 12 12 16 14" />
+                                                                            </svg>
+                                                                            Due: {new Date(enq.rfq_due_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                                                                        </div>
+                                                                        
+                                                                        {/* User Avatar Circle */}
+                                                                        <div className="avatar-circle shadow-sm" style={{
+                                                                            width: '24px',
+                                                                            height: '24px',
+                                                                            borderRadius: '50%',
+                                                                            backgroundColor: getAvatarBg(enq.sales_rep?.username),
+                                                                            color: '#ffffff',
+                                                                            display: 'flex',
+                                                                            alignItems: 'center',
+                                                                            justifyContent: 'center',
+                                                                            fontSize: '0.65rem',
+                                                                            fontWeight: 'bold',
+                                                                            letterSpacing: '0.5px'
+                                                                        }} title={`Assigned Rep: ${enq.sales_rep?.username}`}>
+                                                                            {enq.sales_rep?.username?.charAt(0).toUpperCase() || 'U'}
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
                                                             </div>
-                                                            
-                                                            {/* User Avatar Circle */}
-                                                            <div className="avatar-circle shadow-sm" style={{
-                                                                width: '24px',
-                                                                height: '24px',
-                                                                borderRadius: '50%',
-                                                                backgroundColor: getAvatarBg(enq.sales_rep?.username),
-                                                                color: '#ffffff',
-                                                                display: 'flex',
-                                                                alignItems: 'center',
-                                                                justifyContent: 'center',
-                                                                fontSize: '0.65rem',
-                                                                fontWeight: 'bold',
-                                                                letterSpacing: '0.5px'
-                                                            }} title={`Assigned Rep: ${enq.sales_rep?.username}`}>
-                                                                {enq.sales_rep?.username?.charAt(0).toUpperCase() || 'U'}
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
+                                                        );
+                                                    })}
+                                                    {hasMore && (
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-sm btn-outline-primary w-100 mt-1 mb-3 rounded-pill shadow-xs"
+                                                            onClick={() => setVisibleLimits(prev => ({ ...prev, [stage.id]: limit + 30 }))}
+                                                            style={{ fontSize: '0.75rem', fontWeight: '600' }}
+                                                        >
+                                                            Load More (+{Math.min(30, stageEnquiries.length - limit)} of {stageEnquiries.length - limit} remaining)
+                                                        </button>
+                                                    )}
+                                                </>
                                             );
-                                        })
+                                        })()
                                     )}
                                 </div>
                             </div>

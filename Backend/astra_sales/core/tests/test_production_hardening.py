@@ -159,7 +159,8 @@ class ProductionHardeningTestCase(TestCase):
         self.assertNotIn("Rep2 internal note", descriptions)
 
     def test_jwt_logout_endpoint(self):
-        """Verify logout endpoint returns 200 OK."""
+        """Verify logout endpoint returns 200 OK and blacklists the refresh token."""
+        from rest_framework_simplejwt.exceptions import TokenError
         self.client.force_authenticate(user=self.admin_user)
         refresh = RefreshToken.for_user(self.admin_user)
         refresh_str = str(refresh)
@@ -169,6 +170,56 @@ class ProductionHardeningTestCase(TestCase):
             "/api/logout/", data={"refresh": refresh_str}, format="json"
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        # Token must now be blacklisted
+        with self.assertRaises(TokenError) as ctx:
+            RefreshToken(refresh_str)
+        self.assertIn("blacklisted", str(ctx.exception).lower())
+
+    def test_dashboard_stats_role_scoping_bola(self):
+        """Verify SALES_REP receives only their assigned enquiries, while ADMIN receives all."""
+        # 1. Admin gets all (2 enquiries: 1 Won, 1 Pending with Engg)
+        self.client.force_authenticate(user=self.admin_user)
+        admin_res = self.client.get("/api/dashboard/stats/?financial_year=all")
+        self.assertEqual(admin_res.status_code, status.HTTP_200_OK)
+        admin_data = admin_res.json()["data"]["kpis"]
+        self.assertEqual(admin_data["totalEnquiryCount"], 2)
+        self.assertEqual(admin_data["wonCount"], 1)
+
+        # 2. Rep1 gets only their own enquiry (1 enquiry: 1 Won)
+        self.client.force_authenticate(user=self.rep1)
+        rep1_res = self.client.get("/api/dashboard/stats/?financial_year=all")
+        self.assertEqual(rep1_res.status_code, status.HTTP_200_OK)
+        rep1_data = rep1_res.json()["data"]["kpis"]
+        self.assertEqual(rep1_data["totalEnquiryCount"], 1)
+        self.assertEqual(rep1_data["wonCount"], 1)
+
+        # 3. Rep2 gets only their own enquiry (1 enquiry: 0 Won, 1 Pending with Engg)
+        self.client.force_authenticate(user=self.rep2)
+        rep2_res = self.client.get("/api/dashboard/stats/?financial_year=all")
+        self.assertEqual(rep2_res.status_code, status.HTTP_200_OK)
+        rep2_data = rep2_res.json()["data"]["kpis"]
+        self.assertEqual(rep2_data["totalEnquiryCount"], 1)
+        self.assertEqual(rep2_data["wonCount"], 0)
+
+    def test_sales_rep_performance_role_scoping_bola(self):
+        """Verify SALES_REP sees only their own performance row, while ADMIN sees all reps."""
+        # 1. Admin sees both reps
+        self.client.force_authenticate(user=self.admin_user)
+        admin_res = self.client.get("/api/dashboard/sales-rep-performance/?financial_year=all")
+        self.assertEqual(admin_res.status_code, status.HTTP_200_OK)
+        admin_results = admin_res.json()["data"]["results"]
+        admin_rep_ids = [r["id"] for r in admin_results]
+        self.assertIn(self.rep1.id, admin_rep_ids)
+        self.assertIn(self.rep2.id, admin_rep_ids)
+
+        # 2. Rep1 only sees rep1
+        self.client.force_authenticate(user=self.rep1)
+        rep1_res = self.client.get("/api/dashboard/sales-rep-performance/?financial_year=all")
+        self.assertEqual(rep1_res.status_code, status.HTTP_200_OK)
+        rep1_results = rep1_res.json()["data"]["results"]
+        self.assertEqual(len(rep1_results), 1)
+        self.assertEqual(rep1_results[0]["id"], self.rep1.id)
 
     def test_file_upload_validation(self):
         """Verify dangerous scripts and executables are rejected on upload."""

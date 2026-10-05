@@ -11,11 +11,11 @@ class DashboardStatsView(APIView):
 
     def get(self, request):
         fy = request.query_params.get('financial_year')
-        # Cache-Aside Pattern with FY key
-        data = CacheService.get_dashboard_stats(fy)
+        # Cache-Aside Pattern with user-scoped FY key
+        data = CacheService.get_dashboard_stats(fy, user=request.user)
         if not data:
-            data = DashboardService.calculate_stats(financial_year=fy)
-            CacheService.set_dashboard_stats(data, fy)
+            data = DashboardService.calculate_stats(financial_year=fy, user=request.user)
+            CacheService.set_dashboard_stats(data, fy, user=request.user)
 
         return Response({"success": True, "data": data})
 
@@ -43,6 +43,8 @@ class SalesRepPerformanceView(APIView):
         return Response(
             {
                 "success": True,
-                "data": DashboardService.calculate_sales_rep_performance(financial_year=fy),
+                "data": DashboardService.calculate_sales_rep_performance(
+                    financial_year=fy, user=request.user
+                ),
             }
         )

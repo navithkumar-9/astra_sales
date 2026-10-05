@@ -61,12 +61,20 @@ export const AuthProvider = ({ children }) => {
         localStorage.setItem('admin_tokens', JSON.stringify(tokenData));
     };
 
-    const logout = () => {
-        setCachedToken(null);
-        setUser(null);
-        setTokens(null);
-        localStorage.removeItem('admin_user');
-        localStorage.removeItem('admin_tokens');
+    const logout = async () => {
+        try {
+            if (tokens?.refresh) {
+                await API.post('/logout/', { refresh: tokens.refresh });
+            }
+        } catch (e) {
+            // Ignore network or token expiration errors on logout
+        } finally {
+            setCachedToken(null);
+            setUser(null);
+            setTokens(null);
+            localStorage.removeItem('admin_user');
+            localStorage.removeItem('admin_tokens');
+        }
     };
 
     const authValue = useMemo(() => ({ user, tokens, login, logout }), [user, tokens]);

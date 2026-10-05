@@ -25,17 +25,25 @@ class CacheService:
             return 1
 
     @staticmethod
-    def get_dashboard_stats(fy=None):
-        """Retrieve dashboard stats from cache using versioned key."""
+    def get_dashboard_stats(fy=None, user=None):
+        """Retrieve dashboard stats from cache using versioned key scoped by role/user."""
         ver = CacheService.get_dashboard_version()
-        key = f"{CacheService.DASHBOARD_CACHE_KEY}:v{ver}:{fy or 'current'}"
+        if user and getattr(user, 'is_authenticated', False) and getattr(user, 'role', '') == 'SALES_REP':
+            user_scope = f"rep_{user.id}"
+        else:
+            user_scope = "global"
+        key = f"{CacheService.DASHBOARD_CACHE_KEY}:v{ver}:{user_scope}:{fy or 'current'}"
         return cache.get(key)
 
     @staticmethod
-    def set_dashboard_stats(data, fy=None, timeout=86400):
-        """Set dashboard stats in cache using versioned key."""
+    def set_dashboard_stats(data, fy=None, user=None, timeout=86400):
+        """Set dashboard stats in cache using versioned key scoped by role/user."""
         ver = CacheService.get_dashboard_version()
-        key = f"{CacheService.DASHBOARD_CACHE_KEY}:v{ver}:{fy or 'current'}"
+        if user and getattr(user, 'is_authenticated', False) and getattr(user, 'role', '') == 'SALES_REP':
+            user_scope = f"rep_{user.id}"
+        else:
+            user_scope = "global"
+        key = f"{CacheService.DASHBOARD_CACHE_KEY}:v{ver}:{user_scope}:{fy or 'current'}"
         cache.set(key, data, timeout=timeout)
 
     @staticmethod
