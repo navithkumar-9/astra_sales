@@ -1,0 +1,74 @@
+from typing import Dict, Any, List
+from django.db import transaction
+from core.models.customer import Customer
+from core.models.sbu import SBU
+from core.models.division import Division
+from core.models.fg import FG
+from core.models.rfq import RFQ
+from core.models.import_job import ImportJob
+from core.services.importer.contracts.base_import_strategy import BaseImportStrategy
+
+
+ENTITY_MODEL_MAP = {
+    "customers": Customer,
+    "sbus": SBU,
+    "divisions": Division,
+    "fgs": FG,
+    "rfqs": RFQ,
+}
+
+
+class MasterDataImportStrategy(BaseImportStrategy):
+    """
+    Batch importer for Master Data Types:
+    - Customer
+    - SBU
+    - Division
+    - FG (Finished Goods)
+    - RFQ Type
+    """
+
+    def __init__(self, entity_type: str):
+        self.entity_type = entity_type
+        self.model_class = ENTITY_MODEL_MAP.get(entity_type)
+        if not self.model_class:
+            raise ValueError(f"Unsupported master entity type: {entity_type}")
+        self.existing_names = set()
+
+    def prepare(self, job: ImportJob) -> None:
+        self.existing_names = set(
+            n.strip().lower() for n in self.model_class.objects.values_list("name", flat=True)
+        )
+
+    @transaction.atomic
+    def process_batch(self, batch: List[Dict[str, Any]], job: ImportJob) -> Dict[str, Any]:
+        success_count = 0
+        error_count = 0
+        errors = []
+        objects_to_create = []
+
+        for item in batch:
+            row_num = item["row_number"]
+            row = item["data"]
+            name = row["name"].strip()
+            name_lower = name.lower()
+
+            if name_lower in self.existing_names:
+                # Deduplication: already exists in system or earlier in file
+                continue
+
+            self.existing_names.add(name_lower)
+            objects_to_create.append(self.model_class(name=name))
+
+        if objects_to_create:
+            created = self.model_class.objects.bulk_create(objects_to_create)
+            success_count += len(created)
+
+        return {
+            "success_count": success_count,
+            "error_count": error_count,
+            "errors": errors,
+        }
+
+    def finalize(self, job: ImportJob) -> None:
+        pass

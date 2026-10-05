@@ -18,6 +18,12 @@ from core.views.master_data_views import (
 from core.views.enquiry_views import EnquiryViewSet
 from core.views.activity_views import ActivityViewSet
 from core.views.export_views import ExportJobAPIView, ExportJobDetailAPIView, ExportJobDownloadAPIView
+from core.views.import_views import (
+    TemplateDownloadView,
+    ImportUploadView,
+    ImportStatusView,
+    ImportErrorsDownloadView,
+)
 
 from core.views.email_views import (
     EmailTemplateViewSet,
@@ -55,5 +61,9 @@ urlpatterns = [
     path('exports/', ExportJobAPIView.as_view(), name='exports_list_create'),
     path('exports/<int:pk>/', ExportJobDetailAPIView.as_view(), name='exports_detail'),
     path('exports/<int:pk>/download/', ExportJobDownloadAPIView.as_view(), name='exports_download'),
+    path('imports/template/', TemplateDownloadView.as_view(), name='imports_template'),
+    path('imports/upload/', ImportUploadView.as_view(), name='imports_upload'),
+    path('imports/<int:pk>/status/', ImportStatusView.as_view(), name='imports_status'),
+    path('imports/<int:pk>/errors/', ImportErrorsDownloadView.as_view(), name='imports_errors'),
     path('', include(router.urls)),
 ]

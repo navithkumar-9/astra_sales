@@ -10,6 +10,7 @@ import { enquiryService } from '../services/enquiryService';
 import CreateEnquiryModal from '../components/enquiry/CreateEnquiryModal';
 import ViewEnquiryModal from '../components/enquiry/ViewEnquiryModal';
 import ExportButton from '../components/common/ExportButton';
+import ImportButton from '../components/common/ImportButton';
 import FilterPanel from '../components/common/FilterPanel';
 import Pagination from '../components/common/Pagination';
 import StatusBadge from '../components/common/StatusBadge';
@@ -168,6 +169,7 @@ const Enquiries = () => {
                 </div>
                 <div className="d-flex align-items-center gap-3">
                     <ExportButton filters={filters} />
+                    <ImportButton entity="enquiries" onImportSuccess={fetchEnquiries} />
                     {canCreate && (
                         <button 
                             className="btn btn-gradient-primary d-flex align-items-center gap-2 border-0 shadow-sm"

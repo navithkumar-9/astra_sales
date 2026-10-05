@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { getAvatarStyle } from '../utils/avatar';
 import { masterDataService } from '../services/masterDataService';
+import ImportButton from '../components/common/ImportButton';
 
 const Settings = () => {
     const { user } = useAuth();
@@ -160,16 +161,25 @@ const Settings = () => {
                     <p className="page-subtitle text-muted mb-0">Manage organization lookups and directories</p>
                 </div>
                 {canManage && (
-                    <button 
-                        className="btn btn-gradient-primary d-flex align-items-center gap-2 border-0 shadow-sm" 
-                        onClick={handleAddClick}
-                    >
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <line x1="12" y1="5" x2="12" y2="19" />
-                            <line x1="5" y1="12" x2="19" y2="12" />
-                        </svg>
-                        Add {currentTab.label}
-                    </button>
+                    <div className="d-flex align-items-center gap-2">
+                        {currentTab?.id !== 'mail' && (
+                            <ImportButton 
+                                entity={currentTab?.id}
+                                buttonText={`Import ${currentTab?.label || ''}`}
+                                onImportSuccess={fetchItems}
+                            />
+                        )}
+                        <button 
+                            className="btn btn-gradient-primary d-flex align-items-center gap-2 border-0 shadow-sm" 
+                            onClick={handleAddClick}
+                        >
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <line x1="12" y1="5" x2="12" y2="19" />
+                                <line x1="5" y1="12" x2="19" y2="12" />
+                            </svg>
+                            Add {currentTab.label}
+                        </button>
+                    </div>
                 )}
             </div>
 

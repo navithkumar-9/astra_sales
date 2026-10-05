@@ -10,6 +10,7 @@ from .enquiry import Enquiry, EnquiryFGDetail
 from .audit import EnquiryAuditLog
 from .activity import Activity
 from .export_job import ExportJob
+from .import_job import ImportJob
 from .notification import Notification
 from .email_template import EmailTemplate
 from .email_campaign import EmailCampaign
@@ -29,6 +30,7 @@ __all__ = [
     "EnquiryAuditLog",
     "Activity",
     "ExportJob",
+    "ImportJob",
     "Notification",
     "EmailTemplate",
     "EmailCampaign",

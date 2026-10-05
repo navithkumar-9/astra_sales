@@ -5,6 +5,7 @@ import API from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { getAvatarStyle } from '../utils/avatar';
+import ImportButton from '../components/common/ImportButton';
 
 const TeamList = () => {
     const { user } = useAuth();
@@ -258,17 +259,25 @@ const TeamList = () => {
                     <h1 className="page-title h3 font-weight-bold mb-1" style={{ color: '#2a1b4e', letterSpacing: '-0.5px' }}>Team Members</h1>
                     <p className="page-subtitle text-muted mb-0" style={{ fontSize: '0.9rem' }}>Manage user accounts and role permissions</p>
                 </div>
-                <button 
-                    className="btn btn-gradient-primary d-flex align-items-center gap-2 border-0 shadow-sm rounded-pill px-4" 
-                    onClick={() => navigate('/create-member')}
-                    style={{ background: 'linear-gradient(135deg, #da8cff 0%, #9a55ff 100%)' }}
-                >
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <line x1="12" y1="5" x2="12" y2="19" />
-                        <line x1="5" y1="12" x2="19" y2="12" />
-                    </svg>
-                    Add Member
-                </button>
+                <div className="d-flex align-items-center gap-2">
+                    <ImportButton 
+                        entity="users" 
+                        buttonText="Import Members" 
+                        onImportSuccess={fetchMembers} 
+                        style={{ borderRadius: '50rem', padding: '10px 24px' }}
+                    />
+                    <button 
+                        className="btn btn-gradient-primary d-flex align-items-center gap-2 border-0 shadow-sm rounded-pill px-4" 
+                        onClick={() => navigate('/create-member')}
+                        style={{ background: 'linear-gradient(135deg, #da8cff 0%, #9a55ff 100%)' }}
+                    >
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <line x1="12" y1="5" x2="12" y2="19" />
+                            <line x1="5" y1="12" x2="19" y2="12" />
+                        </svg>
+                        Add Member
+                    </button>
+                </div>
             </div>
 
             {/* Filters and Search Bar */}
