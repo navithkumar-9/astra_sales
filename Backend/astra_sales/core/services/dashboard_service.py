@@ -1,6 +1,6 @@
 from decimal import Decimal
 from django.utils import timezone
-from django.db.models import Count, Sum, F, Q
+from django.db.models import Count, Sum, F, Q, Avg
 from django.db.models.functions import TruncMonth
 from datetime import timedelta
 from core.models.enquiry import Enquiry
@@ -27,7 +27,9 @@ class DashboardService:
         """Return per-sales-rep enquiry counts and status distribution."""
         from core.services.financial_year_service import FinancialYearService
 
-        if financial_year is None:
+        if financial_year is None or financial_year == '' or financial_year.lower() == 'all':
+            financial_year = 'all'
+        elif financial_year == 'current':
             financial_year = FinancialYearService.get_current_fy_code()
 
         base_enquiries = Enquiry.objects.filter(sales_rep__role=RoleChoices.SALES_REP)
@@ -138,7 +140,9 @@ class DashboardService:
         """Calculate all dashboard KPIs and chart data from the database."""
         from core.services.financial_year_service import FinancialYearService
 
-        if financial_year is None:
+        if financial_year is None or financial_year == '' or financial_year.lower() == 'all':
+            financial_year = 'all'
+        elif financial_year == 'current':
             financial_year = FinancialYearService.get_current_fy_code()
 
         now_date = timezone.now().date()
@@ -197,7 +201,7 @@ class DashboardService:
             quoted_value=Sum('quote_value', filter=Q(status__in=quoted_statuses)),
             po_value=Sum('po_value', filter=Q(status='Won')),
             open_l1_value=Sum('open_l1_value', filter=Q(status='Open - L1')),
-            lost_value=Sum('lost_value', filter=Q(status__in=['Lost', 'Open - L1', 'Won'])),
+            lost_value=Sum('lost_value', filter=Q(status='Lost')),
             hold_value=Sum('quote_value', filter=Q(status='On Hold')),
             todays_due=Count('id', filter=Q(rfq_due_date=now_date)),
             tomorrow_due=Count('id', filter=Q(rfq_due_date=tomorrow_date)),
@@ -323,12 +327,23 @@ class DashboardService:
 
         from django.db import connection
         tat_qs = qs.filter(quote_date__isnull=False, rfq_date__isnull=False)
+        avg_tat = 0.0
         if connection.vendor == 'mysql':
-            tat_agg = tat_qs.extra(
-                select={'diff_days': 'GREATEST(DATEDIFF(quote_date, rfq_date), 0)'}
-            ).aggregate(avg_tat=Avg('diff_days'))
-            raw_avg = tat_agg.get('avg_tat')
-            avg_tat = float(raw_avg) if raw_avg is not None else 0.0
+            try:
+                tat_agg = tat_qs.extra(
+                    select={'diff_days': 'GREATEST(DATEDIFF(quote_date, rfq_date), 0)'}
+                ).aggregate(avg_tat=Avg('diff_days'))
+                raw_avg = tat_agg.get('avg_tat')
+                avg_tat = float(raw_avg) if raw_avg is not None else 0.0
+            except Exception:
+                quote_enqs = tat_qs.values('quote_date', 'rfq_date')
+                total_days = 0
+                valid_count = 0
+                for enq in quote_enqs:
+                    delta = enq['quote_date'] - enq['rfq_date']
+                    total_days += max(delta.days, 0)
+                    valid_count += 1
+                avg_tat = (total_days / valid_count) if valid_count > 0 else 0.0
         else:
             quote_enqs = tat_qs.values('quote_date', 'rfq_date')
             total_days = 0

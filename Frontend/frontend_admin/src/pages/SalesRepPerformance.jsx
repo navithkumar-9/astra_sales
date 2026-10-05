@@ -23,11 +23,14 @@ const SalesRepPerformance = () => {
     
     // Track expanded rows by sales rep ID
     const [expandedReps, setExpandedReps] = useState({});
+    const [financialYears, setFinancialYears] = useState([]);
+    const [selectedFy, setSelectedFy] = useState('');
 
     const fetchPerformanceData = async () => {
         try {
             setLoading(true);
-            const res = await API.get('/dashboard/sales-rep-performance/');
+            const params = selectedFy ? { financial_year: selectedFy } : {};
+            const res = await API.get('/dashboard/sales-rep-performance/', { params });
             if (res.data.success) {
                 setPerformanceData(res.data.data);
             } else {
@@ -42,8 +45,22 @@ const SalesRepPerformance = () => {
     };
 
     useEffect(() => {
-        fetchPerformanceData();
+        const fetchFinancialYears = async () => {
+            try {
+                const res = await API.get('/financial-years/');
+                if (res.data?.success && res.data?.data?.financial_years) {
+                    setFinancialYears(res.data.data.financial_years);
+                }
+            } catch (err) {
+                console.error('Failed to load financial years', err);
+            }
+        };
+        fetchFinancialYears();
     }, []);
+
+    useEffect(() => {
+        fetchPerformanceData();
+    }, [selectedFy]);
 
     const toggleRow = (repId) => {
         setExpandedReps(prev => ({
@@ -80,14 +97,29 @@ const SalesRepPerformance = () => {
     return (
         <div className="page-container p-4 fade-in" style={{ backgroundColor: '#f8fafc', minHeight: '100vh' }}>
             {/* Header */}
-            <div className="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom">
+            <div className="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom flex-wrap gap-3">
                 <div>
                     <h2 className="font-weight-bold text-dark mb-1" style={{ letterSpacing: '-0.5px' }}>Sales Rep Performance</h2>
                     <p className="text-muted mb-0 small">
                         Track and analyze enquiry workflow, outcome metrics, and pipeline valuations for sales representatives.
                     </p>
                 </div>
-                <div>
+                <div className="d-flex gap-2 align-items-center flex-wrap">
+                    <select
+                        className="form-select form-select-sm border shadow-sm rounded-pill px-3 py-1 bg-white text-dark font-weight-bold"
+                        style={{ width: 'auto', minWidth: '180px', cursor: 'pointer', fontSize: '0.85rem' }}
+                        value={selectedFy}
+                        onChange={(e) => setSelectedFy(e.target.value)}
+                        title="Filter Sales Rep Performance by Financial Year"
+                    >
+                        <option value="">All Financial Years</option>
+                        {financialYears.map((fy) => (
+                            <option key={fy.code} value={fy.code}>
+                                {fy.label}
+                            </option>
+                        ))}
+                    </select>
+
                     <button 
                         className="btn text-white border-0 shadow-sm rounded-pill px-3 py-2 d-inline-flex align-items-center gap-2"
                         onClick={fetchPerformanceData}

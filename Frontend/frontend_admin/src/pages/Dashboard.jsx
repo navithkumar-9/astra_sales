@@ -81,11 +81,13 @@ const Dashboard = () => {
     const { showToast } = useToast();
     const navigate = useNavigate();
     const [loading, setLoading] = useState(true);
+    const [financialYears, setFinancialYears] = useState([]);
+    const [selectedFy, setSelectedFy] = useState('');
     const [data, setData] = useState({
         kpis: {
             totalEnquiryCount: 0,
             overallPendingCount: 0,
-            quoted90Days: 0,
+            quoted90Days: '0/0/0',
             budgetaryCount: 0,
             budgetaryQuoteCount: 0,
             openL1Count: 0,
@@ -125,13 +127,28 @@ const Dashboard = () => {
     });
 
     useEffect(() => {
-        fetchDashboardData();
+        const fetchFinancialYears = async () => {
+            try {
+                const res = await API.get('/financial-years/');
+                if (res.data?.success && res.data?.data?.financial_years) {
+                    setFinancialYears(res.data.data.financial_years);
+                }
+            } catch (err) {
+                console.error('Failed to load financial years', err);
+            }
+        };
+        fetchFinancialYears();
     }, []);
+
+    useEffect(() => {
+        fetchDashboardData();
+    }, [selectedFy]);
 
     const fetchDashboardData = async () => {
         setLoading(true);
         try {
-            const res = await API.get('/dashboard/stats/');
+            const params = selectedFy ? { financial_year: selectedFy } : {};
+            const res = await API.get('/dashboard/stats/', { params });
             if (res.data.success && res.data.data) {
                 setData({
                     kpis: { ...data.kpis, ...res.data.data.kpis },
@@ -236,15 +253,40 @@ const Dashboard = () => {
         award: <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>
     };
 
+    const getLocalDateString = (offsetDays = 0) => {
+        const d = new Date();
+        d.setDate(d.getDate() + offsetDays);
+        const year = d.getFullYear();
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+    };
+
     return (
         <div className="container-fluid py-4 px-4 bg-light" style={{ minHeight: '100vh', overflowY: 'auto' }}>
             {/* Upper Header */}
-            <div className="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom">
+            <div className="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom flex-wrap gap-3">
                 <div>
                     <h2 className="font-weight-bold mb-1 text-dark" style={{ letterSpacing: '-0.5px' }}>CRM Enterprise Dashboard</h2>
                     <p className="text-muted mb-0 small">Executive performance metrics and real-time pipeline status</p>
                 </div>
-                <div className="d-flex gap-3 align-items-center">
+                <div className="d-flex gap-2 align-items-center flex-wrap">
+                    {/* Financial Year Selector */}
+                    <select 
+                        className="form-select form-select-sm border shadow-sm rounded-pill px-3 py-1 bg-white text-dark font-weight-bold"
+                        style={{ width: 'auto', minWidth: '180px', cursor: 'pointer', fontSize: '0.85rem' }}
+                        value={selectedFy}
+                        onChange={(e) => setSelectedFy(e.target.value)}
+                        title="Filter Dashboard by Financial Year"
+                    >
+                        <option value="">All Financial Years</option>
+                        {financialYears.map((fy) => (
+                            <option key={fy.code} value={fy.code}>
+                                {fy.label}
+                            </option>
+                        ))}
+                    </select>
+
                     <button 
                         className="btn border shadow-sm btn-sm rounded-pill px-3 d-flex align-items-center gap-1 text-white" 
                         disabled={mailing || mailCooldown > 0}
@@ -279,13 +321,21 @@ const Dashboard = () => {
             <div className="row g-3 mb-4">
                 {/* Row 1 */}
                 <div className="col-xl-3 col-md-4 col-sm-6">
-                    <KpiCard title="Total Enquiries" value={kpis.totalEnquiryCount} gradient="linear-gradient(to right, #ffbf96, #fe7096)" shadowColor="rgba(254, 112, 150, 0.25)" icon={icons.chart} subtitle={`+${kpis.totalEnquiryCount} in FY 2026-27`} onClick={goTo('/enquiries')} />
+                    <KpiCard 
+                        title="Total Enquiries" 
+                        value={kpis.totalEnquiryCount} 
+                        gradient="linear-gradient(to right, #ffbf96, #fe7096)" 
+                        shadowColor="rgba(254, 112, 150, 0.25)" 
+                        icon={icons.chart} 
+                        subtitle={`+${kpis.totalEnquiryCount} ${selectedFy ? `in FY ${selectedFy}` : '(All Time)'}`} 
+                        onClick={goTo('/enquiries')} 
+                    />
                 </div>
                 <div className="col-xl-3 col-md-4 col-sm-6">
                     <KpiCard title="Overall Pending" value={kpis.overallPendingCount} gradient="linear-gradient(to right, #90caf9, #047edf 99%)" shadowColor="rgba(4, 126, 223, 0.25)" icon={icons.clock} subtitle={`${kpis.overdueCount} Overdue`} onClick={goTo('/kanban')} />
                 </div>
                 <div className="col-xl-3 col-md-4 col-sm-6">
-                    <KpiCard title="Quoted & >= 90 Days" value={kpis.quoted90Days || '500/108/19'} gradient="linear-gradient(to right, #84d9d2, #07cdae)" shadowColor="rgba(7, 205, 174, 0.25)" icon={icons.alert} subtitle="Total / Active / >90 Days" onClick={goTo('/pipeline/quoted-90')} />
+                    <KpiCard title="Quoted & >= 90 Days" value={kpis.quoted90Days || '0/0/0'} gradient="linear-gradient(to right, #84d9d2, #07cdae)" shadowColor="rgba(7, 205, 174, 0.25)" icon={icons.alert} subtitle="Total / Active / >90 Days" onClick={goTo('/pipeline/quoted-90')} />
                 </div>
                 <div className="col-xl-3 col-md-4 col-sm-6">
                     <KpiCard title="Budgetary Quote" value={kpis.budgetaryQuoteCount || kpis.budgetaryCount || 0} gradient="linear-gradient(to right, #c3a1ff, #7f39fb)" shadowColor="rgba(127, 57, 251, 0.25)" icon={icons.bookmark} subtitle={`Value: ${formatCurrency(kpis.budgetaryValue || kpis.budgetaryQuoteValue || 0)}`} onClick={goTo('/pipeline/budgetary-quote')} />
@@ -327,7 +377,7 @@ const Dashboard = () => {
                     <KpiCard title="Lost Value" value={formatCurrency(kpis.lostValue)} gradient="linear-gradient(to right, #64748b, #475569)" shadowColor="rgba(100, 116, 139, 0.25)" icon={icons.cash} subtitle="Total lost quotation value" onClick={goTo('/pipeline/lost')} />
                 </div>
                 <div className="col-xl-3 col-md-4 col-sm-6">
-                    <KpiCard title="Today's Due" value={kpis.todaysDue} gradient="linear-gradient(to right, #ffb74d, #f57c00)" shadowColor="rgba(245, 124, 0, 0.25)" icon={icons.clock} subtitle="Pending action today" onClick={goTo(`/enquiries?rfq_due_date=${new Date().toISOString().split('T')[0]}`)} />
+                    <KpiCard title="Today's Due" value={kpis.todaysDue} gradient="linear-gradient(to right, #ffb74d, #f57c00)" shadowColor="rgba(245, 124, 0, 0.25)" icon={icons.clock} subtitle="Pending action today" onClick={goTo(`/enquiries?rfq_due_date=${getLocalDateString(0)}`)} />
                 </div>
                 <div className="col-xl-3 col-md-4 col-sm-6">
                     <KpiCard 
@@ -337,7 +387,7 @@ const Dashboard = () => {
                         shadowColor="rgba(0, 172, 193, 0.25)" 
                         icon={icons.clock} 
                         subtitle="Pending action tomorrow" 
-                        onClick={goTo(`/enquiries?rfq_due_date=${(() => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toISOString().split('T')[0]; })()}`)} 
+                        onClick={goTo(`/enquiries?rfq_due_date=${getLocalDateString(1)}`)} 
                     />
                 </div>
             </div>

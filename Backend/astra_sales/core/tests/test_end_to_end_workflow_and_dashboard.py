@@ -5,6 +5,7 @@ from django.utils import timezone
 from django.urls import reverse
 from rest_framework.test import APITestCase
 from rest_framework import status
+from django.core.cache import cache
 
 from core.models.user import User, RoleChoices
 from core.models.customer import Customer
@@ -302,6 +303,7 @@ class DashboardMetricsVerificationTest(APITestCase):
     """
 
     def setUp(self):
+        cache.clear()
         self.admin = User.objects.create_user(
             username="admin_kpi", role=RoleChoices.ADMIN, password="Password123!"
         )
@@ -486,3 +488,26 @@ class DashboardMetricsVerificationTest(APITestCase):
         self.assertEqual(rep2_data["regrettedCount"], 1)  # Quote Regretted counted in regrettedCount
         self.assertEqual(rep2_data["holdCount"], 1)
         self.assertEqual(rep2_data["pendingCount"], 1)
+
+    def test_dashboard_stats_without_fy_param_defaults_to_all(self):
+        """Verify that GET /api/dashboard/stats/ without financial_year query param includes all records."""
+        from django.core.cache import cache
+        cache.clear()
+        res = self.client.get("/api/dashboard/stats/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        kpis = res.data.get("data", {}).get("kpis", {})
+        # Total enquiries across all reps should be 9
+        self.assertEqual(kpis["totalEnquiryCount"], 9)
+        # Lost value is only from status='Lost' (30000.00)
+        self.assertEqual(Decimal(str(kpis["lostValue"])), Decimal("30000.00"))
+
+    def test_dashboard_stats_lost_value_isolation(self):
+        """Verify lost_value does NOT aggregate values from Won or Open-L1 enquiries."""
+        from django.core.cache import cache
+        cache.clear()
+        # Even if a Won enquiry had lost_value populated, it must not be added to kpis['lostValue']
+        Enquiry.objects.filter(status="Won").update(lost_value=Decimal("99999.00"))
+        res = self.client.get("/api/dashboard/stats/?financial_year=all")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        kpis = res.data.get("data", {}).get("kpis", {})
+        self.assertEqual(Decimal(str(kpis["lostValue"])), Decimal("30000.00"))

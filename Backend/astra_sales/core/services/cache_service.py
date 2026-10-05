@@ -32,7 +32,8 @@ class CacheService:
             user_scope = f"rep_{user.id}"
         else:
             user_scope = "global"
-        key = f"{CacheService.DASHBOARD_CACHE_KEY}:v{ver}:{user_scope}:{fy or 'current'}"
+        fy_norm = fy if fy and str(fy).lower() != 'all' else 'all'
+        key = f"{CacheService.DASHBOARD_CACHE_KEY}:v{ver}:{user_scope}:{fy_norm}"
         return cache.get(key)
 
     @staticmethod
@@ -43,7 +44,8 @@ class CacheService:
             user_scope = f"rep_{user.id}"
         else:
             user_scope = "global"
-        key = f"{CacheService.DASHBOARD_CACHE_KEY}:v{ver}:{user_scope}:{fy or 'current'}"
+        fy_norm = fy if fy and str(fy).lower() != 'all' else 'all'
+        key = f"{CacheService.DASHBOARD_CACHE_KEY}:v{ver}:{user_scope}:{fy_norm}"
         cache.set(key, data, timeout=timeout)
 
     @staticmethod

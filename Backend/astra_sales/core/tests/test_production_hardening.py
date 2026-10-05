@@ -4,6 +4,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 from rest_framework import status
 from rest_framework_simplejwt.tokens import RefreshToken
+from django.core.cache import cache
 
 from core.models.enquiry import Enquiry
 from core.models.customer import Customer
@@ -21,6 +22,7 @@ User = get_user_model()
 
 class ProductionHardeningTestCase(TestCase):
     def setUp(self):
+        cache.clear()
         self.client = APIClient()
         self.customer = Customer.objects.create(name="Customer Corp")
         self.sbu = SBU.objects.create(name="Energy SBU")
