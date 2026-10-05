@@ -103,13 +103,13 @@ class EnquiryImportStrategy(BaseImportStrategy):
         )
         current_max_seq = 0
         if last_enquiry and last_enquiry.project_number:
-            match = re.search(r"(\d+)$", str(last_enquiry.project_number))
-            if match:
-                current_max_seq = int(match.group(1))
+            matches = re.findall(r"\d+", str(last_enquiry.project_number))
+            if matches:
+                current_max_seq = int(matches[-1])
 
-        # Check total count as a fallback floor
+        # Check total count and default 4000 as fallback floor
         total_enquiries = Enquiry.objects.count()
-        current_seq = max(current_max_seq, total_enquiries)
+        current_seq = max(current_max_seq, total_enquiries, 4000)
 
         enquiries_to_create = []
         line_items_data = []  # list of (enquiry_index, fg_data)
@@ -152,8 +152,10 @@ class EnquiryImportStrategy(BaseImportStrategy):
                     else:
                         sales_rep = job.user
 
-                # Sequence number
+                # Sequence number - ensure strictly unique and non-colliding
                 current_seq += 1
+                while Enquiry.objects.filter(project_number=f"TISPL-{current_seq}").exists():
+                    current_seq += 1
                 project_number = f"TISPL-{current_seq}"
 
                 enq = Enquiry(
@@ -205,22 +207,31 @@ class EnquiryImportStrategy(BaseImportStrategy):
 
         # 2. Bulk insert enquiries
         if enquiries_to_create:
-            created_enquiries = Enquiry.objects.bulk_create(enquiries_to_create)
-            success_count += len(created_enquiries)
+            Enquiry.objects.bulk_create(enquiries_to_create)
+            success_count += len(enquiries_to_create)
 
             # 3. Bulk insert line items
             if line_items_data:
+                # On MySQL and backends without RETURNING support, bulk_create does not
+                # populate PKs on returned model instances. We resolve the IDs by unique project_number.
+                project_numbers = [e.project_number for e in enquiries_to_create]
+                enquiry_id_map = dict(
+                    Enquiry.objects.filter(project_number__in=project_numbers).values_list("project_number", "id")
+                )
+
                 fg_objects = []
                 for enq_idx, fg_info in line_items_data:
-                    enquiry_obj = created_enquiries[enq_idx]
-                    fg_objects.append(
-                        EnquiryFGDetail(
-                            enquiry=enquiry_obj,
-                            fg_part_no=fg_info["part_no"],
-                            description=fg_info["desc"],
-                            qty=fg_info["qty"],
+                    proj_num = enquiries_to_create[enq_idx].project_number
+                    enquiry_id = enquiry_id_map.get(proj_num)
+                    if enquiry_id:
+                        fg_objects.append(
+                            EnquiryFGDetail(
+                                enquiry_id=enquiry_id,
+                                fg_part_no=fg_info["part_no"],
+                                description=fg_info["desc"],
+                                qty=fg_info["qty"],
+                            )
                         )
-                    )
                 if fg_objects:
                     EnquiryFGDetail.objects.bulk_create(fg_objects)
 

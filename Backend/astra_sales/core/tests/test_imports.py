@@ -310,6 +310,48 @@ class StrategiesTest(TestCase):
         self.assertEqual(enq.fg_details.first().fg_part_no, "FG-PART-99")
         self.assertEqual(enq.fg_details.first().qty, 5)
 
+    def test_enquiry_strategy_mysql_bulk_create_without_pk_emulation(self):
+        """
+        Emulate MySQL engine where bulk_create returns instances with pk=None.
+        Verifies that line items are saved with enquiry_id without 'unsaved related object' error.
+        """
+        from unittest.mock import patch
+
+        job = ImportJob.objects.create(user=self.admin, entity_type="enquiries")
+        strategy = EnquiryImportStrategy()
+        strategy.prepare(job)
+
+        batch = [
+            {"row_number": 2, "data": {
+                "project_name": "MySQL Emulated Project",
+                "rfq_no": "RFQ-MYSQL-001",
+                "customer_name": "MySQL Test Customer",
+                "fg_part_no": "PART-MYSQL-01",
+                "fg_desc": "MySQL part description",
+                "fg_qty": 10,
+            }}
+        ]
+
+        original_bulk_create = Enquiry.objects.bulk_create
+
+        def mock_bulk_create(objs, *args, **kwargs):
+            result = original_bulk_create(objs, *args, **kwargs)
+            # Emulate MySQL by stripping in-memory PK
+            for obj in result:
+                obj.pk = None
+                obj.id = None
+            return result
+
+        with patch.object(Enquiry.objects, "bulk_create", side_effect=mock_bulk_create):
+            res = strategy.process_batch(batch, job)
+
+        self.assertEqual(res["success_count"], 1)
+        self.assertEqual(res["error_count"], 0)
+        enq = Enquiry.objects.get(rfq_no="RFQ-MYSQL-001")
+        self.assertEqual(enq.fg_details.count(), 1)
+        self.assertEqual(enq.fg_details.first().fg_part_no, "PART-MYSQL-01")
+        self.assertEqual(enq.fg_details.first().qty, 10)
+
 
 class ImportAPITest(APITestCase):
     def setUp(self):
