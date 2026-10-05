@@ -414,3 +414,89 @@ class ImportAPITest(APITestCase):
         res_errors = self.client.get(f"/api/imports/{job_id}/errors/")
         self.assertEqual(res_errors.status_code, status.HTTP_200_OK)
         self.assertEqual(res_errors["Content-Type"], "text/csv; charset=utf-8")
+
+
+class AllSampleTemplatesImportTest(TestCase):
+    """
+    Forensic test verifying that EVERY sample template provided in the system
+    (Enquiries, Users, Customers, SBUs, Divisions, FGs, RFQs)
+    imports cleanly with 100% success and zero errors in both Excel (.xlsx) and CSV (.csv) formats.
+    """
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            username="admin_importer",
+            role=RoleChoices.SUPERADMIN,
+            password="adminpassword123",
+        )
+        # Create salesrep user if referenced in sample enquiries
+        self.salesrep, _ = User.objects.get_or_create(
+            username="salesrep",
+            defaults={"name": "Sales Representative", "role": RoleChoices.SALES_REP, "password": "password123"}
+        )
+
+    def test_all_sample_excel_templates_import_successfully(self):
+        entities = ["customers", "sbus", "divisions", "fgs", "rfqs", "users", "enquiries"]
+        for entity in entities:
+            stream = TemplateGenerator.generate_excel(entity)
+            stream.seek(0)
+            file_obj = SimpleUploadedFile(
+                name=f"{entity}_template.xlsx",
+                content=stream.read(),
+                content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+            job = ImportService.create_import_job(
+                user=self.admin,
+                file_obj=file_obj,
+                entity_type=entity,
+            )
+            completed_job = ImportService.execute_import_job(job.id)
+
+            self.assertEqual(
+                completed_job.status,
+                "COMPLETED",
+                f"Excel import failed for entity '{entity}'. Errors: {completed_job.error_log}",
+            )
+            self.assertEqual(
+                completed_job.error_count,
+                0,
+                f"Excel import had error_count > 0 for '{entity}': {completed_job.error_log}",
+            )
+            self.assertGreater(
+                completed_job.success_count,
+                0,
+                f"Excel import had 0 success_count for '{entity}'",
+            )
+
+    def test_all_sample_csv_templates_import_successfully(self):
+        entities = ["customers", "sbus", "divisions", "fgs", "rfqs", "users", "enquiries"]
+        for entity in entities:
+            csv_str = TemplateGenerator.generate_csv(entity)
+            file_obj = SimpleUploadedFile(
+                name=f"{entity}_template.csv",
+                content=csv_str.encode("utf-8-sig"),
+                content_type="text/csv",
+            )
+            job = ImportService.create_import_job(
+                user=self.admin,
+                file_obj=file_obj,
+                entity_type=entity,
+            )
+            completed_job = ImportService.execute_import_job(job.id)
+
+            self.assertEqual(
+                completed_job.status,
+                "COMPLETED",
+                f"CSV import failed for entity '{entity}'. Errors: {completed_job.error_log}",
+            )
+            self.assertEqual(
+                completed_job.error_count,
+                0,
+                f"CSV import had error_count > 0 for '{entity}': {completed_job.error_log}",
+            )
+            self.assertGreater(
+                completed_job.success_count,
+                0,
+                f"CSV import had 0 success_count for '{entity}'",
+            )
+

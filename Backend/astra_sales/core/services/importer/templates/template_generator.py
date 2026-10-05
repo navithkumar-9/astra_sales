@@ -211,7 +211,6 @@ class TemplateGenerator:
         output = io.StringIO()
         writer = csv.writer(output)
         writer.writerow(entity["headers"])
-        writer.writerow(entity["hints"])
         for sample in entity["samples"]:
             writer.writerow(sample)
         return output.getvalue()
@@ -229,10 +228,6 @@ class TemplateGenerator:
         # Colors & Styles
         header_fill = PatternFill(start_color="9A55FF", end_color="9A55FF", fill_type="solid")
         header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
-        
-        hint_fill = PatternFill(start_color="F5EFFF", end_color="F5EFFF", fill_type="solid")
-        hint_font = Font(name="Calibri", size=9, italic=True, color="6B46C1")
-        
         sample_font = Font(name="Calibri", size=10, color="2D3748")
         
         thin_border = Border(
@@ -252,17 +247,7 @@ class TemplateGenerator:
             cell.border = thin_border
         ws.row_dimensions[1].height = 28
 
-        # 2. Hints row
-        ws.append(entity["hints"])
-        for col_idx in range(1, len(entity["hints"]) + 1):
-            cell = ws.cell(row=2, column=col_idx)
-            cell.fill = hint_fill
-            cell.font = hint_font
-            cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
-            cell.border = thin_border
-        ws.row_dimensions[2].height = 24
-
-        # 3. Sample rows
+        # 2. Clean Sample rows directly
         for sample in entity["samples"]:
             ws.append(sample)
             row_idx = ws.max_row

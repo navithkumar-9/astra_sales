@@ -33,11 +33,12 @@ class MasterDataImportStrategy(BaseImportStrategy):
         self.model_class = ENTITY_MODEL_MAP.get(entity_type)
         if not self.model_class:
             raise ValueError(f"Unsupported master entity type: {entity_type}")
+        self.field_name = "fg_type" if entity_type == "fgs" else "name"
         self.existing_names = set()
 
     def prepare(self, job: ImportJob) -> None:
         self.existing_names = set(
-            n.strip().lower() for n in self.model_class.objects.values_list("name", flat=True)
+            n.strip().lower() for n in self.model_class.objects.values_list(self.field_name, flat=True)
         )
 
     @transaction.atomic
@@ -58,7 +59,7 @@ class MasterDataImportStrategy(BaseImportStrategy):
                 continue
 
             self.existing_names.add(name_lower)
-            objects_to_create.append(self.model_class(name=name))
+            objects_to_create.append(self.model_class(**{self.field_name: name}))
 
         if objects_to_create:
             created = self.model_class.objects.bulk_create(objects_to_create)
