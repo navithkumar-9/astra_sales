@@ -1,3 +1,4 @@
+from django.db.models import Q
 from rest_framework import permissions, filters
 from rest_framework.response import Response
 from rest_framework.decorators import action
@@ -79,11 +80,19 @@ class EnquiryViewSet(BaseModelViewSet):
                 "Quote Regretted",
                 "Regretted",
                 "On Hold",
+                "Budgetary Quote",
             ]
             if status and status != "Budgetary Quote":
-                queryset = queryset.filter(rfq_type__name__icontains="Budget", status=status)
+                queryset = queryset.filter(
+                    Q(rfq_type__name__icontains="Budget") | Q(status="Budgetary Quote"),
+                    status=status,
+                )
             else:
-                queryset = queryset.filter(rfq_type__name__icontains="Budget", status__in=budgetary_statuses)
+                queryset = queryset.filter(
+                    Q(rfq_type__name__icontains="Budget", status__in=budgetary_statuses) | Q(status="Budgetary Quote")
+                )
+        elif status == "Regretted":
+            queryset = queryset.filter(status__in=["Regretted", "Quote Regretted"])
         elif status:
             queryset = queryset.filter(status=status)
 
@@ -155,7 +164,7 @@ class EnquiryViewSet(BaseModelViewSet):
 
             date_90_days_ago = timezone.now().date() - timedelta(days=90)
             queryset = queryset.filter(
-                status="Quote Submitted", quote_date__lt=date_90_days_ago
+                status="Quote Submitted", quote_date__lte=date_90_days_ago
             )
 
         return queryset

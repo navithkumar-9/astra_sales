@@ -13,6 +13,7 @@ class DashboardService:
         'Sales to Quote',
         'Pending with Sales',
         'Quote Submitted',
+        'Budgetary Quote',
         'On Hold',
         'Open - L1',
         'Won',
@@ -159,9 +160,18 @@ class DashboardService:
         date_60_days_ago = now_date - timedelta(days=60)
         date_30_days_ago = now_date - timedelta(days=30)
 
-        budgetary_statuses = ['Quote Submitted', 'Open - L1', 'Won', 'Lost', 'Quote Regretted', 'Regretted', 'On Hold']
-        budgetary_filter = Q(rfq_type__name__icontains='Budget', status__in=budgetary_statuses)
-        quoted_statuses = ['Quote Submitted', 'Won', 'Open - L1', 'Lost', 'On Hold', 'Regretted']
+        budgetary_statuses = [
+            'Quote Submitted',
+            'Open - L1',
+            'Won',
+            'Lost',
+            'Quote Regretted',
+            'Regretted',
+            'On Hold',
+            'Budgetary Quote',
+        ]
+        budgetary_filter = Q(rfq_type__name__icontains='Budget', status__in=budgetary_statuses) | Q(status='Budgetary Quote')
+        quoted_statuses = ['Quote Submitted', 'Won', 'Open - L1', 'Lost', 'On Hold', 'Regretted', 'Quote Regretted']
 
         aggregates = qs.aggregate(
             total_enquiry_count=Count('id'),
@@ -174,7 +184,7 @@ class DashboardService:
             budgetary_value=Sum('quote_value', filter=budgetary_filter),
             open_l1_count=Count('id', filter=Q(status='Open - L1')),
             won_count=Count('id', filter=Q(status='Won')),
-            regretted_count=Count('id', filter=Q(status='Regretted')),
+            regretted_count=Count('id', filter=Q(status__in=['Regretted', 'Quote Regretted'])),
             lost_count=Count('id', filter=Q(status='Lost')),
             hold_count=Count('id', filter=Q(status='On Hold')),
             quoted_value=Sum('quote_value', filter=Q(status__in=quoted_statuses)),
@@ -191,7 +201,7 @@ class DashboardService:
             ageing_61_90=Count('id', filter=Q(rfq_date__lt=date_60_days_ago, rfq_date__gte=date_90_days_ago) & ~Q(status__in=terminal_statuses)),
             ageing_over_90=Count('id', filter=Q(rfq_date__lt=date_90_days_ago) & ~Q(status__in=terminal_statuses)),
             total_quoted_records=Count('id', filter=Q(status='Quote Submitted')),
-            quoted_over_90=Count('id', filter=Q(status='Quote Submitted', quote_date__lt=date_90_days_ago)),
+            quoted_over_90=Count('id', filter=Q(status='Quote Submitted', quote_date__lte=date_90_days_ago)),
             quoted_awaiting_reply=Count('id', filter=Q(status='Quote Submitted')),
             quoted_client_response=Count('id', filter=Q(quote_date__isnull=False, status__in=['Open - L1', 'Won', 'Lost', 'Regretted', 'Quote Regretted'])),
         )

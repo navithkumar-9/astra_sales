@@ -72,7 +72,8 @@ class EmailWorkflowArchitectureTestCase(TestCase):
         self.assertFalse(EmailService.is_transient_error(permanent_exc))
         self.assertFalse(EmailService.is_transient_error(auth_exc))
 
-    def test_campaign_lifecycle_and_chunking(self):
+    @patch("core.tasks.mail_tasks.send_email_batch_task.delay")
+    def test_campaign_lifecycle_and_chunking(self, mock_delay):
         """Verify campaign creation, chunking dispatch, and progress counters."""
         campaign = CampaignService.create_campaign(
             name="Quarterly Newsletter",
