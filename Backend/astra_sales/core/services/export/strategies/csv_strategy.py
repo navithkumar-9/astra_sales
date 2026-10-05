@@ -68,9 +68,12 @@ class CSVExportStrategy(BaseExportStrategy):
             "customer", "sbu", "division", "sales_rep", "rfq_type", "fg_type"
         ).prefetch_related("fg_details")
 
-        total_records = optimized_qs.count()
-        for offset in range(0, total_records, chunk_size):
-            chunk = list(optimized_qs[offset:offset + chunk_size])
+        last_id = 0
+        while True:
+            chunk = list(optimized_qs.filter(id__gt=last_id).order_by('id')[:chunk_size])
+            if not chunk:
+                break
+            last_id = chunk[-1].id
             for enquiry in chunk:
                 parts = enquiry.fg_details.all()
                 fg_part_nos = " | ".join([p.fg_part_no for p in parts if p.fg_part_no])

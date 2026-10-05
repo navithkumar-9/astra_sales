@@ -20,6 +20,12 @@ USER_MANAGEMENT_OPERATIONS = Counter(
     ("operation", "result"),
 )
 
+ENQUIRY_OPERATIONS = Counter(
+    "astra_sales_enquiry_operations_total",
+    "Enquiry operations grouped by operation and result.",
+    ("operation", "result"),
+)
+
 
 class UserAccountsCollector:
     def collect(self):
@@ -64,6 +70,13 @@ def record_login_attempt(success):
 
 def record_user_operation(operation, success):
     USER_MANAGEMENT_OPERATIONS.labels(
+        operation=operation,
+        result="success" if success else "failure",
+    ).inc()
+
+
+def record_enquiry_operation(operation, success):
+    ENQUIRY_OPERATIONS.labels(
         operation=operation,
         result="success" if success else "failure",
     ).inc()

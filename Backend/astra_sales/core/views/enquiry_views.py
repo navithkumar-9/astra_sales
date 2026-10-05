@@ -219,3 +219,43 @@ class EnquiryViewSet(BaseModelViewSet):
             },
             message="Next project number generated successfully.",
         )
+
+    @action(detail=False, methods=["get"], url_path="counts")
+    def counts(self, request):
+        """
+        Lightweight status count endpoint for navigation sidebar badges.
+        Executes a single fast aggregation query instead of full dashboard statistics.
+        """
+        from django.db.models import Count, Q
+        from core.models.user import RoleChoices
+
+        qs = Enquiry.objects.all()
+        if request.user.role == RoleChoices.SALES_REP:
+            qs = qs.filter(sales_rep=request.user)
+
+        budgetary_statuses = [
+            'Quote Submitted', 'Open - L1', 'Won', 'Lost', 
+            'Quote Regretted', 'Regretted', 'On Hold', 'Budgetary Quote'
+        ]
+        budgetary_filter = Q(rfq_type__name__icontains='Budget', status__in=budgetary_statuses) | Q(status='Budgetary Quote')
+
+        counts = qs.aggregate(
+            open_l1=Count('id', filter=Q(status='Open - L1')),
+            won=Count('id', filter=Q(status='Won')),
+            regretted=Count('id', filter=Q(status__in=['Regretted', 'Quote Regretted'])),
+            lost=Count('id', filter=Q(status='Lost')),
+            hold=Count('id', filter=Q(status='On Hold')),
+            quote_submitted=Count('id', filter=Q(status='Quote Submitted')),
+            budgetary=Count('id', filter=budgetary_filter),
+        )
+
+        data = {
+            "openL1Count": counts["open_l1"],
+            "wonCount": counts["won"],
+            "regrettedCount": counts["regretted"],
+            "lostCount": counts["lost"],
+            "holdCount": counts["hold"],
+            "quoteSubmittedCount": counts["quote_submitted"],
+            "budgetaryQuoteCount": counts["budgetary"],
+        }
+        return success_response(data=data, message="Enquiry counts retrieved successfully.")

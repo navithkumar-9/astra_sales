@@ -95,13 +95,20 @@ class ImportUploadView(APIView):
                 entity_type=entity_type,
             )
 
-            # 2. Dispatch async Celery task (or execute synchronously if broker unavailable)
+            # 2. Dispatch async Celery task
             try:
                 run_import_task.delay(job.id)
-            except Exception:
-                # Fallback to synchronous execution if Celery worker/broker isn't running in current test env
-                run_import_task(job.id)
-                job.refresh_from_db()
+            except Exception as task_err:
+                import logging
+                logger = logging.getLogger(__name__)
+                logger.critical(f"Failed to enqueue import task for job #{job.id}: {task_err}")
+                job.status = "FAILED"
+                job.error_log = [{"row": 0, "error": f"Import queue service unavailable: {str(task_err)}"}]
+                job.save(update_fields=["status", "error_log"])
+                return error_response(
+                    message="Task queue is temporarily unavailable. Please try again shortly.",
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
 
             serializer = ImportJobSerializer(job)
             return success_response(

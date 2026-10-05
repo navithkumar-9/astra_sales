@@ -231,8 +231,8 @@ class EnquiryValidator(BaseValidator):
                         f"('Expected Date of Sales' and 'Actual Date of Sales') are required."
                     )
 
-            # Rule 4: If status is 'Quote Submitted' or downstream pipeline stages, Quote & PO Tracking is required
-            if norm_status in ("Quote Submitted", "Open - L1", "Won", "Lost"):
+            # Rule 4: If status is 'Quote Submitted', 'Budgetary Quote', or downstream pipeline stages, Quote & PO Tracking is required
+            if norm_status in ("Quote Submitted", "Budgetary Quote", "Open - L1", "Won", "Lost"):
                 if not ed_of_engg or not actual_date_of_engg:
                     return False, {}, (
                         f"Row {row_num}: For status '{norm_status}', Engineering dates "

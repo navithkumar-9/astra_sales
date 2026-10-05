@@ -220,7 +220,7 @@ TEMPLATE_DEFINITIONS = {
                 "AEROSPACE",
                 "CHENNAI",
                 "BUDGETARY",
-                "Quote Submitted",
+                "Budgetary Quote",
                 "2026-09-01",
                 "2026-09-20",
                 "salesrep",

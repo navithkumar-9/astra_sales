@@ -31,6 +31,17 @@ const Sidebar = () => {
         if (!user) return;
         const fetchCounts = async () => {
             try {
+                // Try lightweight dedicated counts endpoint first
+                try {
+                    const countRes = await API.get('/enquiries/counts/');
+                    if (countRes.data?.success && countRes.data?.data) {
+                        setCounts(countRes.data.data);
+                        return;
+                    }
+                } catch {
+                    // Fall back to dashboard stats if counts endpoint unavailable
+                }
+
                 const res = await API.get('/dashboard/stats/');
                 if (res.data.success && res.data.data && res.data.data.kpis) {
                     const k = res.data.data.kpis;

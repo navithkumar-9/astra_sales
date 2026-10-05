@@ -141,28 +141,39 @@ class Enquiry(TimeStampedModel):
             self.quote_submission_aging = None
 
         # Restrict RFQ & PO documents to status='Won'
-        if self.pk:
-            try:
-                orig = Enquiry.objects.get(pk=self.pk)
-                orig_rfq = orig.rfq_document.name or ''
-                self_rfq = self.rfq_document.name or ''
-                orig_po = orig.po_document.name or ''
-                self_po = self.po_document.name or ''
-                
-                rfq_changed = orig_rfq != self_rfq
-                po_changed = orig_po != self_po
-                
-                if (rfq_changed or po_changed) and self.status != 'Won':
-                    raise DjangoValidationError(
-                        "RFQ and PO documents can only be uploaded after the RFQ status is marked as Won."
-                    )
-            except Enquiry.DoesNotExist:
-                pass
-        else:
-            if (self.rfq_document or self.po_document) and self.status != 'Won':
-                raise DjangoValidationError(
-                    "RFQ and PO documents can only be uploaded after the RFQ status is marked as Won."
-                )
+        if self.status != 'Won':
+            update_fields = kwargs.get('update_fields')
+            doc_fields_in_update = (
+                update_fields is None 
+                or 'rfq_document' in update_fields 
+                or 'po_document' in update_fields
+            )
+            has_doc = bool(self.rfq_document or self.po_document)
+
+            if doc_fields_in_update:
+                if self.pk:
+                    if has_doc:
+                        try:
+                            orig = Enquiry.objects.only('rfq_document', 'po_document').get(pk=self.pk)
+                            orig_rfq = orig.rfq_document.name or ''
+                            self_rfq = self.rfq_document.name or ''
+                            orig_po = orig.po_document.name or ''
+                            self_po = self.po_document.name or ''
+                            
+                            rfq_changed = orig_rfq != self_rfq
+                            po_changed = orig_po != self_po
+                            
+                            if rfq_changed or po_changed:
+                                raise DjangoValidationError(
+                                    "RFQ and PO documents can only be uploaded after the RFQ status is marked as Won."
+                                )
+                        except Enquiry.DoesNotExist:
+                            pass
+                else:
+                    if has_doc:
+                        raise DjangoValidationError(
+                            "RFQ and PO documents can only be uploaded after the RFQ status is marked as Won."
+                        )
 
         super().save(*args, **kwargs)
 

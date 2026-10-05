@@ -3,6 +3,7 @@ import logging
 from core.models.enquiry import Enquiry, EnquiryFGDetail
 from core.services.audit_service import AuditService
 from core.services.cache_service import CacheService
+from core.metrics import record_enquiry_operation
 
 
 logger = logging.getLogger(__name__)
@@ -49,33 +50,44 @@ class EnquiryService:
         return f"{prefix}{next_num}"
 
     @classmethod
-    @transaction.atomic
     def create_enquiry(cls, validated_data, user=None):
+        from django.db import IntegrityError
         fg_details_data = validated_data.pop('fg_details', [])
         
-        project_number = validated_data.get('project_number')
-        # If project_number is empty, blank, or already exists, atomically allocate next
-        if not project_number or Enquiry.objects.filter(project_number=project_number).exists():
-            project_number = cls.generate_next_project_number()
-            validated_data['project_number'] = project_number
+        enquiry = None
+        for attempt in range(5):
+            try:
+                with transaction.atomic():
+                    project_number = validated_data.get('project_number')
+                    # If project_number is empty, blank, or already exists, atomically allocate next
+                    if not project_number or Enquiry.objects.filter(project_number=project_number).exists():
+                        project_number = cls.generate_next_project_number()
+                        validated_data['project_number'] = project_number
 
-        enquiry = Enquiry.objects.create(**validated_data)
-        for detail_data in fg_details_data:
-            detail_data.pop('id', None)
-            EnquiryFGDetail.objects.create(enquiry=enquiry, **detail_data)
-            
-        # Log default creation activity
-        from core.models.activity import Activity
-        creator_name = user.name or user.username if user else 'System'
-        Activity.objects.create(
-            enquiry=enquiry,
-            user=user,
-            activity_type='SYSTEM',
-            description=f"🚨 Project registered and created by {creator_name}."
-        )
+                    enquiry = Enquiry.objects.create(**validated_data)
+                    for detail_data in fg_details_data:
+                        detail_copy = detail_data.copy()
+                        detail_copy.pop('id', None)
+                        EnquiryFGDetail.objects.create(enquiry=enquiry, **detail_copy)
+                        
+                    # Log default creation activity
+                    from core.models.activity import Activity
+                    creator_name = user.name or user.username if user else 'System'
+                    Activity.objects.create(
+                        enquiry=enquiry,
+                        user=user,
+                        activity_type='SYSTEM',
+                        description=f"🚨 Project registered and created by {creator_name}."
+                    )
+                    break
+            except IntegrityError as e:
+                if 'project_number' in str(e).lower() and attempt < 4:
+                    validated_data['project_number'] = None
+                    continue
+                raise
 
-        transaction.on_commit(refresh_enquiry_caches_after_commit)
-
+        record_enquiry_operation("create", True)
+        refresh_enquiry_caches_after_commit()
         return enquiry
 
     @staticmethod

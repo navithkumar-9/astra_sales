@@ -314,15 +314,24 @@ class DashboardService:
             for d in next_7_days
         ]
 
-        quote_enqs = qs.filter(quote_date__isnull=False, rfq_date__isnull=False).values('quote_date', 'rfq_date')
-        total_days = 0
-        valid_count = 0
-        for enq in quote_enqs:
-            delta = enq['quote_date'] - enq['rfq_date']
-            total_days += max(delta.days, 0)
-            valid_count += 1
-            
-        avg_tat = (total_days / valid_count) if valid_count > 0 else 0
+        from django.db import connection
+        tat_qs = qs.filter(quote_date__isnull=False, rfq_date__isnull=False)
+        if connection.vendor == 'mysql':
+            tat_agg = tat_qs.extra(
+                select={'diff_days': 'GREATEST(DATEDIFF(quote_date, rfq_date), 0)'}
+            ).aggregate(avg_tat=Avg('diff_days'))
+            raw_avg = tat_agg.get('avg_tat')
+            avg_tat = float(raw_avg) if raw_avg is not None else 0.0
+        else:
+            quote_enqs = tat_qs.values('quote_date', 'rfq_date')
+            total_days = 0
+            valid_count = 0
+            for enq in quote_enqs:
+                delta = enq['quote_date'] - enq['rfq_date']
+                total_days += max(delta.days, 0)
+                valid_count += 1
+            avg_tat = (total_days / valid_count) if valid_count > 0 else 0.0
+
         tat_data = [{"name": "Avg Turnaround (Days)", "value": round(avg_tat, 1)}]
 
         pending_dept = [

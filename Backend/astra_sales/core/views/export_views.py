@@ -38,11 +38,14 @@ def streaming_export(queryset):
     
     optimized_qs = queryset.select_related('customer', 'sbu', 'division', 'rfq_type').prefetch_related('fg_details')
     
-    # Batch query records using chunked prefetching to avoid N+1 query explosion
+    # Keyset pagination (id > last_id) provides O(1) constant index seek time per chunk
     chunk_size = 500
-    total_count = optimized_qs.count()
-    for offset in range(0, total_count, chunk_size):
-        chunk = list(optimized_qs[offset:offset + chunk_size])
+    last_id = 0
+    while True:
+        chunk = list(optimized_qs.filter(id__gt=last_id).order_by('id')[:chunk_size])
+        if not chunk:
+            break
+        last_id = chunk[-1].id
         for enquiry in chunk:
             fg_str = " | ".join([
                 f"{fg.fg_part_no} - {fg.description} (Qty: {fg.qty})" 
