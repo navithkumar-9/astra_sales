@@ -90,6 +90,23 @@ class EnquiryValidator(BaseValidator):
 
     def validate_row(self, row_data: Dict[str, Any], row_num: int) -> Tuple[bool, Dict[str, Any], Optional[str]]:
         try:
+            # 0. Project Number (Optional)
+            project_number = (
+                row_data.get("project_number")
+                or row_data.get("project_no")
+                or row_data.get("project_num")
+                or row_data.get("project_id")
+            )
+            if project_number is not None:
+                if isinstance(project_number, float) and project_number.is_integer():
+                    project_number = str(int(project_number))
+                else:
+                    project_number = str(project_number).strip()
+                if project_number.lower() in ("none", "null", "-", "na", "n/a", ""):
+                    project_number = None
+                elif len(project_number) > 50:
+                    return False, {}, f"Row {row_num}: 'Project Number' exceeds maximum length of 50 characters."
+
             # 1. Project Name (Required)
             project_name = (
                 row_data.get("project_name")
@@ -276,6 +293,7 @@ class EnquiryValidator(BaseValidator):
             fg_qty = parse_int_safe(row_data.get("fg_quantity") or row_data.get("qty") or row_data.get("quantity"))
 
             cleaned = {
+                "project_number": project_number,
                 "project_name": str(project_name).strip(),
                 "rfq_no": str(rfq_no).strip(),
                 "customer_name": str(customer_name).strip(),

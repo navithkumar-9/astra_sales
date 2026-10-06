@@ -2,7 +2,7 @@ import io
 import os
 import csv
 import openpyxl
-from datetime import date
+from datetime import date, time
 from django.test import TestCase
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.exceptions import PermissionDenied
@@ -141,6 +141,17 @@ class TemplateGeneratorTest(TestCase):
             ws = wb.active
             self.assertGreaterEqual(ws.max_row, 3)
 
+    def test_enquiry_template_includes_project_number(self):
+        from core.services.importer.templates.template_generator import TEMPLATE_DEFINITIONS
+        defs = TEMPLATE_DEFINITIONS["enquiries"]
+        self.assertEqual(defs["headers"][0], "Project Number")
+        self.assertTrue(defs["hints"][0].startswith("Project number"))
+        self.assertEqual(defs["samples"][0][0], "TISPL-4001")
+
+        csv_str = TemplateGenerator.generate_csv("enquiries")
+        first_line = csv_str.strip().splitlines()[0]
+        self.assertTrue(first_line.startswith("Project Number"))
+
 
 class ValidatorsTest(TestCase):
     def test_enquiry_validator(self):
@@ -148,6 +159,7 @@ class ValidatorsTest(TestCase):
 
         # Valid row in Sales to Quote stage with complete estimation dates
         valid_row = {
+            "project_number": "TISPL-4001",
             "project_name": "Turbine Valve",
             "rfq_no": "RFQ-999",
             "customer_name": "Bharat Electronics",
@@ -191,6 +203,50 @@ class ValidatorsTest(TestCase):
         is_valid, cleaned, err = validator.validate_row(bad_date_row, row_num=4)
         self.assertFalse(is_valid)
         self.assertIn("Invalid date format", err)
+
+    def test_enquiry_validator_project_number(self):
+        validator = EnquiryValidator()
+
+        # Valid custom project_number
+        row = {
+            "project_number": "PRJ-9999",
+            "project_name": "Test Project",
+            "customer_name": "Test Customer",
+        }
+        is_valid, cleaned, err = validator.validate_row(row, row_num=2)
+        self.assertTrue(is_valid)
+        self.assertEqual(cleaned["project_number"], "PRJ-9999")
+
+        # Excel numeric float format handled cleanly
+        row_num = {
+            "project_number": 4001.0,
+            "project_name": "Test Project",
+            "customer_name": "Test Customer",
+        }
+        is_valid, cleaned, err = validator.validate_row(row_num, row_num=3)
+        self.assertTrue(is_valid)
+        self.assertEqual(cleaned["project_number"], "4001")
+
+        # Null/empty/dash values mapped to None
+        for empty_val in ["", "-", "none", "None", "na", "n/a", "null"]:
+            row_empty = {
+                "project_number": empty_val,
+                "project_name": "Test Project",
+                "customer_name": "Test Customer",
+            }
+            is_valid, cleaned, err = validator.validate_row(row_empty, row_num=4)
+            self.assertTrue(is_valid)
+            self.assertIsNone(cleaned["project_number"])
+
+        # Project number exceeding 50 chars rejected
+        row_too_long = {
+            "project_number": "P" * 51,
+            "project_name": "Test Project",
+            "customer_name": "Test Customer",
+        }
+        is_valid, cleaned, err = validator.validate_row(row_too_long, row_num=5)
+        self.assertFalse(is_valid)
+        self.assertIn("exceeds maximum length of 50 characters", err)
 
     def test_stage_dependency_rules(self):
         validator = EnquiryValidator()
@@ -355,6 +411,7 @@ class StrategiesTest(TestCase):
 
         batch = [
             {"row_number": 2, "data": {
+                "project_number": "TISPL-4001",
                 "project_name": "Subsea Actuator Assembly",
                 "rfq_no": "RFQ-SEA-001",
                 "customer_name": "Offshore Energy Ltd",
@@ -369,6 +426,7 @@ class StrategiesTest(TestCase):
                 "fg_qty": 5,
             }},
             {"row_number": 3, "data": {
+                "project_number": "TISPL-4002",
                 "project_name": "Missile Sensor",
                 "rfq_no": "RFQ-DEF-002",
                 "customer_name": "Defence Research Org",
@@ -384,6 +442,7 @@ class StrategiesTest(TestCase):
         self.assertEqual(Enquiry.objects.filter(customer__name="Offshore Energy Ltd").count(), 1)
         enq = Enquiry.objects.get(customer__name="Offshore Energy Ltd")
         self.assertEqual(enq.sales_rep, self.sales_rep)
+        self.assertEqual(enq.project_number, "TISPL-4001")
         self.assertEqual(enq.fg_details.count(), 1)
         self.assertEqual(enq.fg_details.first().fg_part_no, "FG-PART-99")
         self.assertEqual(enq.fg_details.first().qty, 5)
@@ -401,6 +460,7 @@ class StrategiesTest(TestCase):
 
         batch = [
             {"row_number": 2, "data": {
+                "project_number": "TISPL-4003",
                 "project_name": "MySQL Emulated Project",
                 "rfq_no": "RFQ-MYSQL-001",
                 "customer_name": "MySQL Test Customer",
@@ -429,6 +489,85 @@ class StrategiesTest(TestCase):
         self.assertEqual(enq.fg_details.count(), 1)
         self.assertEqual(enq.fg_details.first().fg_part_no, "PART-MYSQL-01")
         self.assertEqual(enq.fg_details.first().qty, 10)
+
+    def test_enquiry_strategy_with_custom_project_number(self):
+        job = ImportJob.objects.create(user=self.admin, entity_type="enquiries")
+        strategy = EnquiryImportStrategy()
+        strategy.prepare(job)
+
+        batch = [
+            {"row_number": 2, "data": {
+                "project_number": "CUSTOM-PRJ-101",
+                "project_name": "Custom Project 101",
+                "customer_name": "Customer X",
+            }},
+            {"row_number": 3, "data": {
+                # Blank project_number -> auto-generates
+                "project_name": "Auto Project 102",
+                "customer_name": "Customer Y",
+            }},
+        ]
+        res = strategy.process_batch(batch, job)
+        self.assertEqual(res["success_count"], 2)
+        self.assertEqual(res["error_count"], 0)
+
+        enq1 = Enquiry.objects.get(project_name="Custom Project 101")
+        self.assertEqual(enq1.project_number, "CUSTOM-PRJ-101")
+
+        enq2 = Enquiry.objects.get(project_name="Auto Project 102")
+        self.assertTrue(enq2.project_number.startswith("TISPL-"))
+
+    def test_enquiry_strategy_duplicate_project_number_rejected(self):
+        # Create existing enquiry in DB
+        customer = Customer.objects.create(name="Existing Customer")
+        sbu = SBU.objects.create(name="EXISTING_SBU")
+        division = Division.objects.create(name="EXISTING_DIV")
+        rfq_type = RFQ.objects.create(name="FIRM")
+        fg_type = FG.objects.create(fg_type="EXISTING_FG")
+        Enquiry.objects.create(
+            project_number="DUPLICATE-PRJ-999",
+            project_name="Existing Project",
+            rfq_no="RFQ-EXISTING",
+            customer=customer,
+            sbu=sbu,
+            division=division,
+            rfq_type=rfq_type,
+            fg_type=fg_type,
+            sales_rep=self.admin,
+            rfq_date=date.today(),
+            rfq_due_date=date.today(),
+            rfq_due_time=time(17, 0),
+            rfq_assign_date=date.today(),
+        )
+
+        job = ImportJob.objects.create(user=self.admin, entity_type="enquiries")
+        strategy = EnquiryImportStrategy()
+        strategy.prepare(job)
+
+        # Batch contains a row with DB duplicate, and two rows with in-batch duplicates
+        batch = [
+            {"row_number": 2, "data": {
+                "project_number": "DUPLICATE-PRJ-999",
+                "project_name": "Colliding Project",
+                "customer_name": "Customer X",
+            }},
+            {"row_number": 3, "data": {
+                "project_number": "IN-BATCH-DUP-01",
+                "project_name": "Batch Dup 1",
+                "customer_name": "Customer Y",
+            }},
+            {"row_number": 4, "data": {
+                "project_number": "IN-BATCH-DUP-01",
+                "project_name": "Batch Dup 2",
+                "customer_name": "Customer Z",
+            }},
+        ]
+        res = strategy.process_batch(batch, job)
+        self.assertEqual(res["success_count"], 1)  # only row 3 succeeds
+        self.assertEqual(res["error_count"], 2)   # row 2 and row 4 fail
+        self.assertIn("already exists", res["errors"][0]["error"])
+        self.assertIn("already exists", res["errors"][1]["error"])
+
 
 
 class ImportAPITest(APITestCase):

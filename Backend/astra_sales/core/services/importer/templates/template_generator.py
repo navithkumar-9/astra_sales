@@ -9,6 +9,7 @@ TEMPLATE_DEFINITIONS = {
     "enquiries": {
         "title": "Enquiries_Import_Template",
         "headers": [
+            "Project Number",
             "Project Name",
             "RFQ No",
             "Customer Name",
@@ -48,6 +49,7 @@ TEMPLATE_DEFINITIONS = {
             "Remarks",
         ],
         "hints": [
+            "Project number (optional, e.g. TISPL-4001; auto-generated if left blank)",
             "Project title",
             "RFQ / Enquiry reference number",
             "Customer company name (e.g. Acme Corp)",
@@ -82,6 +84,7 @@ TEMPLATE_DEFINITIONS = {
         ],
         "samples": [
             [
+                "TISPL-4001",
                 "Subsea Valve Assemblies",
                 "RFQ-2026-001",
                 "Bharat Electronics Limited-Bangalore",
@@ -115,6 +118,7 @@ TEMPLATE_DEFINITIONS = {
                 "Initial inquiry from Bangalore division",
             ],
             [
+                "TISPL-4002",
                 "High Pressure Hydraulic Actuator",
                 "RFQ-2026-002",
                 "Centum Electronics Limited",
@@ -148,6 +152,7 @@ TEMPLATE_DEFINITIONS = {
                 "Engg completed; pending costing review",
             ],
             [
+                "TISPL-4003",
                 "Sonar Transceiver Enclosure",
                 "RFQ-2026-003",
                 "Tata Advanced Systems",
@@ -181,6 +186,7 @@ TEMPLATE_DEFINITIONS = {
                 "Engg and Costing completed; in sales margin estimation",
             ],
             [
+                "TISPL-4004",
                 "Telemetry Antenna Mount",
                 "RFQ-2026-004",
                 "Centum Electronics Limited",
@@ -214,6 +220,7 @@ TEMPLATE_DEFINITIONS = {
                 "Sales estimation completed; ready to draft quote",
             ],
             [
+                "TISPL-4005",
                 "Radar Housing Components",
                 "RFQ-2026-005",
                 "Bharat Electronics Limited-Bangalore",
@@ -247,6 +254,7 @@ TEMPLATE_DEFINITIONS = {
                 "Quotation submitted to customer",
             ],
             [
+                "TISPL-4006",
                 "Missile Navigation Gyro Casing",
                 "RFQ-2026-006",
                 "Tata Advanced Systems",

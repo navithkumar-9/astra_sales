@@ -152,11 +152,26 @@ class EnquiryImportStrategy(BaseImportStrategy):
                     else:
                         sales_rep = job.user
 
-                # Sequence number - ensure strictly unique and non-colliding
-                current_seq += 1
-                while Enquiry.objects.filter(project_number=f"TISPL-{current_seq}").exists():
+                # Resolve Project Number - user-supplied or auto-generated
+                user_project_number = row.get("project_number")
+                if user_project_number and str(user_project_number).strip():
+                    project_number = str(user_project_number).strip()
+                    if (
+                        Enquiry.objects.filter(project_number=project_number).exists()
+                        or any(e.project_number == project_number for e in enquiries_to_create)
+                    ):
+                        raise ValueError(f"Project Number '{project_number}' already exists.")
+                    matches = re.findall(r"\d+", project_number)
+                    if matches:
+                        current_seq = max(current_seq, int(matches[-1]))
+                else:
                     current_seq += 1
-                project_number = f"TISPL-{current_seq}"
+                    while (
+                        Enquiry.objects.filter(project_number=f"TISPL-{current_seq}").exists()
+                        or any(e.project_number == f"TISPL-{current_seq}" for e in enquiries_to_create)
+                    ):
+                        current_seq += 1
+                    project_number = f"TISPL-{current_seq}"
 
                 enq = Enquiry(
                     project_number=project_number,
