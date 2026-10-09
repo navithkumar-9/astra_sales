@@ -71,7 +71,7 @@ def run_e2e():
     
     req_engg = factory.put(f"/api/enquiries/{enquiry.id}/", json.dumps(payload_engg), content_type="application/json")
     req_engg.user = rfq_tracker
-    
+     
     ser_engg = EnquirySerializer(enquiry, data=payload_engg, context={"request": req_engg})
     if not ser_engg.is_valid():
         print("FAIL Engg Validation:", ser_engg.errors)
