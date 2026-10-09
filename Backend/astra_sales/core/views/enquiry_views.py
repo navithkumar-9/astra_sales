@@ -137,9 +137,10 @@ class EnquiryViewSet(BaseModelViewSet):
         # If user did not specify explicit rfq_date_from or rfq_date_to
         if not rfq_date_from and not rfq_date_to:
             if financial_year:
-                queryset = FinancialYearService.apply_fy_filter(queryset, financial_year)
-            elif params.get("is_pipeline", "").strip().lower() != "true" and params.get("all_years", "").strip().lower() != "true":
-                # Default to Current Financial Year for all non-pipeline views
+                if financial_year.lower() != "all":
+                    queryset = FinancialYearService.apply_fy_filter(queryset, financial_year)
+            elif params.get("all_years", "").strip().lower() != "true":
+                # By default show data for current financial year across all pages
                 queryset = FinancialYearService.apply_fy_filter(
                     queryset, FinancialYearService.get_current_fy_code()
                 )

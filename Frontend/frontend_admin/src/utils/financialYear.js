@@ -17,7 +17,7 @@ export const getFinancialYearOptions = (currentFy = getCurrentFinancialYear()) =
     const currentStartYear = parseInt(startYearStr, 10) || 2026;
 
     const options = [
-        { value: '', label: 'All Financial Years' },
+        { value: 'all', label: 'All Financial Years' },
     ];
 
     // Generate current + past 3 financial years

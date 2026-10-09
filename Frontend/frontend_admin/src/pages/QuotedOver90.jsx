@@ -9,6 +9,7 @@ import StatusBadge from '../components/common/StatusBadge';
 import ViewEnquiryModal from '../components/enquiry/ViewEnquiryModal';
 import { enquiryService } from '../services/enquiryService';
 import API from '../api/axios';
+import { getCurrentFinancialYear } from '../utils/financialYear';
 
 const QuotedOver90 = () => {
     const { user } = useAuth();
@@ -20,7 +21,7 @@ const QuotedOver90 = () => {
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
     const [totalCount, setTotalCount] = useState(0);
-    const [filters, setFilters] = useState({});
+    const [filters, setFilters] = useState(() => ({ financial_year: getCurrentFinancialYear() }));
     const [sortField, setSortField] = useState('created_at');
     const [sortDirection, setSortDirection] = useState('desc');
     

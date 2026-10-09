@@ -10,6 +10,7 @@ import StatusBadge from '../components/common/StatusBadge';
 import { enquiryService } from '../services/enquiryService';
 import { userService } from '../services/userService';
 import { masterDataService } from '../services/masterDataService';
+import { getCurrentFinancialYear } from '../utils/financialYear';
 
 const PendingSales = () => {
     const { user } = useAuth();
@@ -27,7 +28,7 @@ const PendingSales = () => {
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
     const [totalCount, setTotalCount] = useState(0);
-    const [filters, setFilters] = useState({});
+    const [filters, setFilters] = useState(() => ({ financial_year: getCurrentFinancialYear() }));
     const [sortField, setSortField] = useState('created_at');
     const [sortDirection, setSortDirection] = useState('desc');
     
@@ -256,7 +257,7 @@ const PendingSales = () => {
                 </div>
             </div>
 
-            <div className="row mb-4"><div className="col-12"><FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={false} /></div></div>
+            <div className="row mb-4"><div className="col-12"><FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={false} showFinancialYearFilter={true} /></div></div>
 
             {/* Table Listing */}
             <EnquiryTable 

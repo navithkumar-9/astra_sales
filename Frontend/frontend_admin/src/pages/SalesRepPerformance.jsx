@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import API from '../api/axios';
 import { useToast } from '../context/ToastContext';
+import { getCurrentFinancialYear } from '../utils/financialYear';
 
 const SalesRepPerformance = () => {
     const { showToast } = useToast();
@@ -24,7 +25,7 @@ const SalesRepPerformance = () => {
     // Track expanded rows by sales rep ID
     const [expandedReps, setExpandedReps] = useState({});
     const [financialYears, setFinancialYears] = useState([]);
-    const [selectedFy, setSelectedFy] = useState('');
+    const [selectedFy, setSelectedFy] = useState(() => getCurrentFinancialYear());
 
     const fetchPerformanceData = async () => {
         try {
@@ -112,7 +113,7 @@ const SalesRepPerformance = () => {
                         onChange={(e) => setSelectedFy(e.target.value)}
                         title="Filter Sales Rep Performance by Financial Year"
                     >
-                        <option value="">All Financial Years</option>
+                        <option value="all">All Financial Years</option>
                         {financialYears.map((fy) => (
                             <option key={fy.code} value={fy.code}>
                                 {fy.label}

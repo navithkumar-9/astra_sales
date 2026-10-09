@@ -9,6 +9,7 @@ import Pagination from '../components/common/Pagination';
 import StatusBadge from '../components/common/StatusBadge';
 import { enquiryService } from '../services/enquiryService';
 import { userService } from '../services/userService';
+import { getCurrentFinancialYear } from '../utils/financialYear';
 
 const PendingEngg = () => {
     const { user } = useAuth();
@@ -26,7 +27,7 @@ const PendingEngg = () => {
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
     const [totalCount, setTotalCount] = useState(0);
-    const [filters, setFilters] = useState({});
+    const [filters, setFilters] = useState(() => ({ financial_year: getCurrentFinancialYear() }));
     const [sortField, setSortField] = useState('created_at');
     const [sortDirection, setSortDirection] = useState('desc');
     const [salesReps, setSalesReps] = useState([]);
@@ -159,7 +160,7 @@ const PendingEngg = () => {
 
             <div className="row mb-4">
                 <div className="col-12">
-                    <FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={false} />
+                    <FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={false} showFinancialYearFilter={true} />
                 </div>
             </div>
 

@@ -3,9 +3,9 @@ import React, { useState, useEffect } from 'react';
 import API from '../../api/axios';
 import { masterDataService } from '../../services/masterDataService';
 import { userService } from '../../services/userService';
-import { getFinancialYearOptions } from '../../utils/financialYear';
+import { getCurrentFinancialYear, getFinancialYearOptions } from '../../utils/financialYear';
 
-const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFinancialYearFilter = false }) => {
+const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFinancialYearFilter = true }) => {
     const [customers, setCustomers] = useState([]);
     const [salesReps, setSalesReps] = useState([]);
     const [divisions, setDivisions] = useState([]);
@@ -13,10 +13,12 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFin
     const [fyOptions, setFyOptions] = useState(() => getFinancialYearOptions());
     const [isExpanded, setIsExpanded] = useState(false);
 
-    // Count of active filters (excluding search, which is always visible)
+    const currentFy = getCurrentFinancialYear();
+
+    // Count of active filters (excluding search and default current FY)
     const activeFilterCount = [
         filters.status,
-        filters.financial_year,
+        filters.financial_year && filters.financial_year !== currentFy ? filters.financial_year : null,
         filters.customer,
         filters.sales_rep,
         filters.division,
@@ -47,7 +49,7 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFin
                         const fyRes = await API.get('/financial-years/');
                         if (fyRes.data?.success && fyRes.data?.data?.financial_years) {
                             const dynamicOpts = [
-                                { value: '', label: 'All Financial Years' },
+                                { value: 'all', label: 'All Financial Years' },
                                 ...fyRes.data.data.financial_years.map(f => ({
                                     value: f.code,
                                     label: f.label,
@@ -75,7 +77,7 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFin
     const handleClear = () => {
         onFilterChange({
             search: '',
-            financial_year: '',
+            financial_year: getCurrentFinancialYear(),
             status: filters.status && !showStatusFilter ? filters.status : '',
             customer: '',
             sales_rep: '',
@@ -145,7 +147,7 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFin
                         <select
                             className="form-select form-select-sm"
                             name="financial_year"
-                            value={filters.financial_year || ''}
+                            value={filters.financial_year !== undefined && filters.financial_year !== null ? filters.financial_year : currentFy}
                             onChange={handleChange}
                             style={{
                                 ...inputStyle,

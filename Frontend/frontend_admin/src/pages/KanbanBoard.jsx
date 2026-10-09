@@ -9,6 +9,7 @@ import EditSalesModal from '../components/enquiry/EditSalesModal';
 import FilterPanel from '../components/common/FilterPanel';
 import StatusBadge from '../components/common/StatusBadge';
 import { hasPermission, PERMISSIONS } from '../config/permissions';
+import { getCurrentFinancialYear } from '../utils/financialYear';
 
 const PIPELINE_STAGES = [
     { id: 'Pending with Engg', label: 'Pending with Engg', color: '#3b82f6', bgLight: '#eff6ff' },
@@ -24,7 +25,7 @@ const KanbanBoard = () => {
     
     const [loading, setLoading] = useState(true);
     const [enquiries, setEnquiries] = useState([]);
-    const [filters, setFilters] = useState({});
+    const [filters, setFilters] = useState(() => ({ financial_year: getCurrentFinancialYear() }));
     const [visibleLimits, setVisibleLimits] = useState({});
 
     // Modal & Interaction States
@@ -147,7 +148,7 @@ const KanbanBoard = () => {
 
             <div className="row mb-3 flex-shrink-0">
                 <div className="col-12">
-                    <FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={false} />
+                    <FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={false} showFinancialYearFilter={true} />
                 </div>
             </div>
 

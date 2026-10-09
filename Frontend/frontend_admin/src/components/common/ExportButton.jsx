@@ -12,7 +12,12 @@ const ExportButton = ({ filters = {} }) => {
         try {
             setExporting(true);
             const chosenFy = filters.financial_year || getCurrentFinancialYear();
-            showToast(`Exporting data for Financial Year ${chosenFy}...`, 'info');
+            showToast(
+                chosenFy === 'all'
+                    ? 'Exporting enquiry data for All Financial Years...'
+                    : `Exporting enquiry data for Financial Year ${chosenFy}...`,
+                'info'
+            );
 
             const response = await API.post('/exports/', {
                 format: 'csv',

@@ -140,7 +140,7 @@ class ExportJobAPIView(APIView):
                     streaming_export(queryset),
                     content_type="text/csv; charset=utf-8"
                 )
-                filename = f'enquiries_export_FY_{fy}.csv'
+                filename = f'enquiries_export_FY_{fy}.csv' if fy != 'all' else 'enquiries_export_all_years.csv'
                 response['Content-Disposition'] = f'attachment; filename="{filename}"'
                 return response
             except Exception as e:

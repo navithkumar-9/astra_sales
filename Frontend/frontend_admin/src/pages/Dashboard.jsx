@@ -8,6 +8,7 @@ import {
 import API from '../api/axios';
 import { useToast } from '../context/ToastContext';
 import StatusBadge from '../components/common/StatusBadge';
+import { getCurrentFinancialYear } from '../utils/financialYear';
 
 // Harmonious, premium color palette for charts
 const CHART_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#f97316', '#64748b', '#06b6d4'];
@@ -82,7 +83,7 @@ const Dashboard = () => {
     const navigate = useNavigate();
     const [loading, setLoading] = useState(true);
     const [financialYears, setFinancialYears] = useState([]);
-    const [selectedFy, setSelectedFy] = useState('');
+    const [selectedFy, setSelectedFy] = useState(() => getCurrentFinancialYear());
     const [data, setData] = useState({
         kpis: {
             totalEnquiryCount: 0,
@@ -279,7 +280,7 @@ const Dashboard = () => {
                         onChange={(e) => setSelectedFy(e.target.value)}
                         title="Filter Dashboard by Financial Year"
                     >
-                        <option value="">All Financial Years</option>
+                        <option value="all">All Financial Years</option>
                         {financialYears.map((fy) => (
                             <option key={fy.code} value={fy.code}>
                                 {fy.label}

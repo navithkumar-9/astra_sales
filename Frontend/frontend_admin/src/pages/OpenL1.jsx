@@ -8,6 +8,7 @@ import Pagination from '../components/common/Pagination';
 import StatusBadge from '../components/common/StatusBadge';
 import { enquiryService } from '../services/enquiryService';
 import EditSalesModal from '../components/enquiry/EditSalesModal';
+import { getCurrentFinancialYear } from '../utils/financialYear';
 
 const OpenL1 = () => {
     const { user } = useAuth();
@@ -25,7 +26,7 @@ const OpenL1 = () => {
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
     const [totalCount, setTotalCount] = useState(0);
-    const [filters, setFilters] = useState({});
+    const [filters, setFilters] = useState(() => ({ financial_year: getCurrentFinancialYear() }));
     const [sortField, setSortField] = useState('created_at');
     const [sortDirection, setSortDirection] = useState('desc');
     // Modal state
