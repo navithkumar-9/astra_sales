@@ -211,8 +211,19 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
         setSubmitting(true);
         let newStatus = status;
 
-        if (newStatus === 'Pending with Sales' && edOfSales && actualDateOfSales) {
-            newStatus = 'Sales to Quote';
+        // Flow rules for pipeline statuses:
+        if (['Pending with Engg', 'Pending with Costing', 'Pending with Sales', 'Sales to Quote', 'Quote Submitted'].includes(newStatus)) {
+            if (!actualDateOfEngg) {
+                newStatus = 'Pending with Engg';
+            } else if (!actualDateOfCosting) {
+                newStatus = 'Pending with Costing';
+            } else if (!actualDateOfSales) {
+                newStatus = 'Pending with Sales';
+            } else if (!quoteValue || parseFloat(quoteValue) <= 0) {
+                newStatus = 'Sales to Quote';
+            } else {
+                newStatus = 'Quote Submitted';
+            }
         }
 
         const payload = {

@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import API from '../../api/axios';
 import { useToast } from '../../context/ToastContext';
+import { getCurrentFinancialYear } from '../../utils/financialYear';
 
 const ExportButton = ({ filters = {} }) => {
     const { showToast } = useToast();
@@ -10,11 +11,15 @@ const ExportButton = ({ filters = {} }) => {
     const startExport = async () => {
         try {
             setExporting(true);
-            showToast('Export started. Preparing download...', 'info');
+            const chosenFy = filters.financial_year || getCurrentFinancialYear();
+            showToast(`Exporting data for Financial Year ${chosenFy}...`, 'info');
 
             const response = await API.post('/exports/', {
                 format: 'csv',
-                filters: filters
+                filters: {
+                    ...filters,
+                    financial_year: chosenFy
+                }
             }, {
                 responseType: 'blob'
             });

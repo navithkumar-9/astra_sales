@@ -138,7 +138,6 @@ class WorkflowEngineTestCase(TestCase):
 
         # Set status to On Hold with engineering dates so auto-advance doesn't revert to Pending with Engg
         self.enquiry.status = 'On Hold'
-        self.enquiry.ed_of_engg = '2026-07-10'
         self.enquiry.actual_date_of_engg = '2026-07-11'
         self.enquiry.save()
 
@@ -150,30 +149,80 @@ class WorkflowEngineTestCase(TestCase):
         )
         self.assertEqual(self.enquiry.status, 'Pending with Costing')
 
-    def test_manual_transition_pending_sales_to_sales_to_quote(self):
-        # Create an enquiry directly in 'Pending with Sales' (like legacy seed data without engg/costing dates)
-        self.enquiry.status = 'Pending with Sales'
-        self.enquiry.ed_of_engg = None
-        self.enquiry.actual_date_of_engg = None
-        self.enquiry.ed_of_costing = None
-        self.enquiry.actual_date_of_costing = None
+    def test_backward_demotion_flow(self):
+        # Setup enquiry in Quote Submitted
+        self.enquiry.actual_date_of_engg = '2026-07-11'
+        self.enquiry.actual_date_of_costing = '2026-07-16'
+        self.enquiry.actual_date_of_sales = '2026-07-19'
+        self.enquiry.quote_value = 50000.00
+        self.enquiry.status = 'Quote Submitted'
         self.enquiry.save()
 
-        # Sales Rep manually updates status to 'Sales to Quote' without needing prior dates
-        updated_enquiry = EnquiryService.update_enquiry(
+        # 1. Clearing quote_value demotes to Sales to Quote
+        self.enquiry = EnquiryService.update_enquiry(
             self.enquiry,
-            {'status': 'Sales to Quote'},
+            {'quote_value': None},
             self.sales_rep
         )
-        self.assertEqual(updated_enquiry.status, 'Sales to Quote')
+        self.assertEqual(self.enquiry.status, 'Sales to Quote')
 
-        # Admin also can manually transition to 'Sales to Quote'
-        self.enquiry.status = 'Pending with Sales'
-        self.enquiry.save()
-        updated_enquiry_admin = EnquiryService.update_enquiry(
+        # 2. Clearing actual_date_of_sales demotes to Pending with Sales
+        self.enquiry = EnquiryService.update_enquiry(
             self.enquiry,
-            {'status': 'Sales to Quote'},
+            {'actual_date_of_sales': None},
+            self.sales_rep
+        )
+        self.assertEqual(self.enquiry.status, 'Pending with Sales')
+
+        # 3. Clearing actual_date_of_costing demotes to Pending with Costing
+        self.enquiry = EnquiryService.update_enquiry(
+            self.enquiry,
+            {'actual_date_of_costing': None},
+            self.rfq_tracker
+        )
+        self.assertEqual(self.enquiry.status, 'Pending with Costing')
+
+        # 4. Clearing actual_date_of_engg demotes to Pending with Engg (admin has permission)
+        self.enquiry = EnquiryService.update_enquiry(
+            self.enquiry,
+            {'actual_date_of_engg': None},
             self.admin
         )
-        self.assertEqual(updated_enquiry_admin.status, 'Sales to Quote')
+        self.assertEqual(self.enquiry.status, 'Pending with Engg')
+
+    def test_create_enquiry_derives_correct_status(self):
+        # Create without actual_date_of_engg -> Pending with Engg
+        enq1 = EnquiryService.create_enquiry({
+            'project_name': 'Project Engg',
+            'rfq_no': 'RFQ-E1',
+            'customer': self.customer,
+            'sbu': self.sbu,
+            'division': self.division,
+            'rfq_type': self.rfq_type,
+            'fg_type': self.fg_type,
+            'sales_rep': self.sales_rep,
+            'rfq_date': '2026-07-01',
+            'rfq_due_date': '2026-07-10',
+            'rfq_due_time': '17:00:00',
+            'rfq_assign_date': '2026-07-01',
+        }, self.rfq_tracker)
+        self.assertEqual(enq1.status, 'Pending with Engg')
+
+        # Create with actual_date_of_engg -> Pending with Costing
+        enq2 = EnquiryService.create_enquiry({
+            'project_name': 'Project Costing',
+            'rfq_no': 'RFQ-C1',
+            'customer': self.customer,
+            'sbu': self.sbu,
+            'division': self.division,
+            'rfq_type': self.rfq_type,
+            'fg_type': self.fg_type,
+            'sales_rep': self.sales_rep,
+            'rfq_date': '2026-07-01',
+            'rfq_due_date': '2026-07-10',
+            'rfq_due_time': '17:00:00',
+            'rfq_assign_date': '2026-07-01',
+            'actual_date_of_engg': '2026-07-05',
+        }, self.rfq_tracker)
+        self.assertEqual(enq2.status, 'Pending with Costing')
 

@@ -134,10 +134,11 @@ class EnquiryValidator(BaseValidator):
             )
 
             # 4. Status
-            raw_status = str(row_data.get("status") or "Pending with Engg").strip()
-            norm_status = STATUS_SYNONYMS.get(raw_status.lower(), raw_status)
-            if norm_status not in self.VALID_STATUSES:
-                norm_status = "Pending with Engg"
+            raw_status = str(row_data.get("status") or "").strip()
+            status_provided = bool(raw_status and raw_status.lower() not in ("none", "null", "-", "na", "n/a"))
+            norm_status = STATUS_SYNONYMS.get(raw_status.lower(), raw_status) if status_provided else None
+            if norm_status and norm_status not in self.VALID_STATUSES:
+                norm_status = None
 
             # 5. Core RFQ Dates
             rfq_date = parse_date_flexible(row_data.get("rfq_date") or row_data.get("date")) or date.today()
@@ -208,68 +209,60 @@ class EnquiryValidator(BaseValidator):
             lost_value = parse_decimal_safe(row_data.get("lost_value") or row_data.get("lost_value_"))
             po_no = str(row_data.get("po_no") or "").strip()
 
+            # If status is not provided, automatically infer strictly from the 5-step flow rules
+            if not norm_status:
+                if not actual_date_of_engg:
+                    norm_status = "Pending with Engg"
+                elif not actual_date_of_costing:
+                    norm_status = "Pending with Costing"
+                elif not actual_date_of_sales:
+                    norm_status = "Pending with Sales"
+                elif quote_value is None or quote_value <= 0:
+                    norm_status = "Sales to Quote"
+                else:
+                    norm_status = "Quote Submitted"
+
             # 10. Stage-Dependency Validation Rules
-            # Rule 1: Without Engineering details, cannot proceed to Costing details or 'Pending with Costing'
-            if norm_status == "Pending with Costing" or ed_of_costing or actual_date_of_costing:
-                if not ed_of_engg or not actual_date_of_engg:
+            # Flow Rule 1: Actual Date of Engineering field is empty -> data should be in Pending with Engineering
+            if not actual_date_of_engg:
+                if norm_status != "Pending with Engg" and norm_status in (
+                    "Pending with Costing", "Pending with Sales", "Sales to Quote", "Quote Submitted"
+                ):
                     return False, {}, (
-                        f"Row {row_num}: Cannot proceed to Costing Estimation Details or 'Pending with Costing' "
-                        f"without Engineering Estimation Details ('Expected Date of Engineering' and 'Actual Date of Engineering' are required)."
+                        f"Row {row_num}: When 'Actual Date of Engineering' is empty, status must be 'Pending with Engg'."
                     )
 
-            # Rule 2: If record is in 'Pending with Sales', BOTH Engineering and Costing dates are required
-            if norm_status == "Pending with Sales":
-                if not ed_of_engg or not actual_date_of_engg:
+            # Flow Rule 2: Actual Date of Costing field is empty -> data should be in Pending with Costing
+            if actual_date_of_engg and not actual_date_of_costing:
+                if norm_status != "Pending with Costing" and norm_status in (
+                    "Pending with Sales", "Sales to Quote", "Quote Submitted"
+                ):
                     return False, {}, (
-                        f"Row {row_num}: For status 'Pending with Sales', both Engineering dates "
-                        f"('Expected Date of Engineering' and 'Actual Date of Engineering') are required."
-                    )
-                if not ed_of_costing or not actual_date_of_costing:
-                    return False, {}, (
-                        f"Row {row_num}: For status 'Pending with Sales', both Costing dates "
-                        f"('Expected Date of Costing' and 'Actual Date of Costing') are required."
+                        f"Row {row_num}: When 'Actual Date of Costing' is empty, status must be 'Pending with Costing'."
                     )
 
-            # Rule 3: If record is in 'Sales to Quote', Engineering, Costing, and Sales dates are required
-            if norm_status == "Sales to Quote":
-                if not ed_of_engg or not actual_date_of_engg:
+            # Flow Rule 3: Actual Date of Sales field is empty -> data should be in Pending with Sales
+            if actual_date_of_engg and actual_date_of_costing and not actual_date_of_sales:
+                if norm_status != "Pending with Sales" and norm_status in (
+                    "Sales to Quote", "Quote Submitted"
+                ):
                     return False, {}, (
-                        f"Row {row_num}: For status 'Sales to Quote', Engineering dates "
-                        f"('Expected Date of Engineering' and 'Actual Date of Engineering') are required."
-                    )
-                if not ed_of_costing or not actual_date_of_costing:
-                    return False, {}, (
-                        f"Row {row_num}: For status 'Sales to Quote', Costing dates "
-                        f"('Expected Date of Costing' and 'Actual Date of Costing') are required."
-                    )
-                if not ed_of_sales or not actual_date_of_sales:
-                    return False, {}, (
-                        f"Row {row_num}: For status 'Sales to Quote', Sales dates "
-                        f"('Expected Date of Sales' and 'Actual Date of Sales') are required."
+                        f"Row {row_num}: When 'Actual Date of Sales' is empty, status must be 'Pending with Sales'."
                     )
 
-            # Rule 4: If status is 'Quote Submitted', 'Budgetary Quote', or downstream pipeline stages, Quote & PO Tracking is required
-            if norm_status in ("Quote Submitted", "Budgetary Quote", "Open - L1", "Won", "Lost"):
-                if not ed_of_engg or not actual_date_of_engg:
-                    return False, {}, (
-                        f"Row {row_num}: For status '{norm_status}', Engineering dates "
-                        f"('Expected Date of Engineering' and 'Actual Date of Engineering') are required."
-                    )
-                if not ed_of_costing or not actual_date_of_costing:
-                    return False, {}, (
-                        f"Row {row_num}: For status '{norm_status}', Costing dates "
-                        f"('Expected Date of Costing' and 'Actual Date of Costing') are required."
-                    )
-                if not ed_of_sales or not actual_date_of_sales:
-                    return False, {}, (
-                        f"Row {row_num}: For status '{norm_status}', Sales dates "
-                        f"('Expected Date of Sales' and 'Actual Date of Sales') are required."
-                    )
-                if not quote_date or quote_value is None:
-                    return False, {}, (
-                        f"Row {row_num}: For status '{norm_status}', Quote & PO Tracking details "
-                        f"('Quote Date' and 'Quote Value') are required."
-                    )
+            # Flow Rule 4: Quote Value (₹) field is empty -> data should be in Sales to Quote
+            # Flow Rule 5: Quote Value (₹) field is non empty -> data should be in Quote Submitted
+            if actual_date_of_engg and actual_date_of_costing and actual_date_of_sales:
+                if quote_value is None or quote_value <= 0:
+                    if norm_status == "Quote Submitted":
+                        return False, {}, (
+                            f"Row {row_num}: 'Quote Value (₹)' is empty. When Quote Value is empty, status must be 'Sales to Quote'."
+                        )
+                else:
+                    if norm_status in ("Pending with Engg", "Pending with Costing", "Pending with Sales", "Sales to Quote"):
+                        return False, {}, (
+                            f"Row {row_num}: 'Quote Value (₹)' is populated. When Quote Value is non-empty, status must be 'Quote Submitted'."
+                        )
 
             # Rule 5: If status is 'Won', PO details in Quote & PO Tracking are required
             if norm_status == "Won":

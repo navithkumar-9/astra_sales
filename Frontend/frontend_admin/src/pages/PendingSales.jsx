@@ -196,6 +196,13 @@ const PendingSales = () => {
         }
 
         setSubmitting(true);
+        let targetStatus = status;
+        if (actualDateOfSales) {
+            targetStatus = (quoteValue && parseFloat(quoteValue) > 0) ? 'Quote Submitted' : 'Sales to Quote';
+        } else {
+            targetStatus = 'Pending with Sales';
+        }
+
         const payload = {
             ...selectedEnq,
             customer: parseInt(selectedCustomer) || selectedEnq.customer?.id,
@@ -225,7 +232,7 @@ const PendingSales = () => {
             po_no: poNo || '',
             po_receipt_date: poReceiptDate || null,
             po_value: poValue || null,
-            status: status
+            status: targetStatus
         };
 
         try {

@@ -25,6 +25,14 @@ class WorkflowEngine:
     # REGRETTED = 'Regretted'
     # QUOTE_REGRETTED = 'Quote Regretted'
     
+    PIPELINE_STATUSES = {
+        'Pending with Engg',
+        'Pending with Costing',
+        'Pending with Sales',
+        'Sales to Quote',
+        'Quote Submitted',
+    }
+
     ALL_STATUSES = {
         'Pending with Engg', 'Pending with Costing', 'Sales to Quote',
         'Pending with Sales', 'Quote Submitted', 'On Hold', 'Open - L1',
@@ -32,10 +40,7 @@ class WorkflowEngine:
     }
 
     # Validation rules: "Users cannot manually skip stages"
-    # Validation rules: "Users cannot manually skip stages"
     # Stage order is PENDING_ENGG -> PENDING_COSTING -> PENDING_SALES -> SALES_TO_QUOTE -> QUOTE_SUBMITTED
-    # Other terminal or auxiliary statuses (ON_HOLD, OPEN_L1, WON, LOST, REGRETTED, QUOTE_REGRETTED)
-    # can be transitioned to from SALES_TO_QUOTE, PENDING_SALES, or QUOTE_SUBMITTED.
     VALID_TRANSITIONS = {
         'Pending with Engg': {'Pending with Costing'},
         'Pending with Costing': {'Pending with Sales', 'Pending with Engg'},
@@ -57,6 +62,51 @@ class WorkflowEngine:
         'Quote Regretted': ALL_STATUSES,
         'Budgetary Quote': ALL_STATUSES,
     }
+
+    @classmethod
+    def determine_pipeline_status(cls, enquiry_or_data) -> str:
+        """
+        Determines status based on the business rules:
+        1. Actual Date of Engineering field is empty means data should be in pending with engineering
+        2. Actual Date of Costing field is empty means data should be in pending with Costing
+        3. Actual Date of Sales field is empty means data should be in pending with Sales
+        4. Quote Value (₹) field is empty means data should be in Sales to Quote
+        5. Quote Value (₹) field is non empty means data should be in Quote Submitted
+        """
+        from decimal import Decimal
+
+        def get_val(key):
+            if hasattr(enquiry_or_data, key):
+                return getattr(enquiry_or_data, key)
+            elif isinstance(enquiry_or_data, dict):
+                return enquiry_or_data.get(key)
+            return None
+
+        actual_engg = get_val('actual_date_of_engg')
+        actual_costing = get_val('actual_date_of_costing')
+        actual_sales = get_val('actual_date_of_sales')
+        quote_val = get_val('quote_value')
+
+        # 1. Actual Date of Engineering field is empty -> Pending with Engg
+        if not actual_engg:
+            return 'Pending with Engg'
+
+        # 2. Actual Date of Costing field is empty -> Pending with Costing
+        if not actual_costing:
+            return 'Pending with Costing'
+
+        # 3. Actual Date of Sales field is empty -> Pending with Sales
+        if not actual_sales:
+            return 'Pending with Sales'
+
+        # 4. Quote Value (₹) field is empty -> Sales to Quote
+        if quote_val is None or quote_val == '':
+            return 'Sales to Quote'
+        if isinstance(quote_val, (int, float, Decimal)) and quote_val <= 0:
+            return 'Sales to Quote'
+
+        # 5. Quote Value (₹) field is non empty -> Quote Submitted
+        return 'Quote Submitted'
 
     @classmethod
     def validate_transition(cls, enquiry: Enquiry, old_status: str, new_status: str, user):
@@ -84,24 +134,38 @@ class WorkflowEngine:
     @classmethod
     def validate_mandatory_fields_for_transition(cls, enquiry: Enquiry, old_status: str, new_status: str):
         """
-        Ensure all required fields for the current stage are completed before moving out of it.
+        Ensure all required fields for the new stage are satisfied before moving into it.
         """
-        if old_status == 'Pending with Engg' and new_status == 'Pending with Costing':
-            if not enquiry.ed_of_engg or not enquiry.actual_date_of_engg:
+        if new_status == 'Pending with Costing':
+            if not enquiry.actual_date_of_engg:
                 raise ValidationError({
-                    "non_field_errors": "Cannot move to 'Pending with Costing'. Engineering Expected and Actual dates are mandatory."
+                    "non_field_errors": "Cannot move to 'Pending with Costing'. Actual Date of Engineering is mandatory."
                 })
 
-        elif old_status == 'Pending with Costing' and new_status == 'Pending with Sales':
-            if not enquiry.ed_of_costing or not enquiry.actual_date_of_costing:
+        elif new_status == 'Pending with Sales':
+            if not enquiry.actual_date_of_engg or not enquiry.actual_date_of_costing:
                 raise ValidationError({
-                    "non_field_errors": "Cannot move to 'Pending with Sales'. Costing Expected and Actual dates are mandatory."
+                    "non_field_errors": "Cannot move to 'Pending with Sales'. Actual Date of Engineering and Costing are mandatory."
                 })
 
-        elif old_status == 'Sales to Quote' and new_status == 'Quote Submitted':
-            if not enquiry.quote_date or not enquiry.quote_value:
+        elif new_status == 'Sales to Quote':
+            if not enquiry.actual_date_of_engg or not enquiry.actual_date_of_costing or not enquiry.actual_date_of_sales:
                 raise ValidationError({
-                    "non_field_errors": "Cannot move to 'Quote Submitted'. Quote Date and Quote Value are mandatory."
+                    "non_field_errors": "Cannot move to 'Sales to Quote'. Actual Date of Engineering, Costing, and Sales are mandatory."
+                })
+            if enquiry.quote_value is not None and enquiry.quote_value != '' and enquiry.quote_value > 0:
+                raise ValidationError({
+                    "non_field_errors": "Cannot move to 'Sales to Quote'. Quote Value (₹) must be empty for Sales to Quote."
+                })
+
+        elif new_status == 'Quote Submitted':
+            if not enquiry.actual_date_of_engg or not enquiry.actual_date_of_costing or not enquiry.actual_date_of_sales:
+                raise ValidationError({
+                    "non_field_errors": "Cannot move to 'Quote Submitted'. Actual Date of Engineering, Costing, and Sales are mandatory."
+                })
+            if enquiry.quote_value is None or enquiry.quote_value == '' or enquiry.quote_value <= 0:
+                raise ValidationError({
+                    "non_field_errors": "Cannot move to 'Quote Submitted'. Quote Value (₹) is mandatory and must be greater than zero."
                 })
 
     @classmethod
@@ -112,21 +176,9 @@ class WorkflowEngine:
         """
         current_status = enquiry.status
 
-        if current_status == 'Pending with Engg':
-            if enquiry.ed_of_engg and enquiry.actual_date_of_engg:
-                return 'Pending with Costing'
-
-        elif current_status == 'Pending with Costing':
-            if enquiry.ed_of_costing and enquiry.actual_date_of_costing:
-                return 'Pending with Sales'
-
-        elif current_status == 'Pending with Sales':
-            if enquiry.ed_of_sales and enquiry.actual_date_of_sales:
-                return 'Sales to Quote'
-
-        elif current_status == 'Sales to Quote':
-            if enquiry.quote_date and enquiry.quote_value:
-                return 'Quote Submitted'
+        # If in pipeline, evaluate strictly by 5-step workflow rules
+        if current_status in cls.PIPELINE_STATUSES:
+            return cls.determine_pipeline_status(enquiry)
 
         return current_status
 

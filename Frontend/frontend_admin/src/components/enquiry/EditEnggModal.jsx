@@ -69,14 +69,14 @@ const EditEnggModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, view
 
         setSubmitting(true);
         let targetStatus = status;
-        // Mandatory: if engineering dates are empty, cannot go past Pending with Engg
-        if ((!edOfEngg || !actualDateOfEngg) && status !== 'Pending with Engg') {
+        // Flow rule 1: If Actual Date of Engineering is empty, status is Pending with Engg
+        if (!actualDateOfEngg && status !== 'Pending with Engg') {
             targetStatus = 'Pending with Engg';
-            showToast('Expected or Actual Date of Engineering is empty. Moving record to Pending with Engg.', 'info');
+            showToast('Actual Date of Engineering is empty. Moving record to Pending with Engineering.', 'info');
         }
-        // Auto-advance only if user hasn't manually changed the status dropdown
-        else if (status === enq?.status) {
-            if (edOfEngg && actualDateOfEngg) {
+        // Flow rule 2: If Actual Date of Engineering is provided and status was Pending with Engg, advance to Pending with Costing
+        else if (status === enq?.status || status === 'Pending with Engg') {
+            if (actualDateOfEngg) {
                 targetStatus = 'Pending with Costing';
             }
         }

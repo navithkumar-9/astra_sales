@@ -14,15 +14,19 @@ import ImportButton from '../components/common/ImportButton';
 import FilterPanel from '../components/common/FilterPanel';
 import Pagination from '../components/common/Pagination';
 import StatusBadge from '../components/common/StatusBadge';
+import { getCurrentFinancialYear } from '../utils/financialYear';
 
 
 const getFiltersFromSearch = (search) => {
     const params = new URLSearchParams(search);
     const filters = {};
-    ['status', 'rfq_type'].forEach((key) => {
+    ['status', 'rfq_type', 'financial_year'].forEach((key) => {
         const value = params.get(key);
         if (value) filters[key] = value;
     });
+    if (!filters.financial_year) {
+        filters.financial_year = getCurrentFinancialYear();
+    }
     return filters;
 };
 
@@ -188,7 +192,7 @@ const Enquiries = () => {
 
             <div className="row mb-4">
                 <div className="col-12">
-                    <FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={true} />
+                    <FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={true} showFinancialYearFilter={true} />
                 </div>
             </div>
 

@@ -31,7 +31,15 @@ def run_export_task(self, job_id: int, export_format: str, filters: dict):
             'customer', 'sbu', 'division', 'rfq_type', 'fg_type', 'sales_rep'
         ).order_by('-created_at')
 
-        # Apply filters (basic support for status and search)
+        # Enforce financial year scoping:
+        # "while exporting the data , in the export only export the data of choosen financial year only"
+        from core.services.financial_year_service import FinancialYearService
+        fy = filters.get('financial_year') if filters else None
+        if not fy:
+            fy = FinancialYearService.get_current_fy_code()
+        queryset = FinancialYearService.apply_fy_filter(queryset, fy)
+
+        # Apply filters (support for status, search, and masters)
         if filters:
             status_filter = filters.get('status')
             if status_filter:
@@ -45,6 +53,17 @@ def run_export_task(self, job_id: int, export_format: str, filters: dict):
                     Q(project_name__icontains=search_filter) |
                     Q(rfq_no__icontains=search_filter)
                 )
+
+            if filters.get('customer'):
+                queryset = queryset.filter(customer_id=filters['customer'])
+            if filters.get('sales_rep'):
+                queryset = queryset.filter(sales_rep_id=filters['sales_rep'])
+            if filters.get('division'):
+                queryset = queryset.filter(division_id=filters['division'])
+            if filters.get('sbu'):
+                queryset = queryset.filter(sbu_id=filters['sbu'])
+            if filters.get('rfq_type'):
+                queryset = queryset.filter(rfq_type_id=filters['rfq_type'])
 
         total_records = queryset.count()
         repository.mark_as_processing(job_id, total_records)

@@ -131,8 +131,10 @@ const SalesToQuote = () => {
 
         setSubmitting(true);
         let newStatus = status;
-        if (newStatus === 'Sales to Quote' && quoteDate && quoteValue) {
-            newStatus = 'Pending with Sales';
+        if (quoteValue && parseFloat(quoteValue) > 0) {
+            newStatus = 'Quote Submitted';
+        } else {
+            newStatus = 'Sales to Quote';
         }
 
         const payload = {

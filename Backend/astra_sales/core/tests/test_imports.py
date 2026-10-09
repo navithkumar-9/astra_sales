@@ -251,7 +251,7 @@ class ValidatorsTest(TestCase):
     def test_stage_dependency_rules(self):
         validator = EnquiryValidator()
 
-        # Rule 1: Pending with Costing without Engineering details must fail
+        # Rule 1: Pending with Costing when Actual Date of Engineering is empty must fail
         row_costing_no_engg = {
             "project_name": "Actuator",
             "rfq_no": "RFQ-C1",
@@ -261,9 +261,9 @@ class ValidatorsTest(TestCase):
         }
         is_valid, _, err = validator.validate_row(row_costing_no_engg, row_num=2)
         self.assertFalse(is_valid)
-        self.assertIn("without Engineering Estimation Details", err)
+        self.assertIn("When 'Actual Date of Engineering' is empty, status must be 'Pending with Engg'", err)
 
-        # Rule 2: Pending with Sales without Costing details must fail
+        # Rule 2: Pending with Sales when Actual Date of Costing is empty must fail
         row_sales_no_costing = {
             "project_name": "Actuator",
             "rfq_no": "RFQ-C2",
@@ -274,9 +274,9 @@ class ValidatorsTest(TestCase):
         }
         is_valid, _, err = validator.validate_row(row_sales_no_costing, row_num=3)
         self.assertFalse(is_valid)
-        self.assertIn("both Costing dates", err)
+        self.assertIn("When 'Actual Date of Costing' is empty, status must be 'Pending with Costing'", err)
 
-        # Rule 3: Quote Submitted without Quote Date or Quote Value must fail
+        # Rule 3: Quote Submitted when Quote Value is empty must fail
         row_quote_no_tracking = {
             "project_name": "Actuator",
             "rfq_no": "RFQ-C3",
@@ -291,7 +291,7 @@ class ValidatorsTest(TestCase):
         }
         is_valid, _, err = validator.validate_row(row_quote_no_tracking, row_num=4)
         self.assertFalse(is_valid)
-        self.assertIn("Quote & PO Tracking details", err)
+        self.assertIn("'Quote Value (₹)' is empty. When Quote Value is empty, status must be 'Sales to Quote'", err)
 
         # Rule 4: Won without PO details must fail
         row_won_no_po = {
@@ -311,6 +311,37 @@ class ValidatorsTest(TestCase):
         is_valid, _, err = validator.validate_row(row_won_no_po, row_num=5)
         self.assertFalse(is_valid)
         self.assertIn("Purchase Order details", err)
+
+        # Rule 5: Auto-derivation when status is omitted
+        # Empty actual engg -> Pending with Engg
+        row_auto_engg = {"project_name": "P1", "rfq_no": "R1", "customer_name": "C1"}
+        ok, c, _ = validator.validate_row(row_auto_engg, 6)
+        self.assertTrue(ok)
+        self.assertEqual(c["status"], "Pending with Engg")
+
+        # Actual engg filled -> Pending with Costing
+        row_auto_costing = {"project_name": "P2", "rfq_no": "R2", "customer_name": "C1", "actual_date_of_engg": "2026-10-01"}
+        ok, c, _ = validator.validate_row(row_auto_costing, 7)
+        self.assertTrue(ok)
+        self.assertEqual(c["status"], "Pending with Costing")
+
+        # Actual engg & costing filled -> Pending with Sales
+        row_auto_sales = {"project_name": "P3", "rfq_no": "R3", "customer_name": "C1", "actual_date_of_engg": "2026-10-01", "actual_date_of_costing": "2026-10-02"}
+        ok, c, _ = validator.validate_row(row_auto_sales, 8)
+        self.assertTrue(ok)
+        self.assertEqual(c["status"], "Pending with Sales")
+
+        # Actual engg, costing & sales filled, no quote value -> Sales to Quote
+        row_auto_s2q = {"project_name": "P4", "rfq_no": "R4", "customer_name": "C1", "actual_date_of_engg": "2026-10-01", "actual_date_of_costing": "2026-10-02", "actual_date_of_sales": "2026-10-03"}
+        ok, c, _ = validator.validate_row(row_auto_s2q, 9)
+        self.assertTrue(ok)
+        self.assertEqual(c["status"], "Sales to Quote")
+
+        # Quote value filled -> Quote Submitted
+        row_auto_qs = {"project_name": "P5", "rfq_no": "R5", "customer_name": "C1", "actual_date_of_engg": "2026-10-01", "actual_date_of_costing": "2026-10-02", "actual_date_of_sales": "2026-10-03", "quote_value": "15000"}
+        ok, c, _ = validator.validate_row(row_auto_qs, 10)
+        self.assertTrue(ok)
+        self.assertEqual(c["status"], "Quote Submitted")
 
     def test_user_validator(self):
         validator = UserValidator()

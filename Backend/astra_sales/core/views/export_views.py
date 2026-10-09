@@ -101,6 +101,14 @@ class ExportJobAPIView(APIView):
                 if request.user.role == RoleChoices.SALES_REP:
                     queryset = queryset.filter(sales_rep=request.user)
 
+                # Enforce financial year scoping:
+                # "while exporting the data , in the export only export the data of choosen financial year only"
+                from core.services.financial_year_service import FinancialYearService
+                fy = filters.get('financial_year') if filters else None
+                if not fy:
+                    fy = FinancialYearService.get_current_fy_code()
+                queryset = FinancialYearService.apply_fy_filter(queryset, fy)
+
                 if filters:
                     status_filter = filters.get('status')
                     if status_filter:
@@ -114,13 +122,26 @@ class ExportJobAPIView(APIView):
                             Q(project_name__icontains=search_filter) |
                             Q(rfq_no__icontains=search_filter)
                         )
+
+                    # Lookup filters
+                    if filters.get('customer'):
+                        queryset = queryset.filter(customer_id=filters['customer'])
+                    if filters.get('sales_rep') and request.user.role != RoleChoices.SALES_REP:
+                        queryset = queryset.filter(sales_rep_id=filters['sales_rep'])
+                    if filters.get('division'):
+                        queryset = queryset.filter(division_id=filters['division'])
+                    if filters.get('sbu'):
+                        queryset = queryset.filter(sbu_id=filters['sbu'])
+                    if filters.get('rfq_type'):
+                        queryset = queryset.filter(rfq_type_id=filters['rfq_type'])
                 
                 # Stream CSV directly in HTTP response
                 response = StreamingHttpResponse(
                     streaming_export(queryset),
                     content_type="text/csv; charset=utf-8"
                 )
-                response['Content-Disposition'] = 'attachment; filename="enquiries_export.csv"'
+                filename = f'enquiries_export_FY_{fy}.csv'
+                response['Content-Disposition'] = f'attachment; filename="{filename}"'
                 return response
             except Exception as e:
                 return error_response(message=str(e), status_code=status.HTTP_400_BAD_REQUEST)

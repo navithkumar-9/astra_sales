@@ -143,6 +143,63 @@ class ExportJobAPITestCase(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertFalse(ExportJob.objects.filter(id=self.job.id).exists())
 
+    def test_export_filters_by_chosen_financial_year(self):
+        cust = Customer.objects.create(name='FY Cust')
+        sbu = SBU.objects.create(name='FY SBU')
+        div = Division.objects.create(name='FY Div')
+        fg = FG.objects.create(fg_type='FY FG')
+        rfq = RFQ.objects.create(name='FY RFQ')
+
+        # Record in FY 2025-26 (June 2025)
+        enq_25 = Enquiry.objects.create(
+            project_number='PRJ-FY-2025',
+            rfq_date='2025-06-15',
+            rfq_no='RFQ-FY-25',
+            customer=cust,
+            sbu=sbu,
+            project_name='Project 2025-26',
+            division=div,
+            rfq_due_date='2025-07-01',
+            rfq_due_time='17:00:00',
+            rfq_assign_date='2025-06-15',
+            rfq_type=rfq,
+            fg_type=fg,
+            sales_rep=self.admin
+        )
+
+        # Record in FY 2026-27 (June 2026)
+        enq_26 = Enquiry.objects.create(
+            project_number='PRJ-FY-2026',
+            rfq_date='2026-06-15',
+            rfq_no='RFQ-FY-26',
+            customer=cust,
+            sbu=sbu,
+            project_name='Project 2026-27',
+            division=div,
+            rfq_due_date='2026-07-01',
+            rfq_due_time='17:00:00',
+            rfq_assign_date='2026-06-15',
+            rfq_type=rfq,
+            fg_type=fg,
+            sales_rep=self.admin
+        )
+
+        url = reverse('exports_list_create')
+
+        # Export chosen FY 2025-26 only
+        res_25 = self.client.post(url, {'format': 'csv', 'filters': {'financial_year': '2025-26'}}, format='json')
+        self.assertEqual(res_25.status_code, status.HTTP_200_OK)
+        content_25 = b"".join(res_25.streaming_content).decode('utf-8')
+        self.assertIn('PRJ-FY-2025', content_25)
+        self.assertNotIn('PRJ-FY-2026', content_25)
+
+        # Export chosen FY 2026-27 only
+        res_26 = self.client.post(url, {'format': 'csv', 'filters': {'financial_year': '2026-27'}}, format='json')
+        self.assertEqual(res_26.status_code, status.HTTP_200_OK)
+        content_26 = b"".join(res_26.streaming_content).decode('utf-8')
+        self.assertIn('PRJ-FY-2026', content_26)
+        self.assertNotIn('PRJ-FY-2025', content_26)
+
 
 class ExportCeleryTaskTestCase(TestCase):
     """Test background task execution, updating database and error states."""

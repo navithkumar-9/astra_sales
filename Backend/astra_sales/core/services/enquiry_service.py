@@ -64,6 +64,11 @@ class EnquiryService:
                         project_number = cls.generate_next_project_number()
                         validated_data['project_number'] = project_number
 
+                    from core.services.workflow_engine import WorkflowEngine
+                    req_status = validated_data.get('status')
+                    if not req_status or req_status in WorkflowEngine.PIPELINE_STATUSES:
+                        validated_data['status'] = WorkflowEngine.determine_pipeline_status(validated_data)
+
                     enquiry = Enquiry.objects.create(**validated_data)
                     for detail_data in fg_details_data:
                         detail_copy = detail_data.copy()
@@ -134,6 +139,7 @@ class EnquiryService:
         AuditService.log_enquiry_changes(instance, validated_data, user)
         
         old_status = instance.status
+        explicit_status_requested = 'status' in validated_data and validated_data['status'] != old_status
         new_status = validated_data.get('status', old_status)
 
         # Apply updates in memory so validate_transition sees the new field values (e.g. dates)
@@ -141,7 +147,7 @@ class EnquiryService:
             setattr(instance, attr, value)
             
         # Enforce status change logic
-        if old_status != new_status:
+        if explicit_status_requested:
             WorkflowEngine.validate_transition(instance, old_status, new_status, user)
             
             # Reset subsequent stage dates if moving backwards
@@ -152,40 +158,41 @@ class EnquiryService:
                 instance.actual_date_of_costing = None
                 instance.ed_of_sales = None
                 instance.actual_date_of_sales = None
+                instance.quote_value = None
             elif new_status == 'Pending with Costing':
                 instance.ed_of_costing = None
                 instance.actual_date_of_costing = None
                 instance.ed_of_sales = None
                 instance.actual_date_of_sales = None
+                instance.quote_value = None
+            elif new_status == 'Pending with Sales':
+                instance.ed_of_sales = None
+                instance.actual_date_of_sales = None
+                instance.quote_value = None
+            elif new_status == 'Sales to Quote':
+                instance.quote_value = None
+        else:
+            # If in pipeline, automatically derive status based on the 5 workflow rules
+            if instance.status in WorkflowEngine.PIPELINE_STATUSES:
+                instance.status = WorkflowEngine.determine_pipeline_status(instance)
 
         # Save the instance
         instance.save()
 
-        # Log manual status changes and trigger notifications
+        # Log status changes and trigger notifications
         user_name = user.name or user.username if user else 'System'
-        if old_status != new_status:
+        if old_status != instance.status:
+            if explicit_status_requested:
+                desc = f"📋 Stage manually updated from '{old_status}' to '{instance.status}' by {user_name}."
+            else:
+                desc = f"🤖 Stage automatically updated from '{old_status}' to '{instance.status}' (workflow rules applied)."
             Activity.objects.create(
                 enquiry=instance,
-                user=user,
+                user=user if explicit_status_requested else None,
                 activity_type='SYSTEM',
-                description=f"📋 Stage manually updated from '{old_status}' to '{new_status}' by {user_name}."
+                description=desc
             )
-            EnquiryService.send_stage_notifications(instance, new_status)
-        else:
-            # Check and handle auto-advance loop only when status was not manually updated
-            auto_status = WorkflowEngine.check_auto_advance(instance)
-            while auto_status != instance.status:
-                prev_status = instance.status
-                instance.status = auto_status
-                instance.save()
-                Activity.objects.create(
-                    enquiry=instance,
-                    user=None,
-                    activity_type='SYSTEM',
-                    description=f"🤖 Stage automatically advanced from '{prev_status}' to '{auto_status}' (mandatory fields completed)."
-                )
-                EnquiryService.send_stage_notifications(instance, auto_status)
-                auto_status = WorkflowEngine.check_auto_advance(instance)
+            EnquiryService.send_stage_notifications(instance, instance.status)
 
         # Update FG details if provided
         if fg_details_data is not None:

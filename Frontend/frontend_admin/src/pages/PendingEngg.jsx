@@ -115,8 +115,10 @@ const PendingEngg = () => {
 
         setSubmitting(true);
         let targetStatus = status;
-        if (edOfEngg && actualDateOfEngg) {
+        if (actualDateOfEngg) {
             targetStatus = 'Pending with Costing';
+        } else {
+            targetStatus = 'Pending with Engg';
         }
 
         const payload = {

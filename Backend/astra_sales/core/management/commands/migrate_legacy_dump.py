@@ -127,10 +127,11 @@ class Command(BaseCommand):
             RFQ.objects.all().delete()
             FG.objects.all().delete()
             Mail.objects.all().delete()
-            # Delete extra sales reps, keep standard seeded users
-            User.objects.filter(role=RoleChoices.SALES_REP).exclude(
-                username__in=["salesrep", "superadmin", "admin", "rfqtracker"]
-            ).delete()
+            # Delete extra sales reps safely, keep standard seeded users
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "DELETE FROM core_user WHERE role = 'SALES_REP' AND username NOT IN ('salesrep', 'superadmin', 'admin', 'rfqtracker')"
+                )
         self.stdout.write(self.style.SUCCESS("  ✓ Cleaned enquiries, line items, and lookup tables.\n"))
 
         # ── Step 2: Populate Master Tables ─────────────────────────────
@@ -166,11 +167,14 @@ class Command(BaseCommand):
 
         # RFQ Types (Project Types)
         rfq_type_set = set()
-        legacy_cur.execute("SELECT rfq_type FROM astra_rfq_type_table_1")
-        for r in legacy_cur.fetchall():
-            if r["rfq_type"]:
-                t = PROJECT_TYPE_CORRECTIONS.get(r["rfq_type"].strip(), r["rfq_type"].strip())
-                rfq_type_set.add(t)
+        try:
+            legacy_cur.execute("SELECT rfq_type FROM astra_rfq_type_table_1")
+            for r in legacy_cur.fetchall():
+                if r["rfq_type"]:
+                    t = PROJECT_TYPE_CORRECTIONS.get(r["rfq_type"].strip(), r["rfq_type"].strip())
+                    rfq_type_set.add(t)
+        except Exception:
+            pass
         legacy_cur.execute("SELECT DISTINCT rfqtype FROM astra_sales_table_1 WHERE rfqtype != ''")
         for r in legacy_cur.fetchall():
             t = PROJECT_TYPE_CORRECTIONS.get(r["rfqtype"].strip(), r["rfqtype"].strip())
@@ -392,15 +396,24 @@ class Command(BaseCommand):
                 ed_of_sales = self._parse_date(first.get("esofsales"))
                 actual_date_of_sales = self._parse_date(first.get("asofsales"))
 
-                # Quotes and values
+                # Quotes and values (matching legacy summary.php getSum distinct sum per project)
                 quote_date = self._parse_date(first.get("quotedate") or first.get("quoteddate"))
-                quote_value = self._parse_decimal(first.get("quotedvalue") or first.get("totalvalue"))
-                open_l1_value = self._parse_decimal(first.get("openl1value"))
                 open_l1_date = self._parse_date(first.get("openl1date"))
-                lost_value = self._parse_decimal(first.get("lostvalue"))
-                po_no = str(first.get("pono", "")).strip()
                 po_receipt_date = self._parse_date(first.get("poreceiptdate"))
-                po_value = self._parse_decimal(first.get("povalue"))
+                po_no = str(first.get("pono", "")).strip()
+
+                def _sum_distinct(field):
+                    vals = set()
+                    for r in rows:
+                        val = self._parse_decimal(r.get(field))
+                        if val is not None and val > 0:
+                            vals.add(val)
+                    return sum(vals) if vals else None
+
+                quote_value = _sum_distinct("quotedvalue") or self._parse_decimal(first.get("totalvalue"))
+                open_l1_value = _sum_distinct("openl1value")
+                lost_value = _sum_distinct("lostvalue")
+                po_value = _sum_distinct("povalue")
 
                 remarks = str(first.get("remarks", "")).strip()
                 if remarks.lower() == "none" or remarks == "-":

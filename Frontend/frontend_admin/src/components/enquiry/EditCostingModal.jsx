@@ -75,19 +75,19 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
 
         setSubmitting(true);
         let targetStatus = status;
-        // Mandatory: if engineering dates are empty, always force Pending with Engg
-        if (!edOfEngg || !actualDateOfEngg) {
+        // Flow rule 1: If actual date of engg is empty, force Pending with Engg
+        if (!actualDateOfEngg) {
             targetStatus = 'Pending with Engg';
-            showToast('Expected or Actual Date of Engineering is empty. Moving record to Pending with Engg.', 'info');
+            showToast('Actual Date of Engineering is empty. Moving record to Pending with Engineering.', 'info');
         }
-        // Mandatory: if costing dates are empty, cannot go past Pending with Costing
-        else if ((!edOfCosting || !actualDateOfCosting) && ['Pending with Sales', 'Sales to Quote', 'Quote Submitted'].includes(status)) {
+        // Flow rule 2: If actual date of costing is empty, force Pending with Costing
+        else if (!actualDateOfCosting && ['Pending with Sales', 'Sales to Quote', 'Quote Submitted'].includes(status)) {
             targetStatus = 'Pending with Costing';
-            showToast('Expected or Actual Date of Costing is empty. Moving record to Pending with Costing.', 'info');
+            showToast('Actual Date of Costing is empty. Moving record to Pending with Costing.', 'info');
         }
-        // Auto-advance only if user hasn't manually changed the status dropdown
-        else if (status === enq?.status) {
-            if (edOfCosting && actualDateOfCosting) {
+        // Flow rule 3: If actual date of costing is filled and status was Pending with Costing, advance to Pending with Sales
+        else if (status === enq?.status || status === 'Pending with Costing') {
+            if (actualDateOfCosting) {
                 targetStatus = 'Pending with Sales';
             } else {
                 targetStatus = 'Pending with Costing';

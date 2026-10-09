@@ -115,8 +115,10 @@ const PendingCosting = () => {
 
         setSubmitting(true);
         let targetStatus = status;
-        if (edOfCosting && actualDateOfCosting) {
-            targetStatus = 'Sales to Quote';
+        if (actualDateOfCosting) {
+            targetStatus = 'Pending with Sales';
+        } else {
+            targetStatus = 'Pending with Costing';
         }
 
         const payload = {
