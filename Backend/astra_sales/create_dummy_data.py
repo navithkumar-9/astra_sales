@@ -7,7 +7,7 @@ from django.utils import timezone
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "astra_sales.settings")
 django.setup()
 
-from core.models.sbu import SBU
+from core.models.sbu import SBU 
 from core.models.division import Division
 from core.models.fg import FG
 from core.models.customer import Customer
