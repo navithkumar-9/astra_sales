@@ -15,11 +15,13 @@ import os
 from dotenv import load_dotenv
 from datetime import timedelta
 
-load_dotenv()
-
-
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Load environment configuration (.env or .env.docker)
+load_dotenv(BASE_DIR.parent.parent / ".env.docker")
+load_dotenv(BASE_DIR / ".env")
+load_dotenv()
 
 
 # Quick-start development settings - unsuitable for production
@@ -90,8 +92,13 @@ TEMPLATES = [
 WSGI_APPLICATION = "astra_sales.wsgi.application"
 
 
-# Database
-# https://docs.djangoproject.com/en/6.0/ref/settings/#databases
+_db_host = os.getenv("MYSQL_HOST", default="127.0.0.1")
+if _db_host == "mysql":
+    try:
+        import socket
+        socket.gethostbyname("mysql")
+    except Exception:
+        _db_host = "127.0.0.1"
 
 DATABASES = {
     "default": {
@@ -99,7 +106,7 @@ DATABASES = {
         "NAME": os.getenv("MYSQL_DB", default="astra_sales"),
         "USER": os.getenv("MYSQL_USER", default="root"),
         "PASSWORD": os.getenv("MYSQL_PASSWORD", default="password"),
-        "HOST": os.getenv("MYSQL_HOST", default="127.0.0.1"),
+        "HOST": _db_host,
         "PORT": os.getenv("MYSQL_PORT", default="3306"),
         "CONN_MAX_AGE": 600,
         "CONN_HEALTH_CHECKS": True,
@@ -147,9 +154,14 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
-DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
-
-REDIS_URL = os.getenv("REDIS_URL", "redis://127.0.0.1:6379/1")
+_redis_url = os.getenv("REDIS_URL", "redis://127.0.0.1:6379/1")
+if "//redis:" in _redis_url:
+    try:
+        import socket
+        socket.gethostbyname("redis")
+    except Exception:
+        _redis_url = _redis_url.replace("//redis:", "//127.0.0.1:")
+REDIS_URL = _redis_url
 CACHES = {
     "default": {
         "BACKEND": "django_prometheus.cache.backends.redis.RedisCache",
@@ -203,10 +215,25 @@ CORS_ALLOW_CREDENTIALS = True
 # ──────────────────────────────────────────────
 from kombu import Exchange, Queue
 
-CELERY_BROKER_URL = os.getenv(
+_celery_broker = os.getenv(
     "CELERY_BROKER_URL", "amqp://guest:guest@localhost:5672//"
 )
-CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", "redis://localhost:6379/0")
+if "@rabbitmq:" in _celery_broker:
+    try:
+        import socket
+        socket.gethostbyname("rabbitmq")
+    except Exception:
+        _celery_broker = _celery_broker.replace("@rabbitmq:", "@127.0.0.1:")
+CELERY_BROKER_URL = _celery_broker
+
+_celery_backend = os.getenv("CELERY_RESULT_BACKEND", "redis://localhost:6379/0")
+if "//redis:" in _celery_backend:
+    try:
+        import socket
+        socket.gethostbyname("redis")
+    except Exception:
+        _celery_backend = _celery_backend.replace("//redis:", "//127.0.0.1:")
+CELERY_RESULT_BACKEND = _celery_backend
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
