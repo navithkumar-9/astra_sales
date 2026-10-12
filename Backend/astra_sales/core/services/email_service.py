@@ -71,29 +71,50 @@ class EmailService:
 
         return False
 
-    @staticmethod
-    def compose_crm_report_body() -> str:
+    @classmethod
+    def compose_crm_report_body(cls, financial_year: Optional[str] = None) -> str:
         """
         Compile the CRM KPI report HTML body.
         Uses cached dashboard stats when available to avoid database load.
+        Filters summary KPIs and open RFQ status according to the requested financial year.
         """
         from core.models.enquiry import Enquiry
+        from core.services.financial_year_service import FinancialYearService
 
-        stats = CacheService.get_dashboard_stats()
+        # 1. KPI summary stats filtered by financial_year
+        stats = CacheService.get_dashboard_stats(fy=financial_year)
         if not stats:
-            stats = DashboardService.calculate_stats()
+            stats = DashboardService.calculate_stats(financial_year=financial_year)
 
         kpis = stats.get("kpis", {})
 
+        # 2. Detailed open enquiries filtered by financial_year
         pending_statuses = ['Pending with Engg', 'Pending with Costing', 'Pending with Sales', 'Sales to Quote']
         enquiries = Enquiry.objects.filter(status__in=pending_statuses).order_by("-created_at").select_related(
             "customer", "sbu", "division", "rfq_type", "fg_type", "sales_rep"
         )
+        if financial_year and financial_year.lower() != 'all':
+            enquiries = FinancialYearService.apply_fy_filter(enquiries, financial_year)
+
+        # 3. Dynamic FY labels & context note
+        if financial_year and financial_year.lower() != 'all':
+            start_date, end_date = FinancialYearService.get_fy_date_range(financial_year)
+            fy_label = f"FY {financial_year}"
+            if start_date and end_date:
+                fy_note = f"Displaying data for Financial Year {financial_year} ({start_date.strftime('%d %B %Y')} to {end_date.strftime('%d %B %Y')})."
+            else:
+                fy_note = f"Displaying data for Financial Year {financial_year}."
+        else:
+            fy_label = "All Financial Years"
+            fy_note = "Displaying data across all Financial Years."
 
         context = {
             "kpis": kpis,
             "current_date": timezone.now().strftime("%d-%m-%Y"),
             "enquiries": enquiries,
+            "financial_year": financial_year,
+            "fy_label": fy_label,
+            "fy_note": fy_note,
         }
         return render_to_string("emails/crm_report.html", context)
 

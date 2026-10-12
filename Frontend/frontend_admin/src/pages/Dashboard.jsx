@@ -195,9 +195,10 @@ const Dashboard = () => {
         if (mailCooldown > 0) return;
         try {
             setMailing(true);
-            showToast('Triggering mail report delivery...', 'info');
-            await API.post('/mails/mail-all/');
-            showToast('Email report successfully dispatched in the background!', 'success');
+            const fyLabel = selectedFy && selectedFy !== 'all' ? `FY ${selectedFy}` : 'All Financial Years';
+            showToast(`Triggering mail report delivery (${fyLabel})...`, 'info');
+            await API.post('/mails/mail-all/', { financial_year: selectedFy });
+            showToast(`Email report (${fyLabel}) successfully dispatched in the background!`, 'success');
             setMailCooldown(60); // Start 60-second cooldown
         } catch (err) {
             if (err.response && err.response.status === 429) {

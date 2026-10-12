@@ -142,14 +142,15 @@ def dispatch_campaign_task(self, campaign_id: int):
     acks_late=True,
     reject_on_worker_lost=True,
 )
-def send_mail_all_task(self=None, triggered_by_id=None):
+def send_mail_all_task(self=None, triggered_by_id=None, financial_year=None):
     """
     Production-hardened Celery task to send CRM pipeline report
     to all registered email addresses and the triggering user.
+    Supports filtering summary and open RFQs by financial year.
     """
     try:
         batch_id = EmailService.generate_batch_id()
-        logger.info(f"Starting mail report task. batch_id={batch_id}")
+        logger.info(f"Starting mail report task. batch_id={batch_id} financial_year={financial_year}")
 
         recipients = EmailService.get_all_recipient_emails()
         # Also ensure the triggering user receives the report email if an email is available
@@ -170,19 +171,20 @@ def send_mail_all_task(self=None, triggered_by_id=None):
         report_path = None
         attachments = []
         try:
-            report_path = ReportService.generate_latest_rfq_report()
+            report_path = ReportService.generate_latest_rfq_report(financial_year=financial_year)
             if report_path:
                 attachments.append(report_path)
             logger.info(f"Successfully generated RFQ report: {report_path}")
         except Exception as e:
             logger.exception("Failed to generate RFQ report attachment. Dispatching email summary without attachment.")
 
-        subject = f"RFQ Update - {timezone.now().strftime('%d-%m-%Y')}"
-        body = EmailService.compose_crm_report_body()
+        fy_suffix = f" (FY {financial_year})" if financial_year and str(financial_year).lower() != "all" else ""
+        subject = f"RFQ Update{fy_suffix} - {timezone.now().strftime('%d-%m-%Y')}"
+        body = EmailService.compose_crm_report_body(financial_year=financial_year)
 
         # Step 1: Create campaign to track progress with generated CSV report attachment
         campaign = CampaignService.create_campaign(
-            name=f"CRM Report - {timezone.now().strftime('%d-%m-%Y %H:%M')}",
+            name=f"CRM Report{fy_suffix} - {timezone.now().strftime('%d-%m-%Y %H:%M')}",
             subject=subject,
             body_html=body,
             created_by_id=triggered_by_id,

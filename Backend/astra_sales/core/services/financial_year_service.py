@@ -47,12 +47,17 @@ class FinancialYearService:
         parts = fy_code.strip().split("-")
         try:
             start_year = int(parts[0])
+            if start_year < 100:
+                start_year += 2000
+
             if len(parts) > 1:
                 end_str = parts[1]
                 if len(end_str) == 2:
                     end_year = (start_year // 100) * 100 + int(end_str)
                 else:
                     end_year = int(end_str)
+                    if end_year < 100:
+                        end_year += 2000
             else:
                 end_year = start_year + 1
 

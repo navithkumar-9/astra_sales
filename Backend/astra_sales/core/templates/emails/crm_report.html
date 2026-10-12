@@ -57,7 +57,7 @@
                             <tr>
                                 <td align="center" style="color: #FFFFFF;">
                                     <h1 style="margin: 0 0 4px 0; font-size: 24px; font-weight: 700; letter-spacing: -0.5px;">Astra CRM</h1>
-                                    <p style="margin: 0; font-size: 14px; font-weight: 400; color: #F3E8FF; opacity: 0.9;">Real-time RFQ Pipeline Summary</p>
+                                    <p style="margin: 0; font-size: 14px; font-weight: 400; color: #F3E8FF; opacity: 0.9;">Real-time RFQ Pipeline Summary{% if fy_label and fy_label != 'All Financial Years' %} ({{ fy_label }}){% endif %}</p>
                                 </td>
                             </tr>
                         </table>
@@ -71,7 +71,7 @@
                 <tr>
                     <td style="padding-bottom: 20px; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; text-align: left;">
                         <p style="margin: 0 0 6px 0; font-size: 16px; color: #1e293b; font-weight: 500;">Please find the below summary and open RFQ status as on today</p>
-                        <p style="margin: 0; font-size: 13px; color: #9a55ff; font-weight: bold;">Note: Displaying data from 1st April 2026.</p>
+                        <p style="margin: 0; font-size: 13px; color: #9a55ff; font-weight: bold;">Note: {{ fy_note|default:"Displaying data across all Financial Years." }}</p>
                     </td>
                 </tr>
 

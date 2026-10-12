@@ -149,15 +149,17 @@ class MailViewSet(BaseModelViewSet):
                 status=status.HTTP_429_TOO_MANY_REQUESTS,
             )
 
+        financial_year = request.data.get("financial_year") or request.query_params.get("financial_year")
+
         # In eager test mode, run via Celery; in production, run via background thread for 100% reliable delivery
         from django.conf import settings
         if getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False):
-            send_mail_all_task.delay(triggered_by_id=request.user.id)
+            send_mail_all_task.delay(triggered_by_id=request.user.id, financial_year=financial_year)
         else:
             import threading
             threading.Thread(
                 target=send_mail_all_task,
-                kwargs={"triggered_by_id": request.user.id},
+                kwargs={"triggered_by_id": request.user.id, "financial_year": financial_year},
                 daemon=False,
             ).start()
 
