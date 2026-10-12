@@ -11,43 +11,64 @@ logger = logging.getLogger(__name__)
 
 def refresh_enquiry_caches_after_commit():
     CacheService.invalidate_enquiry_dependencies()
-    try:
-        CacheService.refresh_enquiry_dependencies_async()
-    except Exception:
-        logger.exception("Unable to queue enquiry cache refresh task.")
+    # Debounce the heavy async cache recalculation: at most 1 task queued per 30 seconds
+    from django.core.cache import cache
+    if cache.add("lock:refresh_dashboard_debounce", True, timeout=30):
+        try:
+            CacheService.refresh_enquiry_dependencies_async()
+        except Exception:
+            logger.exception("Unable to queue enquiry cache refresh task.")
 
 class EnquiryService:
     @classmethod
-    @transaction.atomic
     def generate_next_project_number(cls, prefix="TISPL-"):
         """
         Atomically compute and return the next sequential project number.
-        Uses database row locking to prevent race conditions during concurrent requests.
+        Uses an atomic Redis counter for O(1) non-blocking generation with
+        fallback to safe database max computation if Redis is unavailable.
         """
         import re
-        
-        # Lock recent enquiries with prefix to find max numeric suffix
-        recent_numbers = (
-            Enquiry.objects.select_for_update()
-            .filter(project_number__startswith=prefix)
-            .order_by('-id')[:50]
-            .values_list('project_number', flat=True)
-        )
-        
-        max_num = 4000
-        for pn in recent_numbers:
-            match = re.search(r'\d+', pn)
-            if match:
-                val = int(match.group())
-                if val > max_num:
-                    max_num = val
-                    
-        next_num = max_num + 1
-        # Guarantee uniqueness in case of manual entries or past gaps
-        while Enquiry.objects.filter(project_number=f"{prefix}{next_num}").exists():
-            next_num += 1
-            
-        return f"{prefix}{next_num}"
+        from django_redis import get_redis_connection
+
+        seq_key = f"seq:project_number:{prefix}"
+        try:
+            redis_conn = get_redis_connection("default")
+            # If the counter key doesn't exist yet, initialize it atomically
+            if not redis_conn.exists(seq_key):
+                # Calculate current maximum numeric suffix from database
+                recent_numbers = (
+                    Enquiry.objects.filter(project_number__startswith=prefix)
+                    .order_by('-id')[:100]
+                    .values_list('project_number', flat=True)
+                )
+                max_num = 4000
+                for pn in recent_numbers:
+                    match = re.search(r'\d+', pn)
+                    if match:
+                        val = int(match.group())
+                        if val > max_num:
+                            max_num = val
+                redis_conn.setnx(seq_key, max_num)
+
+            next_num = redis_conn.incr(seq_key)
+            return f"{prefix}{next_num}"
+        except Exception:
+            # Fallback if Redis is unreachable
+            latest = (
+                Enquiry.objects.filter(project_number__startswith=prefix)
+                .order_by('-id')
+                .values_list('project_number', flat=True)
+                .first()
+            )
+            max_num = 4000
+            if latest:
+                match = re.search(r'\d+', latest)
+                if match:
+                    max_num = max(max_num, int(match.group()))
+            next_num = max_num + 1
+            while Enquiry.objects.filter(project_number=f"{prefix}{next_num}").exists():
+                next_num += 1
+            return f"{prefix}{next_num}"
 
     @classmethod
     def create_enquiry(cls, validated_data, user=None):

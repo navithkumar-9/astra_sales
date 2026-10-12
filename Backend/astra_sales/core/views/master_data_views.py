@@ -135,8 +135,9 @@ class MailViewSet(BaseModelViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        # Idempotency / cooldown check (Bug #6 fix)
-        if cache.get(MAIL_COOLDOWN_CACHE_KEY):
+        # Atomic idempotency / cooldown check via Redis SET NX (Concurrency hardening)
+        acquired = cache.add(MAIL_COOLDOWN_CACHE_KEY, True, timeout=MAIL_COOLDOWN_SECONDS)
+        if not acquired:
             return Response(
                 {
                     "success": False,
@@ -144,9 +145,6 @@ class MailViewSet(BaseModelViewSet):
                 },
                 status=status.HTTP_429_TOO_MANY_REQUESTS,
             )
-
-        # Set cooldown lock
-        cache.set(MAIL_COOLDOWN_CACHE_KEY, True, timeout=MAIL_COOLDOWN_SECONDS)
 
         # Pass user ID so EmailLog can track who triggered
         send_mail_all_task.delay(triggered_by_id=request.user.id)

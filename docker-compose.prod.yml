@@ -11,6 +11,7 @@ services:
       - "3307:3306"
     volumes:
       - mysql_data_prod:/var/lib/mysql
+      - ./mysql/my.cnf:/etc/mysql/conf.d/my.cnf:ro
     deploy:
       resources:
         limits:
@@ -31,6 +32,7 @@ services:
     image: redis:7-alpine
     container_name: astra_redis_prod
     restart: always
+    command: redis-server --maxmemory 800mb --maxmemory-policy allkeys-lru
     ports:
       - "6378:6379"
     volumes:

@@ -116,6 +116,38 @@ class ProductionHardeningTestCase(TestCase):
         self.assertNotEqual(new_enq.project_number, "TISPL-5001")
         self.assertEqual(new_enq.project_number, "TISPL-5003")
 
+    def test_concurrent_atomic_sequence_generation_with_redis(self):
+        """Verify 50 concurrent requests produce 50 strictly unique sequential project numbers."""
+        import threading
+        from unittest.mock import patch
+        from concurrent.futures import ThreadPoolExecutor
+
+        class MockAtomicRedis:
+            def __init__(self):
+                self._val = 5002
+                self._lock = threading.Lock()
+            def incr(self, key):
+                with self._lock:
+                    self._val += 1
+                    return self._val
+            def exists(self, key):
+                return 1
+
+        mock_redis = MockAtomicRedis()
+        with patch('django_redis.get_redis_connection', return_value=mock_redis):
+            with ThreadPoolExecutor(max_workers=20) as executor:
+                results = list(executor.map(
+                    lambda _: EnquiryService.generate_next_project_number(),
+                    range(50)
+                ))
+
+        self.assertEqual(len(results), 50)
+        self.assertEqual(len(set(results)), 50)
+        sorted_results = sorted(results)
+        self.assertEqual(sorted_results[0], "TISPL-5003")
+        self.assertEqual(sorted_results[-1], "TISPL-5052")
+
+
     def test_next_project_number_api_endpoint(self):
         """Test GET /api/enquiries/next-project-number/ returns valid payload."""
         self.client.force_authenticate(user=self.admin_user)

@@ -10,10 +10,17 @@ class DashboardStatsView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
+        force_refresh = request.query_params.get('refresh', '').lower() in ('true', '1')
         fy = request.query_params.get('financial_year')
         fy_key = fy.strip() if fy and fy.strip().lower() != 'all' else 'all'
-        # Cache-Aside Pattern with user-scoped FY key
-        data = CacheService.get_dashboard_stats(fy_key, user=request.user)
+
+        if force_refresh:
+            CacheService.invalidate_dashboard()
+            data = None
+        else:
+            # Cache-Aside Pattern with user-scoped FY key
+            data = CacheService.get_dashboard_stats(fy_key, user=request.user)
+
         if not data:
             data = DashboardService.calculate_stats(financial_year=fy_key, user=request.user)
             CacheService.set_dashboard_stats(data, fy_key, user=request.user)

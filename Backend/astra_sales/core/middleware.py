@@ -17,11 +17,16 @@ class ApiPerformanceLogMiddleware:
         if not self.enabled or not request.path.startswith("/api/"):
             return self.get_response(request)
 
-        start_query_count = len(connection.queries)
+        start_query_count = len(connection.queries) if settings.DEBUG else 0
         start = time.perf_counter()
         response = self.get_response(request)
         elapsed_ms = (time.perf_counter() - start) * 1000
-        query_count = len(connection.queries) - start_query_count
+        query_count = (len(connection.queries) - start_query_count) if settings.DEBUG else "N/A"
+
+        # Prevent memory leaks when DEBUG is enabled by resetting accumulated queries
+        if settings.DEBUG and len(connection.queries) > 200:
+            from django.db import reset_queries
+            reset_queries()
 
         logger.info(
             "api_request method=%s path=%s status=%s duration_ms=%.2f sql_queries=%s",

@@ -54,8 +54,12 @@ class TokenBucketRateThrottle(BaseThrottle):
     """
 
     def __init__(self):
-        self.redis_conn = get_redis_connection("default")
-        self._script = self.redis_conn.register_script(self.LUA_SCRIPT)
+        try:
+            self.redis_conn = get_redis_connection("default")
+            self._script = self.redis_conn.register_script(self.LUA_SCRIPT)
+        except Exception:
+            self.redis_conn = None
+            self._script = None
         super().__init__()
 
     def get_cache_key(self, request, view):
@@ -80,6 +84,9 @@ class TokenBucketRateThrottle(BaseThrottle):
 
         rate = limit / 60.0  # requests per second
         
+        if not self._script:
+            return True
+
         try:
             result = self._script(
                 keys=[tokens_key, timestamp_key],
