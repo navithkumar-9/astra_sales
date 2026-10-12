@@ -8,7 +8,7 @@ services:
     restart: always
     env_file: .env.docker
     ports:
-      - "127.0.0.1:3307:3306"
+      - "3307:3306"
     volumes:
       - mysql_data_prod:/var/lib/mysql
     deploy:
@@ -32,7 +32,7 @@ services:
     container_name: astra_redis_prod
     restart: always
     ports:
-      - "127.0.0.1:6378:6379"
+      - "6378:6379"
     volumes:
       - redis_data_prod:/data
     deploy:
@@ -55,9 +55,9 @@ services:
     container_name: astra_rabbitmq_prod
     restart: always
     ports:
-      - "127.0.0.1:5672:5672"     # AMQP protocol
-      - "127.0.0.1:15672:15672"   # Management UI
-      - "127.0.0.1:15692:15692"   # Prometheus metrics port
+      - "5672:5672"     # AMQP protocol
+      - "15672:15672"   # Management UI
+      - "15692:15692"   # Prometheus metrics port
     volumes:
       - rabbitmq_data_prod:/var/lib/rabbitmq
       - ./rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
