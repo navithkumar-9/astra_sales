@@ -123,7 +123,7 @@ services:
     env_file: .env.docker
     environment:
       - SKIP_MIGRATIONS=1
-    command: celery -A astra_sales worker --loglevel=info
+    command: celery -A astra_sales worker -Q default,email_high_priority,email_bulk,email_dlq --loglevel=info
     volumes:
       - media_volume_prod:/app/media
     deploy:

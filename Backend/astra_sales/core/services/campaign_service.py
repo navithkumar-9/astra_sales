@@ -49,6 +49,67 @@ class CampaignService:
         return campaign
 
     @classmethod
+    def execute_campaign(cls, campaign_id: int, recipient_emails: Optional[List[str]] = None) -> Dict[str, Any]:
+        """
+        Execute campaign delivery directly (used inside Celery workers and background dispatchers).
+        Bulk logs recipients, sends emails via pooled SMTP connection, and updates campaign stats.
+        """
+        campaign = EmailCampaign.objects.get(pk=campaign_id)
+        campaign.status = EmailCampaign.Status.PROCESSING
+        campaign.started_at = timezone.now()
+        batch_id = campaign.batch_id or EmailService.generate_batch_id()
+        campaign.batch_id = batch_id
+        campaign.save(update_fields=["status", "started_at", "batch_id", "updated_at"])
+
+        if recipient_emails is None:
+            recipient_emails = list(Mail.objects.values_list("email", flat=True).iterator(chunk_size=CHUNK_SIZE))
+        
+        total_recipients = len(recipient_emails)
+        if total_recipients == 0:
+            campaign.status = EmailCampaign.Status.COMPLETED
+            campaign.completed_at = timezone.now()
+            campaign.save(update_fields=["status", "completed_at", "updated_at"])
+            return {"total": 0, "sent": 0, "failed": 0}
+
+        campaign.total_recipients = total_recipients
+        campaign.save(update_fields=["total_recipients", "updated_at"])
+
+        attachments = [campaign.attachment_path] if campaign.attachment_path else []
+        total_sent = 0
+        total_failed = 0
+
+        for i in range(0, total_recipients, CHUNK_SIZE):
+            chunk = recipient_emails[i : i + CHUNK_SIZE]
+            log_records = [
+                EmailLog(
+                    campaign=campaign,
+                    recipient_email=email_addr,
+                    subject=campaign.subject,
+                    status=EmailLog.Status.QUEUED,
+                    triggered_by=campaign.created_by,
+                    batch_id=batch_id,
+                )
+                for email_addr in chunk
+            ]
+            EmailLog.objects.bulk_create(log_records, batch_size=CHUNK_SIZE)
+            log_ids = list(
+                EmailLog.objects.filter(
+                    campaign=campaign,
+                    batch_id=batch_id,
+                    recipient_email__in=chunk,
+                    status=EmailLog.Status.QUEUED,
+                ).values_list("id", flat=True)
+            )
+
+            res = EmailService.send_batch_emails(log_ids=log_ids, batch_id=batch_id, attachments=attachments)
+            total_sent += res.get("sent", 0)
+            total_failed += res.get("failed", 0)
+
+        cls.update_campaign_statistics(campaign.id)
+        logger.info(f"Campaign id={campaign_id} finished execution: sent={total_sent}, failed={total_failed}")
+        return {"total": total_recipients, "sent": total_sent, "failed": total_failed}
+
+    @classmethod
     def execute_campaign_async(cls, campaign_id: int) -> str:
         """
         Asynchronously trigger a campaign.
@@ -67,7 +128,7 @@ class CampaignService:
 
         # Asynchronously dispatch in background
         dispatch_campaign_task.delay(campaign_id=campaign.id)
-        logger.info(f"Dispatched campaign_id={campaign.id} task asynchronously with batch_id={campaign.batch_id}")
+        logger.info(f"Dispatched campaign_id={campaign_id} task asynchronously with batch_id={campaign.batch_id}")
         return campaign.batch_id
 
     @classmethod

@@ -264,10 +264,10 @@ CELERY_TASK_DEFAULT_EXCHANGE = "default"
 CELERY_TASK_DEFAULT_ROUTINGKEY = "default"
 
 CELERY_TASK_ROUTES = {
-    "core.tasks.mail_tasks.send_single_email_task": {"queue": "email_high_priority", "routing_key": "email.high"},
-    "core.tasks.mail_tasks.send_email_batch_task": {"queue": "email_bulk", "routing_key": "email.bulk"},
-    "core.tasks.mail_tasks.dispatch_campaign_task": {"queue": "email_bulk", "routing_key": "email.bulk"},
-    "core.tasks.mail_tasks.send_mail_all_task": {"queue": "email_bulk", "routing_key": "email.bulk"},
+    "core.tasks.mail_tasks.send_single_email_task": {"queue": "default"},
+    "core.tasks.mail_tasks.send_email_batch_task": {"queue": "default"},
+    "core.tasks.mail_tasks.dispatch_campaign_task": {"queue": "default"},
+    "core.tasks.mail_tasks.send_mail_all_task": {"queue": "default"},
 }
 
 CELERY_BEAT_SCHEDULE = {

@@ -116,12 +116,12 @@ def send_email_batch_task(self, log_ids: List[int], batch_id: str):
 def dispatch_campaign_task(self, campaign_id: int):
     """
     Orchestrator task that streams campaign recipients, creates log records in bulk,
-    and dispatches chunked batch tasks asynchronously.
+    and executes campaign delivery with pooled SMTP connections.
     """
     try:
         logger.info(f"Dispatching campaign_id={campaign_id}")
-        result = CampaignService.process_campaign_chunks(campaign_id=campaign_id)
-        return f"Campaign {campaign_id} dispatched: total={result['total']}, chunks={result['dispatched_chunks']}"
+        result = CampaignService.execute_campaign(campaign_id=campaign_id)
+        return f"Campaign {campaign_id} delivered: sent={result['sent']}, failed={result['failed']}"
     except Exception as e:
         logger.exception(f"Failed to dispatch campaign_id={campaign_id}: {e}")
         from core.models.email_campaign import EmailCampaign
@@ -142,16 +142,27 @@ def dispatch_campaign_task(self, campaign_id: int):
     acks_late=True,
     reject_on_worker_lost=True,
 )
-def send_mail_all_task(self, triggered_by_id=None):
+def send_mail_all_task(self=None, triggered_by_id=None):
     """
     Production-hardened Celery task to send CRM pipeline report
-    to all registered email addresses.
+    to all registered email addresses and the triggering user.
     """
     try:
         batch_id = EmailService.generate_batch_id()
         logger.info(f"Starting mail report task. batch_id={batch_id}")
 
         recipients = EmailService.get_all_recipient_emails()
+        # Also ensure the triggering user receives the report email if an email is available
+        if triggered_by_id:
+            from core.models.user import User
+            trigger_user = User.objects.filter(pk=triggered_by_id).first()
+            if trigger_user:
+                trigger_email = getattr(trigger_user, "email", None)
+                if not trigger_email and "@" in getattr(trigger_user, "username", ""):
+                    trigger_email = trigger_user.username
+                if trigger_email and trigger_email not in recipients:
+                    recipients.append(trigger_email)
+
         if not recipients:
             logger.info("No registered email addresses found.")
             return "No recipients found."
@@ -176,10 +187,10 @@ def send_mail_all_task(self, triggered_by_id=None):
             attachment_path=report_path if attachments else "",
         )
 
-        # Step 2: Dispatch chunked campaign
-        CampaignService.execute_campaign_async(campaign.id)
+        # Step 2: Directly execute campaign delivery using pooled connections
+        res = CampaignService.execute_campaign(campaign.id, recipient_emails=recipients)
 
-        msg = f"Report campaign id={campaign.id} queued successfully for {len(recipients)} recipients."
+        msg = f"Report campaign id={campaign.id} queued successfully: sent={res['sent']}, failed={res['failed']} for {len(recipients)} recipients."
         logger.info(msg)
         return msg
 

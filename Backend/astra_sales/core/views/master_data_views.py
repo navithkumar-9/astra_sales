@@ -1,3 +1,4 @@
+import logging
 from rest_framework import viewsets
 from rest_framework.views import APIView
 from rest_framework import status, filters
@@ -6,6 +7,8 @@ from rest_framework.permissions import IsAuthenticated
 from django.db.models import ProtectedError
 from core.permissions import IsAdminOrReadOnly
 from core.services.enquiry_service import refresh_enquiry_caches_after_commit
+
+logger = logging.getLogger(__name__)
 
 from core.models.sbu import SBU
 from core.models.division import Division
@@ -147,7 +150,12 @@ class MailViewSet(BaseModelViewSet):
             )
 
         # Pass user ID so EmailLog can track who triggered
-        send_mail_all_task.delay(triggered_by_id=request.user.id)
+        try:
+            send_mail_all_task.delay(triggered_by_id=request.user.id)
+        except Exception as e:
+            logger.warning(f"Celery queue dispatch failed: {e}. Executing via daemon thread fallback.")
+            import threading
+            threading.Thread(target=send_mail_all_task, kwargs={"triggered_by_id": request.user.id}, daemon=True).start()
 
         return Response(
             {
