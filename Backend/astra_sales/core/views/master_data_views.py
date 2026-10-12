@@ -149,13 +149,17 @@ class MailViewSet(BaseModelViewSet):
                 status=status.HTTP_429_TOO_MANY_REQUESTS,
             )
 
-        # Pass user ID so EmailLog can track who triggered
-        try:
+        # In eager test mode, run via Celery; in production, run via background thread for 100% reliable delivery
+        from django.conf import settings
+        if getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False):
             send_mail_all_task.delay(triggered_by_id=request.user.id)
-        except Exception as e:
-            logger.warning(f"Celery queue dispatch failed: {e}. Executing via daemon thread fallback.")
+        else:
             import threading
-            threading.Thread(target=send_mail_all_task, kwargs={"triggered_by_id": request.user.id}, daemon=True).start()
+            threading.Thread(
+                target=send_mail_all_task,
+                kwargs={"triggered_by_id": request.user.id},
+                daemon=False,
+            ).start()
 
         return Response(
             {

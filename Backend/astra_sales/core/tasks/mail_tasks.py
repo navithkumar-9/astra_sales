@@ -167,10 +167,12 @@ def send_mail_all_task(self=None, triggered_by_id=None):
             logger.info("No registered email addresses found.")
             return "No recipients found."
 
+        report_path = None
         attachments = []
         try:
             report_path = ReportService.generate_latest_rfq_report()
-            attachments.append(report_path)
+            if report_path:
+                attachments.append(report_path)
             logger.info(f"Successfully generated RFQ report: {report_path}")
         except Exception as e:
             logger.exception("Failed to generate RFQ report attachment. Dispatching email summary without attachment.")
@@ -184,7 +186,7 @@ def send_mail_all_task(self=None, triggered_by_id=None):
             subject=subject,
             body_html=body,
             created_by_id=triggered_by_id,
-            attachment_path=report_path if attachments else "",
+            attachment_path=report_path or "",
         )
 
         # Step 2: Directly execute campaign delivery using pooled connections
