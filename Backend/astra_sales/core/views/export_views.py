@@ -101,22 +101,45 @@ class ExportJobAPIView(APIView):
                 if request.user.role == RoleChoices.SALES_REP:
                     queryset = queryset.filter(sales_rep=request.user)
 
-                # Enforce financial year scoping:
-                # "while exporting the data , in the export only export the data of choosen financial year only"
+                from django.db.models import Q
                 from core.services.financial_year_service import FinancialYearService
+
+                rfq_date_from = filters.get('rfq_date_from') if filters else None
+                rfq_date_to = filters.get('rfq_date_to') if filters else None
                 fy = filters.get('financial_year') if filters else None
                 if not fy:
                     fy = FinancialYearService.get_current_fy_code()
-                queryset = FinancialYearService.apply_fy_filter(queryset, fy)
+
+                # If no explicit date range, scope by financial year
+                if not rfq_date_from and not rfq_date_to:
+                    if fy and fy.lower() != 'all':
+                        queryset = FinancialYearService.apply_fy_filter(queryset, fy)
 
                 if filters:
-                    status_filter = filters.get('status')
-                    if status_filter:
+                    status_filter = filters.get('status', '').strip() if filters.get('status') else ''
+                    is_budgetary = str(filters.get('is_budgetary', '')).strip().lower()
+
+                    if is_budgetary == "true" or status_filter == "Budgetary Quote":
+                        budgetary_statuses = [
+                            "Quote Submitted", "Open - L1", "Won", "Lost",
+                            "Quote Regretted", "Regretted", "On Hold", "Budgetary Quote",
+                        ]
+                        if status_filter and status_filter != "Budgetary Quote":
+                            queryset = queryset.filter(
+                                Q(rfq_type__name__icontains="Budget") | Q(status="Budgetary Quote"),
+                                status=status_filter,
+                            )
+                        else:
+                            queryset = queryset.filter(
+                                Q(rfq_type__name__icontains="Budget", status__in=budgetary_statuses) | Q(status="Budgetary Quote")
+                            )
+                    elif status_filter == "Regretted":
+                        queryset = queryset.filter(status__in=["Regretted", "Quote Regretted"])
+                    elif status_filter:
                         queryset = queryset.filter(status=status_filter)
                     
                     search_filter = filters.get('search')
                     if search_filter:
-                        from django.db.models import Q
                         queryset = queryset.filter(
                             Q(project_number__icontains=search_filter) |
                             Q(project_name__icontains=search_filter) |
@@ -134,6 +157,30 @@ class ExportJobAPIView(APIView):
                         queryset = queryset.filter(sbu_id=filters['sbu'])
                     if filters.get('rfq_type'):
                         queryset = queryset.filter(rfq_type_id=filters['rfq_type'])
+
+                    # Date Range filters
+                    if rfq_date_from:
+                        queryset = queryset.filter(rfq_date__gte=rfq_date_from)
+                    if rfq_date_to:
+                        queryset = queryset.filter(rfq_date__lte=rfq_date_to)
+
+                    # Aging Range filters
+                    aging_type = filters.get('aging_type', 'enquiry_aging')
+                    if aging_type in ['enquiry_aging', 'quote_submission_aging']:
+                        aging_min = filters.get('aging_min')
+                        if aging_min is not None and str(aging_min).isdigit():
+                            queryset = queryset.filter(**{f"{aging_type}__gte": int(aging_min)})
+                        aging_max = filters.get('aging_max')
+                        if aging_max is not None and str(aging_max).isdigit():
+                            queryset = queryset.filter(**{f"{aging_type}__lte": int(aging_max)})
+
+                    # Quoted > 90 days
+                    quoted_over_90 = str(filters.get('quoted_over_90', '')).strip().lower()
+                    if quoted_over_90 == "true":
+                        from django.utils import timezone
+                        from datetime import timedelta
+                        date_90_days_ago = timezone.now().date() - timedelta(days=90)
+                        queryset = queryset.filter(status="Quote Submitted", quote_date__lte=date_90_days_ago)
                 
                 # Stream CSV directly in HTTP response
                 response = StreamingHttpResponse(

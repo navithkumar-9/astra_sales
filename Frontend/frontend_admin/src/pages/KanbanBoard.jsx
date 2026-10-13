@@ -41,13 +41,16 @@ const KanbanBoard = () => {
     const canEditSales = isAdminUser || hasPermission(userRole, PERMISSIONS.CAN_EDIT_SALES);
 
     useEffect(() => {
-        fetchEnquiries();
+        setLoading(true);
+        const timer = setTimeout(() => {
+            fetchEnquiries();
+        }, 300);
+        return () => clearTimeout(timer);
     }, [filters]);
 
     const fetchEnquiries = async () => {
-        setLoading(true);
         try {
-            const res = await enquiryService.getAll({ page_size: 1000, ...filters });
+            const res = await enquiryService.getAll({ page_size: 1000, is_pipeline: true, ...filters });
             setEnquiries(res.results || res || []);
         } catch (err) {
             showToast('Failed to load enquiries for Kanban Board.', 'error');

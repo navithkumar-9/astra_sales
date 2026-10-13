@@ -1,6 +1,6 @@
 /* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import { useState, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import API from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -17,15 +17,15 @@ import StatusBadge from '../components/common/StatusBadge';
 import { getCurrentFinancialYear } from '../utils/financialYear';
 
 
-const getFiltersFromSearch = (search) => {
+const getFiltersFromSearch = (search, fallbackFy = getCurrentFinancialYear()) => {
     const params = new URLSearchParams(search);
     const filters = {};
-    ['status', 'rfq_type', 'financial_year'].forEach((key) => {
+    ['status', 'rfq_type', 'financial_year', 'rfq_due_date'].forEach((key) => {
         const value = params.get(key);
         if (value) filters[key] = value;
     });
     if (!filters.financial_year) {
-        filters.financial_year = getCurrentFinancialYear();
+        filters.financial_year = fallbackFy;
     }
     return filters;
 };
@@ -34,6 +34,7 @@ const Enquiries = () => {
     const { user } = useAuth();
     const { showToast } = useToast();
     const location = useLocation();
+    const navigate = useNavigate();
 
     // Check role permissions
     const isSuperAdmin = user?.role === 'SUPERADMIN';
@@ -63,14 +64,48 @@ const Enquiries = () => {
     // Modals now manage their own state.
 
     useEffect(() => {
-        const urlFilters = getFiltersFromSearch(location.search);
+        const params = new URLSearchParams(location.search);
+        const urlKeys = ['status', 'rfq_type', 'rfq_due_date'];
+        const urlFilters = {};
+        urlKeys.forEach(k => {
+            const v = params.get(k);
+            if (v) urlFilters[k] = v;
+        });
+        const urlFy = params.get('financial_year');
+        if (urlFy) urlFilters.financial_year = urlFy;
+
         setFilters(prev => {
-            const withoutUrlFilters = { ...prev };
-            delete withoutUrlFilters.status;
-            delete withoutUrlFilters.rfq_type;
-            return { ...withoutUrlFilters, ...urlFilters };
+            const updated = { ...prev };
+            // Synchronize URL-driven keys
+            urlKeys.forEach(k => {
+                if (urlFilters[k]) {
+                    updated[k] = urlFilters[k];
+                } else if (params.toString() !== '') {
+                    delete updated[k];
+                }
+            });
+            if (urlFilters.financial_year) {
+                updated.financial_year = urlFilters.financial_year;
+            }
+            return updated;
         });
     }, [location.search]);
+
+    const handleFilterChange = (newFilters) => {
+        if (location.search) {
+            const params = new URLSearchParams(location.search);
+            let hasChangedUrlKeys = false;
+            ['status', 'rfq_type', 'rfq_due_date'].forEach(k => {
+                if (params.has(k) && !newFilters[k]) {
+                    hasChangedUrlKeys = true;
+                }
+            });
+            if (hasChangedUrlKeys) {
+                navigate('/enquiries', { replace: true });
+            }
+        }
+        setFilters(newFilters);
+    };
 
     // Fetch enquiries list
     const fetchEnquiries = async () => {
@@ -192,7 +227,7 @@ const Enquiries = () => {
 
             <div className="row mb-4">
                 <div className="col-12">
-                    <FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={true} showFinancialYearFilter={true} />
+                    <FilterPanel filters={filters} onFilterChange={handleFilterChange} showStatusFilter={true} showFinancialYearFilter={true} />
                 </div>
             </div>
 

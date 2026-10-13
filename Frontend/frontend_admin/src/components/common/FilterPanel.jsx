@@ -15,8 +15,9 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFin
 
     const currentFy = getCurrentFinancialYear();
 
-    // Count of active filters (excluding search and default current FY)
+    // Count of active filters (including search, non-default FY, and advanced filters)
     const activeFilterCount = [
+        filters.search?.trim(),
         filters.status,
         filters.financial_year && filters.financial_year !== currentFy ? filters.financial_year : null,
         filters.customer,
@@ -25,6 +26,7 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFin
         filters.sbu,
         filters.rfq_date_from,
         filters.rfq_date_to,
+        filters.rfq_due_date,
         filters.aging_min,
         filters.aging_max,
     ].filter(Boolean).length;
@@ -33,9 +35,9 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFin
         const fetchLookups = async () => {
             try {
                 const [custRes, sbuRes, divRes] = await Promise.all([
-                    masterDataService.getCustomers(),
-                    masterDataService.getSBUs(),
-                    masterDataService.getDivisions()
+                    masterDataService.getCustomers({ page_size: 500 }),
+                    masterDataService.getSBUs({ page_size: 200 }),
+                    masterDataService.getDivisions({ page_size: 200 })
                 ]);
                 setCustomers(custRes.results || custRes || []);
                 setSbus(sbuRes.results || sbuRes || []);

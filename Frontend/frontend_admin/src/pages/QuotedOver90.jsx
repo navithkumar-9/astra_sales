@@ -139,6 +139,16 @@ const QuotedOver90 = () => {
         fetchStats();
     };
 
+    const handleFilterChange = (newFilters) => {
+        const isCleared = !newFilters.search && !newFilters.customer && !newFilters.sales_rep && 
+                          !newFilters.division && !newFilters.sbu && !newFilters.rfq_date_from && 
+                          !newFilters.rfq_date_to && !newFilters.aging_min && !newFilters.aging_max;
+        if (isCleared && onlyOver90) {
+            setOnlyOver90(false);
+        }
+        setFilters(newFilters);
+    };
+
     return (
         <div className="page-container p-4 fade-in" style={{ backgroundColor: '#f8fafc', minHeight: '100vh' }}>
             {/* Header */}
@@ -326,7 +336,7 @@ const QuotedOver90 = () => {
             {/* Filters */}
             <div className="row mb-4">
                 <div className="col-12">
-                    <FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={false} showFinancialYearFilter={true} />
+                    <FilterPanel filters={filters} onFilterChange={handleFilterChange} showStatusFilter={false} showFinancialYearFilter={true} />
                 </div>
             </div>
 

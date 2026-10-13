@@ -13,6 +13,10 @@ class ActivityViewSet(viewsets.ModelViewSet):
         queryset = Activity.objects.select_related('user', 'enquiry').order_by('-created_at')
         if getattr(self.request.user, 'role', None) == RoleChoices.SALES_REP:
             queryset = queryset.filter(enquiry__sales_rep=self.request.user)
+        params = getattr(self.request, 'query_params', getattr(self.request, 'GET', {}))
+        enquiry_id = params.get('enquiry') or params.get('enquiry_id')
+        if enquiry_id and str(enquiry_id).isdigit():
+            queryset = queryset.filter(enquiry_id=int(enquiry_id))
         return queryset
 
     def perform_create(self, serializer):

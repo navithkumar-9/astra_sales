@@ -92,9 +92,33 @@ class EmailLogViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         qs = super().get_queryset()
-        status_param = self.request.query_params.get("status")
+        params = getattr(self.request, "query_params", getattr(self.request, "GET", {}))
+
+        status_param = params.get("status")
         if status_param:
             qs = qs.filter(status=status_param)
+
+        recipient = params.get("recipient_email")
+        if recipient:
+            qs = qs.filter(recipient_email__icontains=recipient)
+
+        batch_id = params.get("batch_id")
+        if batch_id:
+            qs = qs.filter(batch_id=batch_id)
+
+        campaign = params.get("campaign")
+        if campaign and campaign.isdigit():
+            qs = qs.filter(campaign_id=int(campaign))
+
+        search = params.get("search")
+        if search:
+            from django.db.models import Q
+            qs = qs.filter(
+                Q(recipient_email__icontains=search)
+                | Q(subject__icontains=search)
+                | Q(batch_id__icontains=search)
+            )
+
         return qs
 
     @action(detail=False, methods=["get"], url_path="export-csv")

@@ -229,10 +229,19 @@ class EnquiryViewSet(BaseModelViewSet):
         """
         from django.db.models import Count, Q
         from core.models.user import RoleChoices
+        from core.services.financial_year_service import FinancialYearService
 
         qs = Enquiry.objects.all()
         if request.user.role == RoleChoices.SALES_REP:
             qs = qs.filter(sales_rep=request.user)
+
+        params = getattr(request, 'query_params', getattr(request, 'GET', {}))
+        fy = params.get("financial_year", "").strip()
+        if not fy and params.get("all_years", "").strip().lower() != "true":
+            fy = FinancialYearService.get_current_fy_code()
+
+        if fy and fy.lower() != "all":
+            qs = FinancialYearService.apply_fy_filter(qs, fy)
 
         budgetary_statuses = [
             'Quote Submitted', 'Open - L1', 'Won', 'Lost', 
