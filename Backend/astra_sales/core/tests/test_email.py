@@ -92,10 +92,12 @@ class EmailReportingTestCase(TestCase):
         self.recipient_2 = Mail.objects.create(email="director2@globex.com")
 
     def tearDown(self):
+        from core.models.mail_cc import MailCC
         self.cache_patcher.stop()
         cache.clear()
         EmailLog.objects.all().delete()
         Mail.objects.all().delete()
+        MailCC.objects.all().delete()
         Enquiry.objects.filter(project_number__startswith="PRJ-").delete()
 
     def test_email_template_rendering(self):
@@ -228,3 +230,16 @@ class EmailReportingTestCase(TestCase):
         self.assertEqual(logs_qs.count(), len(logs))
         for log in logs_qs:
             self.assertEqual(log.status, EmailLog.Status.SENT)
+
+    def test_send_mail_all_task_with_cc(self):
+        """Test that send_mail_all_task adds CC recipients when MailCC records exist."""
+        from core.models.mail_cc import MailCC
+        MailCC.objects.create(email="cc_auditor@globex.com")
+
+        mail.outbox = []
+        result = send_mail_all_task(triggered_by_id=self.sales_rep.id)
+        self.assertIn("queued successfully", result)
+
+        self.assertTrue(len(mail.outbox) > 0)
+        for sent_email in mail.outbox:
+            self.assertIn("cc_auditor@globex.com", sent_email.cc)

@@ -6,6 +6,7 @@ from .fg import FG
 from .rfq import RFQ
 from .customer import Customer
 from .mail import Mail
+from .mail_cc import MailCC
 from .enquiry import Enquiry, EnquiryFGDetail
 from .audit import EnquiryAuditLog
 from .activity import Activity
@@ -24,6 +25,7 @@ __all__ = [
     "EnquiryFGDetail",
     "FG",
     "Mail",
+    "MailCC",
     "RFQ",
     "SBU",
     "User",

@@ -181,6 +181,11 @@ class ExportJobAPIView(APIView):
                         from datetime import timedelta
                         date_90_days_ago = timezone.now().date() - timedelta(days=90)
                         queryset = queryset.filter(status="Quote Submitted", quote_date__lte=date_90_days_ago)
+
+                    # FG Part No filter
+                    fg_part_no = filters.get('fg_part_no')
+                    if fg_part_no and str(fg_part_no).strip():
+                        queryset = queryset.filter(fg_details__fg_part_no__icontains=str(fg_part_no).strip()).distinct()
                 
                 # Stream CSV directly in HTTP response
                 response = StreamingHttpResponse(

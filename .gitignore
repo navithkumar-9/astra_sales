@@ -27,6 +27,8 @@ Backend/astra_sales/media/imports/
 Backend/astra_sales/media/exports/
 media/imports/
 media/exports/
+Backend/astra_sales/media/documents/rfq/rfq_*
+Backend/astra_sales/media/documents/po/po_*
 
 # Node / Frontend
 node_modules/

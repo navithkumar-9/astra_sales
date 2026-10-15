@@ -20,7 +20,7 @@ import { getCurrentFinancialYear } from '../utils/financialYear';
 const getFiltersFromSearch = (search, fallbackFy = getCurrentFinancialYear()) => {
     const params = new URLSearchParams(search);
     const filters = {};
-    ['status', 'rfq_type', 'financial_year', 'rfq_due_date'].forEach((key) => {
+    ['status', 'rfq_type', 'financial_year', 'rfq_due_date', 'fg_part_no'].forEach((key) => {
         const value = params.get(key);
         if (value) filters[key] = value;
     });
@@ -65,7 +65,7 @@ const Enquiries = () => {
 
     useEffect(() => {
         const params = new URLSearchParams(location.search);
-        const urlKeys = ['status', 'rfq_type', 'rfq_due_date'];
+        const urlKeys = ['status', 'rfq_type', 'rfq_due_date', 'fg_part_no'];
         const urlFilters = {};
         urlKeys.forEach(k => {
             const v = params.get(k);
@@ -95,7 +95,7 @@ const Enquiries = () => {
         if (location.search) {
             const params = new URLSearchParams(location.search);
             let hasChangedUrlKeys = false;
-            ['status', 'rfq_type', 'rfq_due_date'].forEach(k => {
+            ['status', 'rfq_type', 'rfq_due_date', 'fg_part_no'].forEach(k => {
                 if (params.has(k) && !newFilters[k]) {
                     hasChangedUrlKeys = true;
                 }

@@ -49,10 +49,16 @@ class CampaignService:
         return campaign
 
     @classmethod
-    def execute_campaign(cls, campaign_id: int, recipient_emails: Optional[List[str]] = None) -> Dict[str, Any]:
+    def execute_campaign(
+        cls,
+        campaign_id: int,
+        recipient_emails: Optional[List[str]] = None,
+        cc_emails: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
         """
         Execute campaign delivery directly (used inside Celery workers and background dispatchers).
         Bulk logs recipients, sends emails via pooled SMTP connection, and updates campaign stats.
+        Optionally forwards CC email recipients to the batch mailer.
         """
         campaign = EmailCampaign.objects.get(pk=campaign_id)
         campaign.status = EmailCampaign.Status.PROCESSING
@@ -101,7 +107,12 @@ class CampaignService:
                 ).values_list("id", flat=True)
             )
 
-            res = EmailService.send_batch_emails(log_ids=log_ids, batch_id=batch_id, attachments=attachments)
+            res = EmailService.send_batch_emails(
+                log_ids=log_ids,
+                batch_id=batch_id,
+                attachments=attachments,
+                cc_emails=cc_emails,
+            )
             total_sent += res.get("sent", 0)
             total_failed += res.get("failed", 0)
 

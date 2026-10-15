@@ -16,6 +16,7 @@ from core.models.fg import FG
 from core.models.rfq import RFQ
 from core.models.customer import Customer
 from core.models.mail import Mail
+from core.models.mail_cc import MailCC
 
 from core.serializers.master_data import (
     SBUSerializer,
@@ -24,6 +25,7 @@ from core.serializers.master_data import (
     RFQSerializer,
     CustomerSerializer,
     MailSerializer,
+    MailCCSerializer,
 )
 
 
@@ -170,6 +172,13 @@ class MailViewSet(BaseModelViewSet):
             },
             status=status.HTTP_202_ACCEPTED,
         )
+
+
+class MailCCViewSet(BaseModelViewSet):
+    queryset = MailCC.objects.all()
+    serializer_class = MailCCSerializer
+    search_fields = ["email"]
+    ordering_fields = BaseModelViewSet.ordering_fields + ["email"]
 
 
 class FinancialYearView(APIView):

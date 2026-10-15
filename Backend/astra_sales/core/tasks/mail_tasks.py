@@ -153,6 +153,7 @@ def send_mail_all_task(self=None, triggered_by_id=None, financial_year=None):
         logger.info(f"Starting mail report task. batch_id={batch_id} financial_year={financial_year}")
 
         recipients = EmailService.get_all_recipient_emails()
+        cc_emails = EmailService.get_all_cc_emails()
         # Also ensure the triggering user receives the report email if an email is available
         if triggered_by_id:
             from core.models.user import User
@@ -191,8 +192,8 @@ def send_mail_all_task(self=None, triggered_by_id=None, financial_year=None):
             attachment_path=report_path or "",
         )
 
-        # Step 2: Directly execute campaign delivery using pooled connections
-        res = CampaignService.execute_campaign(campaign.id, recipient_emails=recipients)
+        # Step 2: Directly execute campaign delivery using pooled connections, including CC recipients
+        res = CampaignService.execute_campaign(campaign.id, recipient_emails=recipients, cc_emails=cc_emails)
 
         msg = f"Report campaign id={campaign.id} queued successfully: sent={res['sent']}, failed={res['failed']} for {len(recipients)} recipients."
         logger.info(msg)

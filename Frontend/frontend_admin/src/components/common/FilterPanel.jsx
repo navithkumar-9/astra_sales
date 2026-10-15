@@ -24,6 +24,7 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFin
         filters.sales_rep,
         filters.division,
         filters.sbu,
+        filters.fg_part_no?.trim(),
         filters.rfq_date_from,
         filters.rfq_date_to,
         filters.rfq_due_date,
@@ -85,6 +86,7 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFin
             sales_rep: '',
             division: '',
             sbu: '',
+            fg_part_no: '',
             rfq_date_from: '',
             rfq_date_to: '',
             aging_type: 'enquiry_aging',
@@ -306,6 +308,11 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFin
                                 <option value="">All SBUs</option>
                                 {sbus.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                             </select>
+                        </div>
+
+                        <div className="col-xl-3 col-md-4 col-sm-6">
+                            <label className="form-label mb-1" style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.4px' }}>FG Part No</label>
+                            <input type="text" className="form-control form-control-sm" name="fg_part_no" value={filters.fg_part_no || ''} onChange={handleChange} placeholder="Filter by FG Part No..." style={inputStyle} />
                         </div>
 
                         <div className="col-xl-3 col-md-4 col-sm-6">

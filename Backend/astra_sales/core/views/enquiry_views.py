@@ -29,7 +29,7 @@ class EnquiryViewSet(BaseModelViewSet):
     queryset = Enquiry.objects.all().order_by("-created_at")
     permission_classes = [permissions.IsAuthenticated, CanEditEnquiry]
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
-    search_fields = ["project_number", "project_name", "rfq_no"]
+    search_fields = ["project_number", "project_name", "rfq_no", "fg_details__fg_part_no"]
     ordering_fields = [
         "project_number",
         "rfq_date",
@@ -50,10 +50,11 @@ class EnquiryViewSet(BaseModelViewSet):
             "-created_at"
         )
         # SALES_REP should only see their own assigned enquiries
-        if self.request.user.role == RoleChoices.SALES_REP:
-            queryset = queryset.filter(sales_rep=self.request.user)
+        user = getattr(self.request, 'user', None)
+        if user and getattr(user, 'role', None) == RoleChoices.SALES_REP:
+            queryset = queryset.filter(sales_rep=user)
 
-        if self.action == "list":
+        if getattr(self, "action", "list") == "list":
             return queryset.prefetch_related("fg_details")
         return queryset.prefetch_related(
             "fg_details",
@@ -120,6 +121,10 @@ class EnquiryViewSet(BaseModelViewSet):
         rfq_due_date = params.get("rfq_due_date", "").strip()
         if rfq_due_date:
             queryset = queryset.filter(rfq_due_date=rfq_due_date)
+
+        fg_part_no = params.get("fg_part_no", "").strip()
+        if fg_part_no:
+            queryset = queryset.filter(fg_details__fg_part_no__icontains=fg_part_no).distinct()
 
         # Date Range filters
         rfq_date_from = params.get("rfq_date_from", "").strip()

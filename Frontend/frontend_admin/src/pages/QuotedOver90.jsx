@@ -141,8 +141,9 @@ const QuotedOver90 = () => {
 
     const handleFilterChange = (newFilters) => {
         const isCleared = !newFilters.search && !newFilters.customer && !newFilters.sales_rep && 
-                          !newFilters.division && !newFilters.sbu && !newFilters.rfq_date_from && 
-                          !newFilters.rfq_date_to && !newFilters.aging_min && !newFilters.aging_max;
+                          !newFilters.division && !newFilters.sbu && !newFilters.fg_part_no && 
+                          !newFilters.rfq_date_from && !newFilters.rfq_date_to && 
+                          !newFilters.aging_min && !newFilters.aging_max;
         if (isCleared && onlyOver90) {
             setOnlyOver90(false);
         }

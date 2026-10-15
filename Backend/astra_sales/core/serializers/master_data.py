@@ -5,6 +5,7 @@ from core.models.fg import FG
 from core.models.rfq import RFQ
 from core.models.customer import Customer
 from core.models.mail import Mail
+from core.models.mail_cc import MailCC
 
 class SBUSerializer(serializers.ModelSerializer):
     class Meta:
@@ -34,4 +35,9 @@ class CustomerSerializer(serializers.ModelSerializer):
 class MailSerializer(serializers.ModelSerializer):
     class Meta:
         model = Mail
+        fields = ['id', 'email', 'created_at', 'updated_at']
+
+class MailCCSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = MailCC
         fields = ['id', 'email', 'created_at', 'updated_at']

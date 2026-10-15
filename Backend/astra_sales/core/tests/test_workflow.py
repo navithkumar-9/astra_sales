@@ -226,3 +226,28 @@ class WorkflowEngineTestCase(TestCase):
         }, self.rfq_tracker)
         self.assertEqual(enq2.status, 'Pending with Costing')
 
+    def test_fg_part_no_filter(self):
+        from core.models.enquiry import EnquiryFGDetail
+        from core.views.enquiry_views import EnquiryViewSet
+        from rest_framework.test import APIRequestFactory, force_authenticate
+
+        EnquiryFGDetail.objects.create(enquiry=self.enquiry, fg_part_no="PART-XYZ-999", qty=5)
+
+        factory = APIRequestFactory()
+        view = EnquiryViewSet.as_view({'get': 'list'})
+
+        req = factory.get('/api/enquiries/?fg_part_no=XYZ-999&all_years=true')
+        force_authenticate(req, user=self.admin)
+        res = view(req)
+        self.assertEqual(res.status_code, 200)
+        results = res.data.get('data', {}).get('results', res.data.get('results', []))
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]['id'], self.enquiry.id)
+
+        req_none = factory.get('/api/enquiries/?fg_part_no=NONEXISTENT&all_years=true')
+        force_authenticate(req_none, user=self.admin)
+        res_none = view(req_none)
+        self.assertEqual(res_none.status_code, 200)
+        results_none = res_none.data.get('data', {}).get('results', res_none.data.get('results', []))
+        self.assertEqual(len(results_none), 0)
+

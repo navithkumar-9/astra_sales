@@ -299,6 +299,7 @@ const Sidebar = () => {
                 { path: '/settings?tab=rfq', label: 'RFQ' },
                 { path: '/settings?tab=customer', label: 'Customer' },
                 { path: '/settings?tab=mail', label: 'Notification Mail' },
+                { path: '/settings?tab=mail-cc', label: 'Email CC' },
             ]
         });
     } else {

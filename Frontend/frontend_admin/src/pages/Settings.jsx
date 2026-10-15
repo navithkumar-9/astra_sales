@@ -24,6 +24,7 @@ const Settings = () => {
         { id: 'rfq', label: 'RFQ', endpoint: '/rfqs/', field: 'name', displayField: 'RFQ Name', cacheKey: 'rfqs' },
         { id: 'customer', label: 'Customer', endpoint: '/customers/', field: 'name', displayField: 'RFQ Customer Name', cacheKey: 'customers' },
         { id: 'mail', label: 'Notification Mail', endpoint: '/mails/', field: 'email', displayField: 'Mail Id' },
+        { id: 'mail-cc', label: 'Email CC', endpoint: '/mail-ccs/', field: 'email', displayField: 'CC Mail Id' },
     ], []);
 
     const [activeTab, setActiveTab] = useState('sbu');
@@ -162,7 +163,7 @@ const Settings = () => {
                 </div>
                 {canManage && (
                     <div className="d-flex align-items-center gap-2">
-                        {currentTab?.id !== 'mail' && (
+                        {currentTab?.id !== 'mail' && currentTab?.id !== 'mail-cc' && (
                             <ImportButton 
                                 entity={currentTab?.id}
                                 buttonText={`Import ${currentTab?.label || ''}`}

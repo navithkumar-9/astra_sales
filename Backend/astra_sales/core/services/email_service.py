@@ -127,6 +127,16 @@ class EmailService:
             Mail.objects.values_list("email", flat=True).iterator(chunk_size=500)
         )
 
+    @staticmethod
+    def get_all_cc_emails() -> List[str]:
+        """
+        Retrieve all active CC email addresses using streaming iterator() for memory efficiency.
+        """
+        from core.models.mail_cc import MailCC
+        return list(
+            MailCC.objects.values_list("email", flat=True).iterator(chunk_size=500)
+        )
+
     @classmethod
     def send_single_email(
         cls,
@@ -220,14 +230,19 @@ class EmailService:
         log_ids: List[int],
         batch_id: str,
         attachments: Optional[List[str]] = None,
+        cc_emails: Optional[List[str]] = None,
     ) -> Dict[str, int]:
         """
         Process a batch of pre-created EmailLog objects using SMTP connection pooling.
         Optimized with bulk database updates (0 N+1 query overhead).
+        Optionally attaches CC recipients to each outbound message.
         """
         logs = list(EmailLog.objects.filter(id__in=log_ids).select_related("campaign", "triggered_by"))
         if not logs:
             return {"sent": 0, "failed": 0}
+
+        if cc_emails is None:
+            cc_emails = cls.get_all_cc_emails()
 
         from_email = settings.DEFAULT_FROM_EMAIL or "no-reply@astracrm.com"
         sent_count = 0
@@ -250,6 +265,11 @@ class EmailService:
                 try:
                     clean_subject = TemplateService.sanitize_header_value(log.subject)
                     clean_recipient = TemplateService.sanitize_header_value(log.recipient_email)
+                    clean_cc = [
+                        TemplateService.sanitize_header_value(c)
+                        for c in (cc_emails or [])
+                        if c and str(c).strip().lower() != clean_recipient.strip().lower()
+                    ]
 
                     # Determine body content
                     body = log.campaign.body_html if log.campaign and log.campaign.body_html else cls.compose_crm_report_body()
@@ -259,6 +279,7 @@ class EmailService:
                         body=body,
                         from_email=from_email,
                         to=[clean_recipient],
+                        cc=clean_cc,
                         connection=connection,
                     )
                     msg.content_subtype = "html"
