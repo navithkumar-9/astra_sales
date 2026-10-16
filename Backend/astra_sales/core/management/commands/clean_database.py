@@ -50,8 +50,6 @@ LEGACY_TABLES_TO_DROP = [
     'supervisor_name_table',
     'tbl_image',
     'tpn_table',
-    'token_blacklist_blacklistedtoken',
-    'token_blacklist_outstandingtoken',
 ]
 
 KEEP_TABLES = {'django_migrations', 'django_content_type', 'auth_permission'}
