@@ -108,17 +108,43 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                 setRemarks(enq.remarks || '');
 
                 // Initialize FG Details with transcon/L1 values
-                setFgDetails((enq.fg_details || []).map(fg => ({
-                    ...fg,
-                    transcon_value: fg.transcon_value || '',
-                    l1_value: fg.l1_value || '',
-                })));
+                const mapFg = (list) => (list || []).map(fg => {
+                    let tv = fg.transcon_value !== null && fg.transcon_value !== undefined && fg.transcon_value !== '' && Number(fg.transcon_value) > 0 ? fg.transcon_value : '';
+                    let lv = fg.l1_value !== null && fg.l1_value !== undefined && fg.l1_value !== '' && Number(fg.l1_value) > 0 ? fg.l1_value : '';
+                    if (!tv && (list || []).length === 1 && enq.quote_value) {
+                        tv = enq.quote_value;
+                    }
+                    if (!lv && (list || []).length === 1 && enq.open_l1_value) {
+                        lv = enq.open_l1_value;
+                    }
+                    return {
+                        ...fg,
+                        transcon_value: tv,
+                        l1_value: lv,
+                        old_transcon_value: tv || ((list || []).length === 1 && enq.quote_value ? enq.quote_value : ''),
+                        old_l1_value: lv || ((list || []).length === 1 && enq.open_l1_value ? enq.open_l1_value : ''),
+                    };
+                });
+                setFgDetails(mapFg(enq.fg_details));
             } else if (fgDetails.length === 0 && (enq.fg_details || []).length > 0) {
-                setFgDetails((enq.fg_details || []).map(fg => ({
-                    ...fg,
-                    transcon_value: fg.transcon_value || '',
-                    l1_value: fg.l1_value || '',
-                })));
+                const mapFg = (list) => (list || []).map(fg => {
+                    let tv = fg.transcon_value !== null && fg.transcon_value !== undefined && fg.transcon_value !== '' && Number(fg.transcon_value) > 0 ? fg.transcon_value : '';
+                    let lv = fg.l1_value !== null && fg.l1_value !== undefined && fg.l1_value !== '' && Number(fg.l1_value) > 0 ? fg.l1_value : '';
+                    if (!tv && (list || []).length === 1 && enq.quote_value) {
+                        tv = enq.quote_value;
+                    }
+                    if (!lv && (list || []).length === 1 && enq.open_l1_value) {
+                        lv = enq.open_l1_value;
+                    }
+                    return {
+                        ...fg,
+                        transcon_value: tv,
+                        l1_value: lv,
+                        old_transcon_value: tv || ((list || []).length === 1 && enq.quote_value ? enq.quote_value : ''),
+                        old_l1_value: lv || ((list || []).length === 1 && enq.open_l1_value ? enq.open_l1_value : ''),
+                    };
+                });
+                setFgDetails(mapFg(enq.fg_details));
             }
 
             fetchMasterData();
@@ -152,14 +178,15 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
     // Helper: Approve transcon value — sum (transcon_value × qty) across all rows → set Quote Value
     const approveTransconValue = (idx) => {
         const fg = fgDetails[idx];
-        if (!fg.transcon_value || !fg.qty) {
-            showToast('Transcon Value and Quantity are required.', 'warning');
+        if (fg.transcon_value === '' || fg.transcon_value === null || fg.transcon_value === undefined) {
+            showToast('Transcon Value is required.', 'warning');
             return;
         }
         const totalQuoteValue = fgDetails.reduce((sum, item) => {
             const tv = parseFloat(item.transcon_value) || 0;
             const qty = parseInt(item.qty) || 0;
-            return sum + (tv * qty);
+            const mult = qty > 0 ? qty : 1;
+            return sum + (tv * mult);
         }, 0);
         setQuoteValue(totalQuoteValue.toFixed(2));
         showToast(`Quote Value updated to ₹${totalQuoteValue.toFixed(2)}`, 'success');
@@ -174,14 +201,15 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
     // Helper: Approve L1 value — sum (l1_value × qty) across all rows → set Open-L1 Value and update Lost Value (Quote Value - Open-L1 Value)
     const approveL1Value = (idx) => {
         const fg = fgDetails[idx];
-        if (!fg.l1_value || !fg.qty) {
-            showToast('L1 Value and Quantity are required.', 'warning');
+        if (fg.l1_value === '' || fg.l1_value === null || fg.l1_value === undefined) {
+            showToast('L1 Value is required.', 'warning');
             return;
         }
         const totalL1Value = fgDetails.reduce((sum, item) => {
             const lv = parseFloat(item.l1_value) || 0;
             const qty = parseInt(item.qty) || 0;
-            return sum + (lv * qty);
+            const mult = qty > 0 ? qty : 1;
+            return sum + (lv * mult);
         }, 0);
         setOpenL1Value(totalL1Value.toFixed(2));
 
@@ -692,9 +720,14 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                                                 disabled={!canEdit || viewOnly}
                                                                 placeholder="0.00"
                                                             />
+                                                            {detail.old_transcon_value && Number(detail.old_transcon_value) > 0 ? (
+                                                                <div className="text-muted text-center mt-1 font-weight-medium" style={{ fontSize: '0.72rem' }} title="Original Quoted Value">
+                                                                    Quoted: ₹{Number(detail.old_transcon_value).toLocaleString('en-IN')}
+                                                                </div>
+                                                            ) : null}
                                                         </td>
                                                         <td className="text-center py-1 border-0">
-                                                            <div className="d-flex gap-1 justify-content-center">
+                                                             <div className="d-flex gap-1 justify-content-center">
                                                                 <button
                                                                     type="button"
                                                                     className="btn btn-sm btn-outline-success"
@@ -727,6 +760,11 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                                                 disabled={!canEdit || viewOnly}
                                                                 placeholder="0.00"
                                                             />
+                                                            {detail.old_l1_value && Number(detail.old_l1_value) > 0 ? (
+                                                                <div className="text-muted text-center mt-1 font-weight-medium" style={{ fontSize: '0.72rem' }} title="Original Open-L1 Value">
+                                                                    L1: ₹{Number(detail.old_l1_value).toLocaleString('en-IN')}
+                                                                </div>
+                                                            ) : null}
                                                         </td>
                                                         <td className="text-center pe-3 py-1 border-0">
                                                             <div className="d-flex gap-1 justify-content-center">

@@ -398,22 +398,38 @@ const PendingCosting = () => {
                                             <tr>
                                                 <th className="ps-3 text-secondary py-2">FG Part No</th>
                                                 <th className="text-secondary py-2">Description</th>
-                                                <th className="text-secondary pe-3 text-end py-2">Quantity</th>
+                                                <th className="text-secondary text-end py-2">Quantity</th>
+                                                <th className="text-secondary text-end py-2">Transcon Value (₹)</th>
+                                                <th className="text-secondary pe-3 text-end py-2">L1 Value (₹)</th>
                                             </tr>
                                         </thead>
                                         <tbody>
                                             {selectedEnq.fg_details?.length === 0 ? (
                                                 <tr>
-                                                    <td colSpan="3" className="text-center p-3 text-muted">No FG details associated.</td>
+                                                    <td colSpan="5" className="text-center p-3 text-muted">No FG details associated.</td>
                                                 </tr>
                                             ) : (
-                                                selectedEnq.fg_details?.map((detail, idx) => (
-                                                    <tr key={detail.id || idx}>
-                                                        <td className="ps-3 font-weight-semibold text-dark py-2">{detail.fg_part_no}</td>
-                                                        <td className="text-muted py-2">{detail.description || 'N/A'}</td>
-                                                        <td className="pe-3 text-end font-weight-bold py-2">{detail.qty}</td>
-                                                    </tr>
-                                                ))
+                                                selectedEnq.fg_details?.map((detail, idx) => {
+                                                    const transconVal = (detail.transcon_value !== null && detail.transcon_value !== undefined && detail.transcon_value !== '' && Number(detail.transcon_value) > 0)
+                                                        ? detail.transcon_value
+                                                        : (selectedEnq.fg_details?.length === 1 && selectedEnq.quote_value ? selectedEnq.quote_value : null);
+                                                    const l1Val = (detail.l1_value !== null && detail.l1_value !== undefined && detail.l1_value !== '' && Number(detail.l1_value) > 0)
+                                                        ? detail.l1_value
+                                                        : (selectedEnq.fg_details?.length === 1 && selectedEnq.open_l1_value ? selectedEnq.open_l1_value : null);
+                                                    return (
+                                                        <tr key={detail.id || idx}>
+                                                            <td className="ps-3 font-weight-semibold text-dark py-2">{detail.fg_part_no}</td>
+                                                            <td className="text-muted py-2">{detail.description || 'N/A'}</td>
+                                                            <td className="text-end font-weight-bold py-2">{detail.qty}</td>
+                                                            <td className="text-end font-weight-semibold text-dark py-2">
+                                                                {transconVal ? `₹${Number(transconVal).toLocaleString('en-IN')}` : '-'}
+                                                            </td>
+                                                            <td className="pe-3 text-end font-weight-semibold text-dark py-2">
+                                                                {l1Val ? `₹${Number(l1Val).toLocaleString('en-IN')}` : '-'}
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })
                                             )}
                                         </tbody>
                                     </table>

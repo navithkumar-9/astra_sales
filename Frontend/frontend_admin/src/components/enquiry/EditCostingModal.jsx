@@ -455,22 +455,38 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
                                             <tr>
                                                 <th className="ps-3 text-secondary py-2 border-0" style={{ fontSize: '0.75rem' }}>FG Part No</th>
                                                 <th className="text-secondary py-2 border-0" style={{ fontSize: '0.75rem' }}>Description</th>
-                                                <th className="text-secondary pe-3 text-end py-2 border-0" style={{ fontSize: '0.75rem' }}>Quantity</th>
+                                                <th className="text-secondary text-end py-2 border-0" style={{ fontSize: '0.75rem' }}>Quantity</th>
+                                                <th className="text-secondary text-end py-2 border-0" style={{ fontSize: '0.75rem' }}>Transcon Value (₹)</th>
+                                                <th className="text-secondary pe-3 text-end py-2 border-0" style={{ fontSize: '0.75rem' }}>L1 Value (₹)</th>
                                             </tr>
                                         </thead>
                                         <tbody>
                                             {enq.fg_details?.length === 0 ? (
                                                 <tr>
-                                                    <td colSpan="3" className="text-center p-3 text-muted">No FG details associated.</td>
+                                                    <td colSpan="5" className="text-center p-3 text-muted">No FG details associated.</td>
                                                 </tr>
                                             ) : (
-                                                enq.fg_details?.map((detail, idx) => (
-                                                    <tr key={detail.id || idx}>
-                                                        <td className="ps-3 font-weight-semibold text-dark py-2 border-0" style={{ fontSize: '0.85rem' }}>{detail.fg_part_no}</td>
-                                                        <td className="text-muted py-2 border-0" style={{ fontSize: '0.85rem' }}>{detail.description || 'N/A'}</td>
-                                                        <td className="pe-3 text-end font-weight-bold py-2 border-0" style={{ fontSize: '0.85rem' }}>{detail.qty}</td>
-                                                    </tr>
-                                                ))
+                                                enq.fg_details?.map((detail, idx) => {
+                                                    const transconVal = (detail.transcon_value !== null && detail.transcon_value !== undefined && detail.transcon_value !== '' && Number(detail.transcon_value) > 0)
+                                                        ? detail.transcon_value
+                                                        : (enq.fg_details?.length === 1 && enq.quote_value ? enq.quote_value : null);
+                                                    const l1Val = (detail.l1_value !== null && detail.l1_value !== undefined && detail.l1_value !== '' && Number(detail.l1_value) > 0)
+                                                        ? detail.l1_value
+                                                        : (enq.fg_details?.length === 1 && enq.open_l1_value ? enq.open_l1_value : null);
+                                                    return (
+                                                        <tr key={detail.id || idx}>
+                                                            <td className="ps-3 font-weight-semibold text-dark py-2 border-0" style={{ fontSize: '0.85rem' }}>{detail.fg_part_no}</td>
+                                                            <td className="text-muted py-2 border-0" style={{ fontSize: '0.85rem' }}>{detail.description || 'N/A'}</td>
+                                                            <td className="text-end font-weight-bold py-2 border-0" style={{ fontSize: '0.85rem' }}>{detail.qty}</td>
+                                                            <td className="text-end font-weight-semibold text-dark py-2 border-0" style={{ fontSize: '0.85rem' }}>
+                                                                {transconVal ? `₹${Number(transconVal).toLocaleString('en-IN')}` : '-'}
+                                                            </td>
+                                                            <td className="pe-3 text-end font-weight-semibold text-dark py-2 border-0" style={{ fontSize: '0.85rem' }}>
+                                                                {l1Val ? `₹${Number(l1Val).toLocaleString('en-IN')}` : '-'}
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })
                                             )}
                                         </tbody>
                                     </table>

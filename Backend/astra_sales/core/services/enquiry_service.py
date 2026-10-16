@@ -228,6 +228,10 @@ class EnquiryService:
                     fg.fg_part_no = detail_data.get('fg_part_no', fg.fg_part_no)
                     fg.description = detail_data.get('description', fg.description)
                     fg.qty = detail_data.get('qty', fg.qty)
+                    if 'transcon_value' in detail_data:
+                        fg.transcon_value = detail_data['transcon_value']
+                    if 'l1_value' in detail_data:
+                        fg.l1_value = detail_data['l1_value']
                     fg.save()
                     sent_ids.append(fg_id)
                 else:
