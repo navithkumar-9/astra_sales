@@ -99,8 +99,7 @@ class Command(BaseCommand):
                     cursor.execute(f"TRUNCATE TABLE `{table}`;")
                     truncated_count += 1
 
-            # 3. Clean django_migrations for removed apps
-            cursor.execute("DELETE FROM django_migrations WHERE app = 'token_blacklist';")
+            # 3. Restore foreign key checks
             cursor.execute("SET FOREIGN_KEY_CHECKS = 1;")
             self.stdout.write(self.style.SUCCESS(f"  ✓ Truncated {truncated_count} application tables."))
 

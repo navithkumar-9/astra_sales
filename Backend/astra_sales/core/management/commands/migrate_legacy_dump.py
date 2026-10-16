@@ -473,18 +473,27 @@ class Command(BaseCommand):
                     item_val = self._parse_decimal(r.get("totalvalue") or r.get("quotevalue"))
 
                     if part_no != "-" or desc != "-" or qty > 0 or item_val:
-                        fg_detail = EnquiryFGDetail(
-                            enquiry=enquiry,
-                            fg_part_no=(part_no if part_no != "-" else "N/A")[:100],
-                            description=(desc if desc != "-" else "")[:500],
-                            qty=max(qty, 0),
-                            transcon_value=item_val,
+                        batch_fg_details.append(
+                            EnquiryFGDetail(
+                                enquiry=enquiry,
+                                fg_part_no=(part_no if part_no != "-" else "N/A")[:100],
+                                description=(desc if desc != "-" else "")[:500],
+                                qty=max(qty, 0),
+                                transcon_value=item_val,
+                            )
                         )
-                        fg_detail.save()
                         fg_detail_created_count += 1
+
+                if len(batch_fg_details) >= 1000:
+                    EnquiryFGDetail.objects.bulk_create(batch_fg_details)
+                    batch_fg_details.clear()
 
                 if enquiry_created_count % 500 == 0:
                     self.stdout.write(f"  ... {enquiry_created_count} enquiries migrated")
+
+            if batch_fg_details:
+                EnquiryFGDetail.objects.bulk_create(batch_fg_details)
+                batch_fg_details.clear()
 
         # ── Step 5: Summary Report ──────────────────────────────────────
         self.stdout.write(self.style.MIGRATE_HEADING("\n" + "═" * 55))
