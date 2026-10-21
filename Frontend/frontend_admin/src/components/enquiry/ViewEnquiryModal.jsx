@@ -5,7 +5,7 @@ import DocumentsTab from './DocumentsTab';
 import AuditHistoryTab from './AuditHistoryTab';
 import ActivityFeedTab from './ActivityFeedTab';
 
-const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh }) => {
+const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, onEdit }) => {
     const [activeTab, setActiveTab] = useState('details');
 
     if (!show || !selectedEnquiry) return null;
@@ -43,21 +43,38 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh }) => {
                                 <span className="small text-white-50" style={{ fontSize: '0.85rem' }}>{selectedEnquiry.project_number} — {selectedEnquiry.project_name}</span>
                             </div>
                         </div>
-                        <button type="button" className="enq-modal-close-icon border-0" onClick={onClose} style={{ 
-                            background: 'rgba(255, 255, 255, 0.2)', 
-                            borderRadius: '50%',
-                            width: '32px',
-                            height: '32px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            color: '#fff'
-                        }}>
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                <line x1="18" y1="6" x2="6" y2="18" />
-                                <line x1="6" y1="6" x2="18" y2="18" />
-                            </svg>
-                        </button>
+                        <div className="d-flex align-items-center gap-2">
+                            {canEdit && onEdit && (
+                                <button
+                                    type="button"
+                                    className="btn btn-sm btn-light font-weight-bold d-flex align-items-center gap-1 shadow-sm"
+                                    style={{ borderRadius: '20px', color: '#9a55ff', padding: '6px 14px' }}
+                                    onClick={onEdit}
+                                    title="Edit Enquiry Details"
+                                >
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                                        <path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                                    </svg>
+                                    Edit
+                                </button>
+                            )}
+                            <button type="button" className="enq-modal-close-icon border-0" onClick={onClose} style={{ 
+                                background: 'rgba(255, 255, 255, 0.2)', 
+                                borderRadius: '50%',
+                                width: '32px',
+                                height: '32px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                color: '#fff'
+                            }}>
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                    <line x1="18" y1="6" x2="6" y2="18" />
+                                    <line x1="6" y1="6" x2="18" y2="18" />
+                                </svg>
+                            </button>
+                        </div>
                     </div>
 
                     {/* Tabs Navigation styled with Purple Admin branding */}
@@ -352,6 +369,8 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh }) => {
                                                 const l1Val = (detail.l1_value !== null && detail.l1_value !== undefined && detail.l1_value !== '' && Number(detail.l1_value) > 0)
                                                     ? detail.l1_value
                                                     : (selectedEnquiry.fg_details?.length === 1 && selectedEnquiry.open_l1_value ? selectedEnquiry.open_l1_value : null);
+                                                const oldTranscon = detail.old_transcon_value || ((selectedEnquiry.fg_details?.length === 1 && selectedEnquiry.quote_value) ? selectedEnquiry.quote_value : null);
+                                                const oldL1 = detail.old_l1_value || ((selectedEnquiry.fg_details?.length === 1 && selectedEnquiry.open_l1_value) ? selectedEnquiry.open_l1_value : null);
                                                 return (
                                                     <tr key={detail.id || idx}>
                                                         <td className="ps-3 font-weight-semibold text-dark py-2 border-0" style={{ fontSize: '0.85rem' }}>{detail.fg_part_no}</td>
@@ -359,15 +378,61 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh }) => {
                                                         <td className="text-end font-weight-bold py-2 border-0" style={{ fontSize: '0.85rem' }}>{detail.qty}</td>
                                                         <td className="text-end font-weight-semibold text-dark py-2 border-0" style={{ fontSize: '0.85rem' }}>
                                                             {transconVal ? `₹${Number(transconVal).toLocaleString('en-IN')}` : '-'}
+                                                            {oldTranscon && Number(oldTranscon) > 0 && String(oldTranscon) !== String(transconVal) ? (
+                                                                <div className="text-muted small" style={{ fontSize: '0.72rem' }}>
+                                                                    Quoted: ₹{Number(oldTranscon).toLocaleString('en-IN')}
+                                                                </div>
+                                                            ) : null}
                                                         </td>
                                                         <td className="pe-3 text-end font-weight-semibold text-dark py-2 border-0" style={{ fontSize: '0.85rem' }}>
                                                             {l1Val ? `₹${Number(l1Val).toLocaleString('en-IN')}` : '-'}
+                                                            {oldL1 && Number(oldL1) > 0 && String(oldL1) !== String(l1Val) ? (
+                                                                <div className="text-muted small" style={{ fontSize: '0.72rem' }}>
+                                                                    L1: ₹{Number(oldL1).toLocaleString('en-IN')}
+                                                                </div>
+                                                            ) : null}
                                                         </td>
                                                     </tr>
                                                 );
                                             })
                                         )}
                                     </tbody>
+                                    {selectedEnquiry.fg_details?.length > 0 && (
+                                        <tfoot style={{ backgroundColor: 'rgba(154, 85, 255, 0.05)', borderTop: '2px solid rgba(154, 85, 255, 0.15)' }}>
+                                            <tr>
+                                                <td colSpan="2" className="ps-3 py-2 text-dark font-weight-bold" style={{ fontSize: '0.82rem' }}>
+                                                    Total ({selectedEnquiry.fg_details.length} Items)
+                                                </td>
+                                                <td className="text-end py-2 text-dark font-weight-bold" style={{ fontSize: '0.82rem' }}>
+                                                    {selectedEnquiry.fg_details.reduce((sum, d) => sum + (parseInt(d.qty) || 0), 0)}
+                                                </td>
+                                                <td className="text-end py-2 font-weight-bold" style={{ color: '#9a55ff', fontSize: '0.82rem' }}>
+                                                    {(() => {
+                                                        const total = selectedEnquiry.fg_details.reduce((sum, d) => {
+                                                            const tv = (d.transcon_value !== null && d.transcon_value !== undefined && d.transcon_value !== '' && Number(d.transcon_value) > 0)
+                                                                ? Number(d.transcon_value)
+                                                                : (selectedEnquiry.fg_details.length === 1 && selectedEnquiry.quote_value ? Number(selectedEnquiry.quote_value) : 0);
+                                                            const qty = parseInt(d.qty) || 1;
+                                                            return sum + (tv * (d.transcon_value ? (qty > 0 ? qty : 1) : 1));
+                                                        }, 0);
+                                                        return total > 0 ? `₹${total.toLocaleString('en-IN')}` : (selectedEnquiry.quote_value ? `₹${Number(selectedEnquiry.quote_value).toLocaleString('en-IN')}` : '-');
+                                                    })()}
+                                                </td>
+                                                <td className="pe-3 text-end py-2 font-weight-bold" style={{ color: '#07cdae', fontSize: '0.82rem' }}>
+                                                    {(() => {
+                                                        const total = selectedEnquiry.fg_details.reduce((sum, d) => {
+                                                            const lv = (d.l1_value !== null && d.l1_value !== undefined && d.l1_value !== '' && Number(d.l1_value) > 0)
+                                                                ? Number(d.l1_value)
+                                                                : (selectedEnquiry.fg_details.length === 1 && selectedEnquiry.open_l1_value ? Number(selectedEnquiry.open_l1_value) : 0);
+                                                            const qty = parseInt(d.qty) || 1;
+                                                            return sum + (lv * (d.l1_value ? (qty > 0 ? qty : 1) : 1));
+                                                        }, 0);
+                                                        return total > 0 ? `₹${total.toLocaleString('en-IN')}` : (selectedEnquiry.open_l1_value ? `₹${Number(selectedEnquiry.open_l1_value).toLocaleString('en-IN')}` : '-');
+                                                    })()}
+                                                </td>
+                                            </tr>
+                                        </tfoot>
+                                    )}
                                 </table>
                             </div>
                         </div>

@@ -9,6 +9,7 @@ import EnquiryTable from '../components/common/EnquiryTable';
 import { enquiryService } from '../services/enquiryService';
 import CreateEnquiryModal from '../components/enquiry/CreateEnquiryModal';
 import ViewEnquiryModal from '../components/enquiry/ViewEnquiryModal';
+import EditSalesModal from '../components/enquiry/EditSalesModal';
 import ExportButton from '../components/common/ExportButton';
 import ImportButton from '../components/common/ImportButton';
 import FilterPanel from '../components/common/FilterPanel';
@@ -45,6 +46,12 @@ const Enquiries = () => {
     const canCreate = !isViewOnly && (isRfqTracker || isSalesRep);
     const canDelete = !isViewOnly && (isSuperAdmin || isAdmin || isRfqTracker);
 
+    const canEditEnquiry = (enq) => {
+        if (isViewOnly) return false;
+        if (isRfqTracker || isSuperAdmin || isAdmin) return true;
+        if (isSalesRep && enq?.sales_rep?.id === user?.id) return true;
+        return false;
+    };
 
     const today = new Date().toISOString().split('T')[0];
 
@@ -62,6 +69,8 @@ const Enquiries = () => {
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [showViewModal, setShowViewModal] = useState(false);
     const [selectedEnquiry, setSelectedEnquiry] = useState(null);
+    const [showEditModal, setShowEditModal] = useState(false);
+    const [selectedEditEnquiry, setSelectedEditEnquiry] = useState(null);
 
     // Modals now manage their own state.
 
@@ -173,6 +182,17 @@ const Enquiries = () => {
             setSelectedEnquiry(detail);
         } catch (err) {
             showToast('Failed to load full enquiry details.', 'error');
+        }
+    };
+
+    const handleEditEnquiry = async (enquiry) => {
+        setSelectedEditEnquiry(enquiry);
+        setShowEditModal(true);
+        try {
+            const detail = await enquiryService.getById(enquiry.id);
+            setSelectedEditEnquiry(detail);
+        } catch (err) {
+            console.error('Failed to load full enquiry details for edit.', err);
         }
     };
 
@@ -296,6 +316,19 @@ const Enquiries = () => {
                                                 <circle cx="12" cy="12" r="3" />
                                             </svg>
                                         </button>
+                                        {canEditEnquiry(enq) && (
+                                            <button
+                                                className="btn btn-action-view rounded-circle shadow-sm"
+                                                style={{ background: 'rgba(154, 85, 255, 0.08)', color: '#9a55ff' }}
+                                                onClick={() => handleEditEnquiry(enq)}
+                                                title="Edit Enquiry Details"
+                                            >
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                                                    <path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                                                </svg>
+                                            </button>
+                                        )}
                                         {canDelete && (
                                             <button
                                                 className="btn btn-action-delete rounded-circle shadow-sm"
@@ -337,7 +370,33 @@ const Enquiries = () => {
                 onClose={() => setShowViewModal(false)} 
                 selectedEnquiry={selectedEnquiry} 
                 onRefresh={handleRefreshEnquiry}
+                canEdit={selectedEnquiry ? canEditEnquiry(selectedEnquiry) : false}
+                onEdit={() => {
+                    const enqToEdit = selectedEnquiry;
+                    setShowViewModal(false);
+                    handleEditEnquiry(enqToEdit);
+                }}
             />
+
+            {showEditModal && selectedEditEnquiry && (
+                <EditSalesModal 
+                    enq={selectedEditEnquiry} 
+                    show={showEditModal} 
+                    onClose={() => {
+                        setShowEditModal(false);
+                        setSelectedEditEnquiry(null);
+                    }} 
+                    onSuccess={() => {
+                        setShowEditModal(false);
+                        setSelectedEditEnquiry(null);
+                        fetchEnquiries();
+                    }} 
+                    onRefresh={fetchEnquiries}
+                    canEdit={true}
+                    viewOnly={false}
+                    title="Edit Enquiry Details"
+                />
+            )}
         </div>
     );
 };

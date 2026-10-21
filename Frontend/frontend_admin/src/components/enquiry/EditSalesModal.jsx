@@ -8,7 +8,7 @@ import DocumentsTab from './DocumentsTab';
 import AuditHistoryTab from './AuditHistoryTab';
 import ActivityFeedTab from './ActivityFeedTab';
 
-const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, viewOnly }) => {
+const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, viewOnly, title }) => {
     const { showToast } = useToast();
     const [activeTab, setActiveTab] = useState('details');
     
@@ -337,7 +337,7 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                             </div>
                             <div>
                                 <h5 className="modal-title font-weight-bold mb-0" style={{ letterSpacing: '0.5px' }}>
-                                    {canEdit && !viewOnly ? "Edit Sales Details" : "Sales Details Summary"}
+                                    {title || (canEdit && !viewOnly ? "Edit Sales Details" : "Sales Details Summary")}
                                 </h5>
                                 <span className="small text-white-50" style={{ fontSize: '0.85rem' }}>{enq.project_number} — {enq.project_name}</span>
                             </div>
