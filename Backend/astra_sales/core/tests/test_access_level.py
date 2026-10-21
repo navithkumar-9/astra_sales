@@ -241,3 +241,48 @@ class AccessLevelTests(TestCase):
         data = res.json()["data"]
         self.assertEqual(data["username"], "admin_test")
         self.assertEqual(data["access_level"], AccessLevelChoices.EDIT)
+
+    def test_edit_user_same_username_succeeds(self):
+        """PUT /api/users/<pk>/ with current username must succeed without duplicate error."""
+        self.client.force_authenticate(user=self.superadmin)
+        res = self.client.put(
+            f"/api/users/{self.admin.id}/",
+            {
+                "username": self.admin.username,
+                "name": "Updated Admin Name",
+                "role": RoleChoices.ADMIN,
+                "access_level": AccessLevelChoices.EDIT,
+                "is_active": True,
+            },
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertTrue(res.json()["success"])
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.name, "Updated Admin Name")
+
+    def test_edit_user_duplicate_username_fails(self):
+        """PUT /api/users/<pk>/ with an existing another user's username must fail with 400."""
+        self.client.force_authenticate(user=self.superadmin)
+        res = self.client.put(
+            f"/api/users/{self.admin.id}/",
+            {
+                "username": self.superadmin.username,
+                "name": "Duplicate Username Attempt",
+            },
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(res.json()["success"])
+        self.assertIn("username", res.json()["errors"])
+
+    def test_edit_user_patch_succeeds(self):
+        """PATCH /api/users/<pk>/ updates partial user fields successfully."""
+        self.client.force_authenticate(user=self.superadmin)
+        res = self.client.patch(
+            f"/api/users/{self.admin.id}/",
+            {
+                "name": "Partially Patched Admin",
+            },
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.name, "Partially Patched Admin")

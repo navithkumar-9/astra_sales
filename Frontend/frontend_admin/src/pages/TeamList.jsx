@@ -123,7 +123,10 @@ const TeamList = () => {
                 fetchMembers();
             }
         } catch (err) {
-            showToast(err.response?.data?.error || 'Failed to update member.', 'error');
+            const errData = err.response?.data;
+            const fieldError = errData?.errors ? Object.values(errData.errors).flat()[0] : null;
+            const msg = fieldError || errData?.message || errData?.error || 'Failed to update member.';
+            showToast(msg, 'error');
         }
     };
 

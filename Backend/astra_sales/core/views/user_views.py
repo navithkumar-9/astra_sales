@@ -1,3 +1,4 @@
+from django.core.exceptions import PermissionDenied
 from rest_framework import status, permissions
 from rest_framework.views import APIView
 from core.services.user_service import UserService, UserHasEnquiriesError
@@ -92,7 +93,16 @@ class UserDetailView(APIView):
             )
 
     def put(self, request, pk):
-        serializer = UserUpdateSerializer(data=request.data)
+        try:
+            target_user = UserService._get_user(pk)
+        except Exception as e:
+            return error_response(
+                message=str(e), status_code=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = UserUpdateSerializer(
+            instance=target_user, data=request.data, partial=True
+        )
         if serializer.is_valid():
             try:
                 user = UserService.update_user(
@@ -101,6 +111,10 @@ class UserDetailView(APIView):
                 response_serializer = UserSerializer(user)
                 return success_response(
                     data=response_serializer.data, message="User updated successfully."
+                )
+            except PermissionDenied as e:
+                return error_response(
+                    message=str(e), status_code=status.HTTP_403_FORBIDDEN
                 )
             except Exception as e:
                 return error_response(
@@ -111,6 +125,9 @@ class UserDetailView(APIView):
             errors=serializer.errors,
             status_code=status.HTTP_400_BAD_REQUEST,
         )
+
+    def patch(self, request, pk):
+        return self.put(request, pk)
 
 
     def delete(self, request, pk):

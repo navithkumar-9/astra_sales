@@ -23,11 +23,23 @@ class UserUpdateSerializer(serializers.ModelSerializer):
         model = User
         fields = ['username', 'name', 'role', 'is_active', 'access_level', 'password']
         extra_kwargs = {
-            'username': {'required': False},
+            'username': {'required': False, 'validators': []},
             'name': {'required': False},
             'role': {'required': False},
             'is_active': {'required': False},
             'access_level': {'required': False},
             'password': {'required': False},
         }
+
+    def validate_username(self, value):
+        if not value:
+            return value
+        value = value.strip().lower()
+        query = User.objects.filter(username=value)
+        if self.instance:
+            query = query.exclude(pk=self.instance.pk)
+        if query.exists():
+            raise serializers.ValidationError("User with this username already exists.")
+        return value
+
 
