@@ -191,9 +191,13 @@ class WorkflowEngine:
         if not user:
             return
 
-        # Superadmins and Admins have full access to edit and remove all fields
+        if getattr(user, 'access_level', None) == 'VIEW':
+            raise PermissionDenied("You have view-only access and cannot modify enquiry fields.")
+
+        # Superadmins and Admins with EDIT access have full access to edit and remove all fields
         if user.role in ['SUPERADMIN', 'ADMIN']:
             return
+
 
         current_status = enquiry.status
 

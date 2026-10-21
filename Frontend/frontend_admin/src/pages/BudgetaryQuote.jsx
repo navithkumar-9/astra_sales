@@ -16,7 +16,8 @@ const BudgetaryQuote = () => {
     const { showToast } = useToast();
 
     const userRole = user?.role || '';
-    const canEdit = hasPermission(userRole, PERMISSIONS.CAN_EDIT_SALES) || ['SUPERADMIN', 'ADMIN', 'RFQ_TRACKER'].includes(userRole);
+    const canEdit = (hasPermission(userRole, PERMISSIONS.CAN_EDIT_SALES) || ['SUPERADMIN', 'ADMIN', 'RFQ_TRACKER'].includes(userRole)) && user?.access_level !== 'VIEW';
+
 
     const [enquiries, setEnquiries] = useState([]);
     const [loading, setLoading] = useState(true);

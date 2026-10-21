@@ -29,6 +29,7 @@ const TeamList = () => {
         username: '',
         name: '',
         role: '',
+        access_level: 'EDIT',
         is_active: true,
         password: '',
     });
@@ -42,7 +43,7 @@ const TeamList = () => {
 
     const isSuperAdmin = user?.role === 'SUPERADMIN';
     const isAdmin = user?.role === 'ADMIN';
-    const canManage = isSuperAdmin || isAdmin;
+    const canManage = (isSuperAdmin || isAdmin) && user?.access_level !== 'VIEW';
 
     const fetchMembers = async () => {
         try {
@@ -70,7 +71,7 @@ const TeamList = () => {
             showToast('You do not have permission to view this page.', 'error');
             navigate('/dashboard');
         }
-    }, [user, navigate]);
+    }, [user, navigate, canManage]);
 
     // Reset page to 1 when filters change
     useEffect(() => {
@@ -92,6 +93,7 @@ const TeamList = () => {
             username: member.username,
             name: member.name || '',
             role: member.role,
+            access_level: member.access_level || (member.role === 'SALES_REP' ? 'VIEW' : 'EDIT'),
             is_active: member.is_active,
             password: '', // default empty
         });
@@ -107,6 +109,9 @@ const TeamList = () => {
                 role: editForm.role,
                 is_active: editForm.is_active,
             };
+            if (isSuperAdmin) {
+                payload.access_level = editForm.access_level;
+            }
             if (editForm.password) {
                 payload.password = editForm.password;
             }
@@ -121,6 +126,7 @@ const TeamList = () => {
             showToast(err.response?.data?.error || 'Failed to update member.', 'error');
         }
     };
+
 
     const fetchEligibleUsers = async (excludeId) => {
         try {
@@ -259,26 +265,29 @@ const TeamList = () => {
                     <h1 className="page-title h3 font-weight-bold mb-1" style={{ color: '#2a1b4e', letterSpacing: '-0.5px' }}>Team Members</h1>
                     <p className="page-subtitle text-muted mb-0" style={{ fontSize: '0.9rem' }}>Manage user accounts and role permissions</p>
                 </div>
-                <div className="d-flex align-items-center gap-2">
-                    <ImportButton 
-                        entity="users" 
-                        buttonText="Import Members" 
-                        onImportSuccess={fetchMembers} 
-                        style={{ borderRadius: '50rem', padding: '10px 24px' }}
-                    />
-                    <button 
-                        className="btn btn-gradient-primary d-flex align-items-center gap-2 border-0 shadow-sm rounded-pill px-4" 
-                        onClick={() => navigate('/create-member')}
-                        style={{ background: 'linear-gradient(135deg, #da8cff 0%, #9a55ff 100%)' }}
-                    >
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <line x1="12" y1="5" x2="12" y2="19" />
-                            <line x1="5" y1="12" x2="19" y2="12" />
-                        </svg>
-                        Add Member
-                    </button>
-                </div>
+                {user?.access_level !== 'VIEW' && (
+                    <div className="d-flex align-items-center gap-2">
+                        <ImportButton 
+                            entity="users" 
+                            buttonText="Import Members" 
+                            onImportSuccess={fetchMembers} 
+                            style={{ borderRadius: '50rem', padding: '10px 24px' }}
+                        />
+                        <button 
+                            className="btn btn-gradient-primary d-flex align-items-center gap-2 border-0 shadow-sm rounded-pill px-4" 
+                            onClick={() => navigate('/create-member')}
+                            style={{ background: 'linear-gradient(135deg, #da8cff 0%, #9a55ff 100%)' }}
+                        >
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <line x1="12" y1="5" x2="12" y2="19" />
+                                <line x1="5" y1="12" x2="19" y2="12" />
+                            </svg>
+                            Add Member
+                        </button>
+                    </div>
+                )}
             </div>
+
 
             {/* Filters and Search Bar */}
             <div className="row g-3 mb-4 align-items-center">
@@ -333,6 +342,7 @@ const TeamList = () => {
                                 <th className="text-uppercase text-secondary font-weight-bold">Member</th>
                                 <th className="text-uppercase text-secondary font-weight-bold">Username</th>
                                 <th className="text-uppercase text-secondary font-weight-bold">Role</th>
+                                <th className="text-uppercase text-secondary font-weight-bold">Access Level</th>
                                 <th className="text-uppercase text-secondary font-weight-bold">Status</th>
                                 <th className="text-uppercase text-secondary font-weight-bold">Joined</th>
                                 <th className="text-uppercase text-secondary font-weight-bold">Actions</th>
@@ -341,16 +351,16 @@ const TeamList = () => {
                         <tbody>
                             {members.length === 0 ? (
                                 <tr>
-                                    <td colSpan="6" className="text-center p-5 text-muted">
+                                    <td colSpan="7" className="text-center p-5 text-muted">
                                         No team members found.
                                     </td>
                                 </tr>
                             ) : (
                                 members.map((member) => {
                                     const avatar = getAvatarStyle(member.username);
-                                    const allowedToManage = isSuperAdmin 
+                                    const allowedToManage = (user?.access_level !== 'VIEW') && (isSuperAdmin 
                                         ? member.role !== 'SUPERADMIN' || member.id === user.id
-                                        : member.role !== 'SUPERADMIN' && member.role !== 'ADMIN';
+                                        : member.role !== 'SUPERADMIN' && member.role !== 'ADMIN');
 
                                     return (
                                         <tr key={member.id}>
@@ -377,6 +387,17 @@ const TeamList = () => {
                                                 <span className={`badge rounded-pill ${getRoleBadgeClass(member.role)} px-3 py-2`}>
                                                     {formatRoleName(member.role)}
                                                 </span>
+                                            </td>
+                                            <td className="align-middle">
+                                                {member.access_level === 'EDIT' ? (
+                                                    <span className="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3 py-2">
+                                                        ✏️ Edit Access
+                                                    </span>
+                                                ) : (
+                                                    <span className="badge rounded-pill bg-info-subtle text-primary border border-info-subtle px-3 py-2">
+                                                        👁️ View Only
+                                                    </span>
+                                                )}
                                             </td>
                                             <td className="align-middle">
                                                 <span className={`badge rounded-pill ${member.is_active ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'} px-3 py-2`}>
@@ -427,6 +448,7 @@ const TeamList = () => {
                                 })
                             )}
                         </tbody>
+
                     </table>
                 </div>
                 {totalCount > pageSize && (
@@ -497,7 +519,34 @@ const TeamList = () => {
                                     </select>
                                 </div>
                             )}
+                            {isSuperAdmin && (
+                                <div className="mb-3">
+                                    <label className="form-label font-weight-bold text-secondary">Access Privilege Level</label>
+                                    <div className="d-flex gap-2 mb-1">
+                                        <button
+                                            type="button"
+                                            className={`btn btn-sm flex-fill font-weight-semibold ${editForm.access_level === 'EDIT' ? 'btn-success text-white shadow-sm' : 'btn-outline-secondary'}`}
+                                            onClick={() => setEditForm({ ...editForm, access_level: 'EDIT' })}
+                                        >
+                                            ✏️ Edit Access (Full CRUD)
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className={`btn btn-sm flex-fill font-weight-semibold ${editForm.access_level === 'VIEW' ? 'btn-primary text-white shadow-sm' : 'btn-outline-secondary'}`}
+                                            onClick={() => setEditForm({ ...editForm, access_level: 'VIEW' })}
+                                        >
+                                            👁️ View Only Access
+                                        </button>
+                                    </div>
+                                    <small className="text-muted" style={{ fontSize: '0.78rem' }}>
+                                        {editForm.access_level === 'EDIT'
+                                            ? 'User can create, edit, update, and delete data according to their role privileges.'
+                                            : 'User has strictly read-only access across all pages. Creating and editing are blocked.'}
+                                    </small>
+                                </div>
+                            )}
                             <div className="mb-3">
+
                                 <label className="form-label font-weight-bold text-secondary">New Password (leave blank to keep current)</label>
                                 <input 
                                     type="password" 

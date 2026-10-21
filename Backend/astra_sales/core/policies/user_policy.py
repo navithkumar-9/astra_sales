@@ -1,6 +1,6 @@
 from django.core.exceptions import PermissionDenied
 
-from core.models.user import RoleChoices
+from core.models.user import RoleChoices, AccessLevelChoices
 
 
 class UserAuthorizationPolicy:
@@ -18,6 +18,9 @@ class UserAuthorizationPolicy:
     }
 
     def assert_can_create(self, creator, role):
+        if getattr(creator, "access_level", None) == AccessLevelChoices.VIEW:
+            raise PermissionDenied("Users with view-only access cannot create users.")
+
         allowed_roles = self.manageable_roles_by_creator.get(creator.role)
         if not allowed_roles:
             raise PermissionDenied("You do not have permission to create users.")
@@ -36,6 +39,12 @@ class UserAuthorizationPolicy:
             raise PermissionDenied("You do not have permission to list users.")
 
     def assert_can_update(self, requestor, target_user, data):
+        if getattr(requestor, "access_level", None) == AccessLevelChoices.VIEW:
+            raise PermissionDenied("Users with view-only access cannot update users.")
+
+        if "access_level" in data and requestor.role != RoleChoices.SUPERADMIN:
+            raise PermissionDenied("Only Superadmin can change user access level.")
+
         if requestor.role == RoleChoices.SUPERADMIN:
             if target_user.role == RoleChoices.SUPERADMIN and requestor.pk != target_user.pk:
                 raise PermissionDenied("You cannot update another Superadmin.")
@@ -48,6 +57,9 @@ class UserAuthorizationPolicy:
         raise PermissionDenied("You do not have permission to update users.")
 
     def assert_can_delete(self, requestor, target_user):
+        if getattr(requestor, "access_level", None) == AccessLevelChoices.VIEW:
+            raise PermissionDenied("Users with view-only access cannot delete users.")
+
         if requestor.pk == target_user.pk:
             raise ValueError("You cannot delete yourself.")
 
@@ -84,3 +96,4 @@ class UserAuthorizationPolicy:
 
         if requested_role == RoleChoices.SUPERADMIN:
             raise PermissionDenied("You cannot elevate users to Superadmin.")
+

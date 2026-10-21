@@ -20,7 +20,8 @@ const SalesToQuote = () => {
     const isAdmin = user?.role === 'ADMIN';
     const isRfqTracker = user?.role === 'RFQ_TRACKER';
     const isSalesRep = user?.role === 'SALES_REP';
-    const canEdit = isRfqTracker || isSalesRep; // RFQ trackers can edit, Admins/Superadmins only view
+    const canEdit = (isRfqTracker || isSalesRep) && user?.access_level !== 'VIEW'; // RFQ trackers and edit-enabled Sales Reps can edit
+
 
     const [enquiries, setEnquiries] = useState([]);
     const [loading, setLoading] = useState(true);

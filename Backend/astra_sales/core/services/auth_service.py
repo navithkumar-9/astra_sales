@@ -16,6 +16,7 @@ class AuthService:
 
         refresh = RefreshToken.for_user(user)
         refresh['role'] = user.role
+        refresh['access_level'] = user.access_level
         record_login_attempt(True)
         
         return {
@@ -25,6 +26,8 @@ class AuthService:
                 'id': user.id,
                 'username': user.username,
                 'role': user.role,
+                'access_level': user.access_level,
                 'name': user.name,
             }
         }, None
+

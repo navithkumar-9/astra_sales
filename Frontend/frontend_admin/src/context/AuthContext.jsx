@@ -27,6 +27,7 @@ export const AuthProvider = ({ children }) => {
                             ...profileData,
                             role: profileData.role || prev?.role,
                             username: profileData.username || prev?.username,
+                            access_level: profileData.access_level || prev?.access_level || (profileData.role === 'SALES_REP' ? 'VIEW' : 'EDIT'),
                         };
                         localStorage.setItem('admin_user', JSON.stringify(updated));
                         return updated;
@@ -54,10 +55,14 @@ export const AuthProvider = ({ children }) => {
     }, []);
 
     const login = (userData, tokenData) => {
+        const enrichedUser = {
+            ...userData,
+            access_level: userData?.access_level || (userData?.role === 'SALES_REP' ? 'VIEW' : 'EDIT'),
+        };
         setCachedToken(tokenData?.access || null);
-        setUser(userData);
+        setUser(enrichedUser);
         setTokens(tokenData);
-        localStorage.setItem('admin_user', JSON.stringify(userData));
+        localStorage.setItem('admin_user', JSON.stringify(enrichedUser));
         localStorage.setItem('admin_tokens', JSON.stringify(tokenData));
     };
 
@@ -77,13 +82,24 @@ export const AuthProvider = ({ children }) => {
         }
     };
 
-    const authValue = useMemo(() => ({ user, tokens, login, logout }), [user, tokens]);
+    const canEdit = user?.access_level === 'EDIT';
+    const isViewOnly = user?.access_level === 'VIEW';
+
+    const authValue = useMemo(() => ({
+        user,
+        tokens,
+        login,
+        logout,
+        canEdit,
+        isViewOnly,
+    }), [user, tokens, canEdit, isViewOnly]);
 
     return (
         <AuthContext.Provider value={authValue}>
             {children}
         </AuthContext.Provider>
     );
+
 };
 
 export const useAuth = () => useContext(AuthContext);

@@ -482,8 +482,9 @@ const Sidebar = () => {
                             {displayName}
                         </span>
                         <span className="sidebar-profile-role">
-                            {user?.role || 'MEMBER'}
+                            {user?.role || 'MEMBER'}{user?.access_level === 'VIEW' ? ' (View Only)' : ''}
                         </span>
+
                     </div>
                 </div>
                 <button

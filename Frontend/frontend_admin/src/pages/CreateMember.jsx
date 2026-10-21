@@ -60,6 +60,7 @@ const CreateMember = () => {
         username: '',
         name: '',
         role: 'ADMIN',
+        access_level: 'EDIT',
         password: '',
     });
     const [showPassword, setShowPassword] = useState(false);
@@ -68,6 +69,17 @@ const CreateMember = () => {
     const isSuperAdmin = user?.role === 'SUPERADMIN';
     const isAdmin = user?.role === 'ADMIN';
     const canManage = isSuperAdmin || isAdmin;
+
+    const handleRoleSelect = (roleKey) => {
+        // Sales Reps default to VIEW access; Admins and RFQ Trackers default to EDIT access
+        const defaultAccess = roleKey === 'SALES_REP' ? 'VIEW' : 'EDIT';
+        setForm(prev => ({
+            ...prev,
+            role: roleKey,
+            access_level: defaultAccess,
+        }));
+    };
+
 
     useEffect(() => {
         if (!canManage) {
@@ -212,7 +224,7 @@ const CreateMember = () => {
                                                             transition: 'all 0.2s ease',
                                                             boxShadow: isSelected ? `0 4px 12px ${rInfo.border}` : 'none'
                                                         }}
-                                                        onClick={() => setForm({ ...form, role: roleKey })}
+                                                        onClick={() => handleRoleSelect(roleKey)}
                                                     >
                                                         <div className="d-flex align-items-center justify-content-center mb-2">
                                                             <span
@@ -237,11 +249,78 @@ const CreateMember = () => {
                                     </div>
                                 </div>
 
+                                {/* Access Level Section */}
+                                <div className="mb-4">
+                                    <div className="d-flex justify-content-between align-items-center mb-3">
+                                        <div className="text-secondary small font-weight-bold text-uppercase" style={{ letterSpacing: '0.6px', fontSize: '0.75rem' }}>
+                                            3. Access Privilege Level
+                                        </div>
+                                        <span className="badge bg-light text-secondary border small">
+                                            {form.role === 'SALES_REP' ? 'Defaults to View for Sales Rep' : 'Defaults to Edit'}
+                                        </span>
+                                    </div>
+                                    <div className="row g-3">
+                                        {/* Edit Access Card */}
+                                        <div className="col-md-6">
+                                            <div
+                                                className="p-3 cursor-pointer h-100"
+                                                style={{
+                                                    borderRadius: '12px',
+                                                    border: form.access_level === 'EDIT' ? '2px solid #10b981' : '1px solid #e5e7eb',
+                                                    backgroundColor: form.access_level === 'EDIT' ? '#ecfdf5' : '#ffffff',
+                                                    transition: 'all 0.2s ease',
+                                                    boxShadow: form.access_level === 'EDIT' ? '0 4px 12px rgba(16, 185, 129, 0.15)' : 'none'
+                                                }}
+                                                onClick={() => setForm({ ...form, access_level: 'EDIT' })}
+                                            >
+                                                <div className="d-flex justify-content-between align-items-center mb-1">
+                                                    <span className="font-weight-bold" style={{ color: form.access_level === 'EDIT' ? '#047857' : '#374151', fontSize: '0.95rem' }}>
+                                                        ✏️ Edit Access (Full CRUD)
+                                                    </span>
+                                                    {form.access_level === 'EDIT' && (
+                                                        <span className="badge rounded-pill bg-success text-white" style={{ fontSize: '0.65rem' }}>Active</span>
+                                                    )}
+                                                </div>
+                                                <p className="text-muted small mb-0" style={{ fontSize: '0.8rem', lineHeight: 1.4 }}>
+                                                    User can create, edit, update and delete data according to their role privileges.
+                                                </p>
+                                            </div>
+                                        </div>
+                                        {/* View Access Card */}
+                                        <div className="col-md-6">
+                                            <div
+                                                className="p-3 cursor-pointer h-100"
+                                                style={{
+                                                    borderRadius: '12px',
+                                                    border: form.access_level === 'VIEW' ? '2px solid #6366f1' : '1px solid #e5e7eb',
+                                                    backgroundColor: form.access_level === 'VIEW' ? '#eef2ff' : '#ffffff',
+                                                    transition: 'all 0.2s ease',
+                                                    boxShadow: form.access_level === 'VIEW' ? '0 4px 12px rgba(99, 102, 241, 0.15)' : 'none'
+                                                }}
+                                                onClick={() => setForm({ ...form, access_level: 'VIEW' })}
+                                            >
+                                                <div className="d-flex justify-content-between align-items-center mb-1">
+                                                    <span className="font-weight-bold" style={{ color: form.access_level === 'VIEW' ? '#4338ca' : '#374151', fontSize: '0.95rem' }}>
+                                                        👁️ View Access (Read-Only)
+                                                    </span>
+                                                    {form.access_level === 'VIEW' && (
+                                                        <span className="badge rounded-pill bg-primary text-white" style={{ fontSize: '0.65rem' }}>Active</span>
+                                                    )}
+                                                </div>
+                                                <p className="text-muted small mb-0" style={{ fontSize: '0.8rem', lineHeight: 1.4 }}>
+                                                    User can strictly view pages and reports. All creating, editing, and deleting are blocked.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
                                 {/* Security Section */}
                                 <div className="mb-4">
                                     <div className="text-secondary small font-weight-bold text-uppercase mb-3" style={{ letterSpacing: '0.6px', fontSize: '0.75rem' }}>
-                                        3. Password Security
+                                        4. Password Security
                                     </div>
+
                                     <div className="row">
                                         <div className="col-md-12">
                                             <label className="form-label font-weight-semibold text-secondary small uppercase" style={{ letterSpacing: '0.4px' }}>
@@ -331,7 +410,25 @@ const CreateMember = () => {
                                 Granted Access & Capabilities
                             </h6>
 
+                            <div className="d-flex align-items-center justify-content-between p-3 bg-white rounded-lg shadow-sm mb-3 border">
+                                <div className="d-flex align-items-center gap-2">
+                                    <span style={{ fontSize: '1.2rem' }}>{form.access_level === 'EDIT' ? '✏️' : '👁️'}</span>
+                                    <div>
+                                        <div className="font-weight-bold small text-dark">
+                                            {form.access_level === 'EDIT' ? 'Edit Access Mode' : 'View-Only Access Mode'}
+                                        </div>
+                                        <div className="text-muted" style={{ fontSize: '0.75rem' }}>
+                                            {form.access_level === 'EDIT' ? 'Allowed full CRUD according to role' : 'Restricted to read-only viewing'}
+                                        </div>
+                                    </div>
+                                </div>
+                                <span className={`badge ${form.access_level === 'EDIT' ? 'bg-success' : 'bg-primary'}`}>
+                                    {form.access_level === 'EDIT' ? 'Full CRUD' : 'Read-Only'}
+                                </span>
+                            </div>
+
                             <div className="d-flex flex-column gap-2 mb-4">
+
                                 {selectedRoleInfo.permissions.map((perm, idx) => (
                                     <div key={idx} className="d-flex align-items-start gap-2 bg-white p-3 rounded-lg shadow-sm border-0">
                                         <span className="text-success font-weight-bold">✓</span>

@@ -57,6 +57,7 @@ class UserListView(APIView):
                     password=serializer.validated_data["password"],
                     role=serializer.validated_data["role"],
                     name=serializer.validated_data.get("name", ""),
+                    access_level=serializer.validated_data.get("access_level"),
                 )
                 response_serializer = UserSerializer(user)
                 return success_response(
@@ -78,6 +79,18 @@ class UserListView(APIView):
 class UserDetailView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    def get(self, request, pk):
+        try:
+            user = UserService.get_user(requestor=request.user, user_id=pk)
+            serializer = UserSerializer(user)
+            return success_response(
+                data=serializer.data, message="User retrieved successfully."
+            )
+        except Exception as e:
+            return error_response(
+                message=str(e), status_code=status.HTTP_404_NOT_FOUND
+            )
+
     def put(self, request, pk):
         serializer = UserUpdateSerializer(data=request.data)
         if serializer.is_valid():
@@ -98,6 +111,7 @@ class UserDetailView(APIView):
             errors=serializer.errors,
             status_code=status.HTTP_400_BAD_REQUEST,
         )
+
 
     def delete(self, request, pk):
         try:

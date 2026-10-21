@@ -19,7 +19,8 @@ const Lost = () => {
     const isAdmin = user?.role === 'ADMIN';
     const isRfqTracker = user?.role === 'RFQ_TRACKER';
     const isSalesRep = user?.role === 'SALES_REP';
-    const canEdit = isRfqTracker || isSalesRep;
+    const canEdit = (isRfqTracker || isSalesRep) && user?.access_level !== 'VIEW';
+
 
     const [enquiries, setEnquiries] = useState([]);
     const [loading, setLoading] = useState(true);

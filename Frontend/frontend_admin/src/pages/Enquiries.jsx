@@ -41,8 +41,10 @@ const Enquiries = () => {
     const isAdmin = user?.role === 'ADMIN';
     const isRfqTracker = user?.role === 'RFQ_TRACKER';
     const isSalesRep = user?.role === 'SALES_REP';
-    const canCreate = isRfqTracker || isSalesRep;
-    const canDelete = isSuperAdmin || isAdmin || isRfqTracker;
+    const isViewOnly = user?.access_level === 'VIEW';
+    const canCreate = !isViewOnly && (isRfqTracker || isSalesRep);
+    const canDelete = !isViewOnly && (isSuperAdmin || isAdmin || isRfqTracker);
+
 
     const today = new Date().toISOString().split('T')[0];
 

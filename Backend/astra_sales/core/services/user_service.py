@@ -1,7 +1,7 @@
 from django.db import transaction
 from django.db.models import ProtectedError
 
-from core.models.user import User, RoleChoices
+from core.models.user import User, RoleChoices, AccessLevelChoices
 from core.models.enquiry import Enquiry
 from core.metrics import record_user_operation
 from core.policies import UserAuthorizationPolicy
@@ -24,16 +24,23 @@ class UserService:
     policy = UserAuthorizationPolicy()
 
     @classmethod
-    def create_user(cls, creator, username, password, role, name=""):
+    def create_user(cls, creator, username, password, role, name="", access_level=None):
         try:
             cls.policy.assert_can_create(creator, role)
             cls._assert_username_available(username)
+
+            if not access_level:
+                if role == RoleChoices.SALES_REP:
+                    access_level = AccessLevelChoices.VIEW
+                else:
+                    access_level = AccessLevelChoices.EDIT
 
             user = User.objects.create_user(
                 username=username,
                 password=password,
                 role=role,
                 name=name,
+                access_level=access_level,
             )
             record_user_operation("create", True)
             refresh_enquiry_caches_after_commit()
@@ -41,6 +48,7 @@ class UserService:
         except Exception:
             record_user_operation("create", False)
             raise
+
 
     @classmethod
     def list_users(
@@ -162,6 +170,19 @@ class UserService:
             record_user_operation("deactivate", False)
             raise
 
+    @classmethod
+    def get_user(cls, requestor, user_id):
+        cls.policy.assert_can_list(requestor)
+        target_user = cls._get_user(user_id)
+        if requestor.role not in (RoleChoices.SUPERADMIN, RoleChoices.ADMIN):
+            if target_user.pk != requestor.pk and target_user.role != RoleChoices.SALES_REP:
+                from django.core.exceptions import PermissionDenied
+                raise PermissionDenied("You do not have permission to view this user.")
+        elif requestor.role == RoleChoices.ADMIN and target_user.role == RoleChoices.SUPERADMIN:
+            from django.core.exceptions import PermissionDenied
+            raise PermissionDenied("Admin cannot view Superadmin details.")
+        return target_user
+
     @staticmethod
     def _get_user(user_id):
         try:
@@ -189,8 +210,12 @@ class UserService:
         if "role" in data:
             target_user.role = data["role"]
 
+        if "access_level" in data:
+            target_user.access_level = data["access_level"]
+
         if "is_active" in data:
             target_user.is_active = data["is_active"]
 
         if data.get("password"):
             target_user.set_password(data["password"])
+

@@ -15,7 +15,8 @@ const Settings = () => {
 
     const isSuperAdmin = user?.role === 'SUPERADMIN';
     const isAdmin = user?.role === 'ADMIN';
-    const canManage = isSuperAdmin || isAdmin;
+    const canManage = (isSuperAdmin || isAdmin) && user?.access_level !== 'VIEW';
+
 
     const tabs = useMemo(() => [
         { id: 'sbu', label: 'SBU', endpoint: '/sbus/', field: 'name', displayField: 'SBU Name', cacheKey: 'sbus' },
