@@ -19,7 +19,13 @@ const OpenL1 = () => {
     const isAdmin = user?.role === 'ADMIN';
     const isRfqTracker = user?.role === 'RFQ_TRACKER';
     const isSalesRep = user?.role === 'SALES_REP';
-    const canEdit = (isRfqTracker || isSalesRep) && user?.access_level !== 'VIEW';
+    const isViewOnly = user?.access_level === 'VIEW';
+    const canEditEnquiry = (enq) => {
+        if (isViewOnly) return false;
+        if (isRfqTracker || isSuperAdmin || isAdmin) return true;
+        if (isSalesRep && enq?.sales_rep?.id === user?.id) return true;
+        return false;
+    };
 
 
     const [enquiries, setEnquiries] = useState([]);
@@ -73,10 +79,16 @@ const OpenL1 = () => {
         return () => clearTimeout(delayDebounce);
     }, [page, pageSize, filters, sortField, sortDirection]);
 
-    const handleActionClick = (enq, viewOnlyMode = false) => {
+    const handleActionClick = async (enq, viewOnlyMode = false) => {
         setSelectedEnq(enq);
         setViewOnly(viewOnlyMode);
         setShowModal(true);
+        try {
+            const detail = await enquiryService.getById(enq.id);
+            setSelectedEnq(detail);
+        } catch (err) {
+            console.error('Failed to load full enquiry details.', err);
+        }
     };
 
     return (
@@ -144,7 +156,7 @@ const OpenL1 = () => {
                                         <circle cx="12" cy="12" r="3" />
                                     </svg>
                                 </button>
-                                {canEdit && (
+                                {canEditEnquiry(enq) && (
                                     <button
                                         className="btn btn-action-view rounded-circle shadow-sm"
                                         style={{ background: 'rgba(154, 85, 255, 0.08)', color: '#9a55ff' }}
@@ -185,7 +197,7 @@ const OpenL1 = () => {
                         fetchEnquiries();
                     }}
                     onRefresh={fetchEnquiries} 
-                    canEdit={canEdit} 
+                    canEdit={canEditEnquiry(selectedEnq)} 
                     viewOnly={viewOnly} 
                 />
             )}
