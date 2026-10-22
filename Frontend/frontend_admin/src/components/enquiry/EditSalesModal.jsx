@@ -1,5 +1,5 @@
 /* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useToast } from '../../context/ToastContext';
 import { enquiryService } from '../../services/enquiryService';
 import { userService } from '../../services/userService';
@@ -7,6 +7,39 @@ import { masterDataService } from '../../services/masterDataService';
 import DocumentsTab from './DocumentsTab';
 import AuditHistoryTab from './AuditHistoryTab';
 import ActivityFeedTab from './ActivityFeedTab';
+
+// Helper to initialize FG Details with transcon/L1 values and historical badges
+const mapFgDetails = (list, enquiryObj = {}) => (list || []).map(fg => {
+    let tv = fg.transcon_value !== null && fg.transcon_value !== undefined && fg.transcon_value !== '' && Number(fg.transcon_value) > 0 ? fg.transcon_value : '';
+    let lv = fg.l1_value !== null && fg.l1_value !== undefined && fg.l1_value !== '' && Number(fg.l1_value) > 0 ? fg.l1_value : '';
+
+    if (!tv && enquiryObj.quote_value && Number(enquiryObj.quote_value) > 0) {
+        tv = enquiryObj.quote_value;
+    }
+    if (!lv && enquiryObj.open_l1_value && Number(enquiryObj.open_l1_value) > 0) {
+        lv = enquiryObj.open_l1_value;
+    }
+
+    const oldTv = (fg.transcon_value && Number(fg.transcon_value) > 0)
+        ? fg.transcon_value
+        : (enquiryObj.quote_value && Number(enquiryObj.quote_value) > 0
+            ? enquiryObj.quote_value
+            : (tv || ''));
+
+    const oldLv = (fg.l1_value && Number(fg.l1_value) > 0)
+        ? fg.l1_value
+        : (enquiryObj.open_l1_value && Number(enquiryObj.open_l1_value) > 0
+            ? enquiryObj.open_l1_value
+            : (lv || ''));
+
+    return {
+        ...fg,
+        transcon_value: tv,
+        l1_value: lv,
+        old_transcon_value: oldTv,
+        old_l1_value: oldLv,
+    };
+});
 
 const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, viewOnly, title }) => {
     const { showToast } = useToast();
@@ -61,17 +94,22 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
     // FG Details state for transcon/L1 value editing
     const [fgDetails, setFgDetails] = useState([]);
 
-    const [lastOpenedId, setLastOpenedId] = useState(null);
+    const prevEnqRef = useRef(null);
 
     useEffect(() => {
         if (enq && show) {
-            const isNewOpen = !lastOpenedId || lastOpenedId !== enq.id;
-            if (isNewOpen) {
-                setLastOpenedId(enq.id);
+            const isNewEnquiry = prevEnqRef.current?.id !== enq.id;
+            const isEnquiryUpdated = prevEnqRef.current !== enq;
+
+            if (isNewEnquiry) {
                 setActiveTab('details');
                 setRfqFile(null);
                 setPoFile(null);
-                
+            }
+
+            if (isEnquiryUpdated) {
+                prevEnqRef.current = enq;
+
                 // Core
                 setSelectedCustomer(enq.customer?.id || '');
                 setSelectedSbu(enq.sbu?.id || '');
@@ -107,51 +145,16 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                 setClarificationFromCs(enq.clarification_from_cs || '');
                 setRemarks(enq.remarks || '');
 
-                // Initialize FG Details with transcon/L1 values
-                const mapFg = (list) => (list || []).map(fg => {
-                    let tv = fg.transcon_value !== null && fg.transcon_value !== undefined && fg.transcon_value !== '' && Number(fg.transcon_value) > 0 ? fg.transcon_value : '';
-                    let lv = fg.l1_value !== null && fg.l1_value !== undefined && fg.l1_value !== '' && Number(fg.l1_value) > 0 ? fg.l1_value : '';
-                    if (!tv && (list || []).length === 1 && enq.quote_value) {
-                        tv = enq.quote_value;
-                    }
-                    if (!lv && (list || []).length === 1 && enq.open_l1_value) {
-                        lv = enq.open_l1_value;
-                    }
-                    return {
-                        ...fg,
-                        transcon_value: tv,
-                        l1_value: lv,
-                        old_transcon_value: tv || ((list || []).length === 1 && enq.quote_value ? enq.quote_value : ''),
-                        old_l1_value: lv || ((list || []).length === 1 && enq.open_l1_value ? enq.open_l1_value : ''),
-                    };
-                });
-                setFgDetails(mapFg(enq.fg_details));
+                setFgDetails(mapFgDetails(enq.fg_details, enq));
             } else if (fgDetails.length === 0 && (enq.fg_details || []).length > 0) {
-                const mapFg = (list) => (list || []).map(fg => {
-                    let tv = fg.transcon_value !== null && fg.transcon_value !== undefined && fg.transcon_value !== '' && Number(fg.transcon_value) > 0 ? fg.transcon_value : '';
-                    let lv = fg.l1_value !== null && fg.l1_value !== undefined && fg.l1_value !== '' && Number(fg.l1_value) > 0 ? fg.l1_value : '';
-                    if (!tv && (list || []).length === 1 && enq.quote_value) {
-                        tv = enq.quote_value;
-                    }
-                    if (!lv && (list || []).length === 1 && enq.open_l1_value) {
-                        lv = enq.open_l1_value;
-                    }
-                    return {
-                        ...fg,
-                        transcon_value: tv,
-                        l1_value: lv,
-                        old_transcon_value: tv || ((list || []).length === 1 && enq.quote_value ? enq.quote_value : ''),
-                        old_l1_value: lv || ((list || []).length === 1 && enq.open_l1_value ? enq.open_l1_value : ''),
-                    };
-                });
-                setFgDetails(mapFg(enq.fg_details));
+                setFgDetails(mapFgDetails(enq.fg_details, enq));
             }
 
             fetchMasterData();
         } else if (!show) {
-            setLastOpenedId(null);
+            prevEnqRef.current = null;
         }
-    }, [enq, show, lastOpenedId]);
+    }, [enq, show]);
 
     const fetchMasterData = async () => {
         try {
@@ -720,11 +723,14 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                                                 disabled={!canEdit || viewOnly}
                                                                 placeholder="0.00"
                                                             />
-                                                            {detail.old_transcon_value && Number(detail.old_transcon_value) > 0 ? (
-                                                                <div className="text-muted text-center mt-1 font-weight-medium" style={{ fontSize: '0.72rem' }} title="Original Quoted Value">
-                                                                    Quoted: ₹{Number(detail.old_transcon_value).toLocaleString('en-IN')}
-                                                                </div>
-                                                            ) : null}
+                                                            {(() => {
+                                                                const val = detail.old_transcon_value || detail.transcon_value || quoteValue;
+                                                                return val && Number(val) > 0 ? (
+                                                                    <div className="text-muted text-center mt-1 font-weight-medium" style={{ fontSize: '0.72rem' }} title="Original Quoted Value">
+                                                                        Quoted: ₹{Number(val).toLocaleString('en-IN')}
+                                                                    </div>
+                                                                ) : null;
+                                                            })()}
                                                         </td>
                                                         <td className="text-center py-1 border-0">
                                                              <div className="d-flex gap-1 justify-content-center">
@@ -760,11 +766,14 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                                                 disabled={!canEdit || viewOnly}
                                                                 placeholder="0.00"
                                                             />
-                                                            {detail.old_l1_value && Number(detail.old_l1_value) > 0 ? (
-                                                                <div className="text-muted text-center mt-1 font-weight-medium" style={{ fontSize: '0.72rem' }} title="Original Open-L1 Value">
-                                                                    L1: ₹{Number(detail.old_l1_value).toLocaleString('en-IN')}
-                                                                </div>
-                                                            ) : null}
+                                                            {(() => {
+                                                                const val = detail.old_l1_value || detail.l1_value || openL1Value;
+                                                                return val && Number(val) > 0 ? (
+                                                                    <div className="text-muted text-center mt-1 font-weight-medium" style={{ fontSize: '0.72rem' }} title="Original Open-L1 Value">
+                                                                        L1: ₹{Number(val).toLocaleString('en-IN')}
+                                                                    </div>
+                                                                ) : null;
+                                                            })()}
                                                         </td>
                                                         <td className="text-center pe-3 py-1 border-0">
                                                             <div className="d-flex gap-1 justify-content-center">

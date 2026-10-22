@@ -93,7 +93,7 @@ class CSVExportStrategy(BaseExportStrategy):
                     enquiry.division.name if enquiry.division else "",
                     enquiry.rfq_type.name if enquiry.rfq_type else "",
                     enquiry.fg_type.fg_type if enquiry.fg_type else "",
-                    enquiry.sales_rep.name if enquiry.sales_rep else "",
+                    (enquiry.sales_rep.name or enquiry.sales_rep.username) if enquiry.sales_rep else "",
                     enquiry.status or "",
                     str(enquiry.rfq_date) if enquiry.rfq_date else "",
                     str(enquiry.rfq_due_date) if enquiry.rfq_due_date else "",

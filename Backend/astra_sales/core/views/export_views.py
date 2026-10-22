@@ -27,7 +27,7 @@ def streaming_export(queryset):
     yield b'\xef\xbb\xbf'
     
     headers = [
-        "Project Number", "RFQ No", "Project Name", "Customer Name", "SBU", "Division", "RFQ Type", "Status", "RFQ Date", "RFQ Due Date", 
+        "Project Number", "RFQ No", "Project Name", "Customer Name", "SBU", "Division", "RFQ Type", "Sales Rep", "Status", "RFQ Date", "RFQ Due Date", 
         "RFQ Aging", "Clarification To CS", "Clarification From CS", "Remarks / Description", 
         "Expected Date of Engineering", "Actual Date of Engineering", "Engineering Remarks", 
         "Expected Date of Costing", "Actual Date of Costing", "Costing Remarks", 
@@ -36,7 +36,7 @@ def streaming_export(queryset):
     ]
     yield writer.writerow(headers).encode('utf-8')
     
-    optimized_qs = queryset.select_related('customer', 'sbu', 'division', 'rfq_type').prefetch_related('fg_details')
+    optimized_qs = queryset.select_related('customer', 'sbu', 'division', 'rfq_type', 'sales_rep').prefetch_related('fg_details')
     
     # Keyset pagination (id > last_id) provides O(1) constant index seek time per chunk
     chunk_size = 500
@@ -52,6 +52,7 @@ def streaming_export(queryset):
                 for fg in enquiry.fg_details.all()
             ])
             
+            sales_rep_name = (enquiry.sales_rep.name or enquiry.sales_rep.username) if enquiry.sales_rep else ""
             row = [
                 enquiry.project_number or "",
                 enquiry.rfq_no or "",
@@ -60,6 +61,7 @@ def streaming_export(queryset):
                 enquiry.sbu.name if enquiry.sbu else "",
                 enquiry.division.name if enquiry.division else "",
                 enquiry.rfq_type.name if enquiry.rfq_type else "",
+                sales_rep_name,
                 enquiry.status,
                 str(enquiry.rfq_date) if enquiry.rfq_date else "",
                 str(enquiry.rfq_due_date) if enquiry.rfq_due_date else "",

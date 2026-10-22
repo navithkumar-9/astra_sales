@@ -90,10 +90,12 @@ class CSVExportStrategyTest(TestCase):
             headers = next(reader)
             self.assertEqual(headers[0], "Project Number")
             self.assertEqual(headers[1], "RFQ No")
+            self.assertEqual(headers[8], "Sales Rep")
             
             row = next(reader)
             self.assertEqual(row[0], self.enquiry.project_number)
             self.assertEqual(row[1], self.enquiry.rfq_no)
+            self.assertEqual(row[8], self.user.username)
 
         # Cleanup
         storage.delete(completed_path)
@@ -199,6 +201,39 @@ class ExportJobAPITestCase(APITestCase):
         content_26 = b"".join(res_26.streaming_content).decode('utf-8')
         self.assertIn('PRJ-FY-2026', content_26)
         self.assertNotIn('PRJ-FY-2025', content_26)
+
+    def test_export_includes_sales_rep_field(self):
+        cust = Customer.objects.create(name='Rep Cust')
+        sbu = SBU.objects.create(name='Rep SBU')
+        div = Division.objects.create(name='Rep Div')
+        rfq = RFQ.objects.create(name='Rep RFQ')
+        fg = FG.objects.create(fg_type='Rep FG')
+        rep = User.objects.create_user(username='john_rep', name='John Sales', role='SALES_REP')
+
+        Enquiry.objects.create(
+            project_number='PRJ-REP-1',
+            rfq_date=timezone.now().date(),
+            rfq_no='RFQ-REP-1',
+            customer=cust,
+            sbu=sbu,
+            project_name='Project Rep',
+            division=div,
+            rfq_due_date=timezone.now().date(),
+            rfq_due_time=timezone.now().time(),
+            rfq_assign_date=timezone.now().date(),
+            rfq_type=rfq,
+            fg_type=fg,
+            sales_rep=rep
+        )
+
+        url = reverse('exports_list_create')
+        res = self.client.post(url, {'format': 'csv', 'filters': {}}, format='json')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        content = b"".join(res.streaming_content).decode('utf-8')
+        lines = [l for l in content.splitlines() if l.strip()]
+        header_line = lines[0]
+        self.assertIn('Sales Rep', header_line)
+        self.assertIn('John Sales', content)
 
 
 class ExportCeleryTaskTestCase(TestCase):
