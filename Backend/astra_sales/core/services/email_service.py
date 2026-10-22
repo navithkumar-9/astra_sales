@@ -22,12 +22,15 @@ from core.models.mail import Mail
 from core.services.dashboard_service import DashboardService
 from core.services.cache_service import CacheService
 from core.services.template_service import TemplateService
+from core.models.enquiry import Enquiry
+from core.services.financial_year_service import FinancialYearService
+from core.models.mail_cc import MailCC
+from core.services.attachment_service import AttachmentService
 
 logger = logging.getLogger(__name__)
 
-# Batching & Rate Limiting constants
 DEFAULT_BATCH_SIZE = 50
-BATCH_SLEEP_SECONDS = 1.0  # Pause between batches to respect provider rate limits
+BATCH_SLEEP_SECONDS = 1.0
 
 
 class EmailService:
@@ -78,17 +81,13 @@ class EmailService:
         Uses cached dashboard stats when available to avoid database load.
         Filters summary KPIs and open RFQ status according to the requested financial year.
         """
-        from core.models.enquiry import Enquiry
-        from core.services.financial_year_service import FinancialYearService
 
-        # 1. KPI summary stats filtered by financial_year
         stats = CacheService.get_dashboard_stats(fy=financial_year)
         if not stats:
             stats = DashboardService.calculate_stats(financial_year=financial_year)
 
         kpis = stats.get("kpis", {})
 
-        # 2. Detailed open enquiries filtered by financial_year
         pending_statuses = ['Pending with Engg', 'Pending with Costing', 'Pending with Sales', 'Sales to Quote']
         enquiries = Enquiry.objects.filter(status__in=pending_statuses).order_by("-created_at").select_related(
             "customer", "sbu", "division", "rfq_type", "fg_type", "sales_rep"
@@ -96,7 +95,6 @@ class EmailService:
         if financial_year and financial_year.lower() != 'all':
             enquiries = FinancialYearService.apply_fy_filter(enquiries, financial_year)
 
-        # 3. Dynamic FY labels & context note
         if financial_year and financial_year.lower() != 'all':
             start_date, end_date = FinancialYearService.get_fy_date_range(financial_year)
             fy_label = f"FY {financial_year}"
@@ -132,7 +130,6 @@ class EmailService:
         """
         Retrieve all active CC email addresses using streaming iterator() for memory efficiency.
         """
-        from core.models.mail_cc import MailCC
         return list(
             MailCC.objects.values_list("email", flat=True).iterator(chunk_size=500)
         )
@@ -187,7 +184,6 @@ class EmailService:
             msg.content_subtype = "html" if body_html else "plain"
 
             if attachments:
-                from core.services.attachment_service import AttachmentService
                 for attach_path in attachments:
                     try:
                         AttachmentService.attach_file(msg, attach_path)
@@ -248,7 +244,6 @@ class EmailService:
         sent_count = 0
         failed_count = 0
 
-        # Connection pooling with 15s socket timeout
         timeout = getattr(settings, "EMAIL_TIMEOUT", 15)
         connection = get_connection(fail_silently=False, timeout=timeout)
 
@@ -271,7 +266,6 @@ class EmailService:
                         if c and str(c).strip().lower() != clean_recipient.strip().lower()
                     ]
 
-                    # Determine body content
                     body = log.campaign.body_html if log.campaign and log.campaign.body_html else cls.compose_crm_report_body()
 
                     msg = EmailMessage(
@@ -285,7 +279,6 @@ class EmailService:
                     msg.content_subtype = "html"
 
                     if attachments:
-                        from core.services.attachment_service import AttachmentService
                         for attach_path in attachments:
                             try:
                                 AttachmentService.attach_file(msg, attach_path)
@@ -322,7 +315,6 @@ class EmailService:
             except Exception:
                 pass
 
-        # Perform high-performance bulk update for the whole batch
         if logs_to_update:
             EmailLog.objects.bulk_update(
                 logs_to_update,

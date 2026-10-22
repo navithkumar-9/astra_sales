@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -14,13 +13,11 @@ const Hold = () => {
     const { user } = useAuth();
     const { showToast } = useToast();
 
-    // Check roles
     const isSuperAdmin = user?.role === 'SUPERADMIN';
     const isAdmin = user?.role === 'ADMIN';
     const isRfqTracker = user?.role === 'RFQ_TRACKER';
     const isSalesRep = user?.role === 'SALES_REP';
     const canEdit = (isRfqTracker || isSalesRep) && user?.access_level !== 'VIEW';
-
 
     const [enquiries, setEnquiries] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -30,12 +27,10 @@ const Hold = () => {
     const [filters, setFilters] = useState(() => ({ financial_year: getCurrentFinancialYear() }));
     const [sortField, setSortField] = useState('created_at');
     const [sortDirection, setSortDirection] = useState('desc');
-    // Modal state
     const [showModal, setShowModal] = useState(false);
     const [viewOnly, setViewOnly] = useState(false);
     const [selectedEnq, setSelectedEnq] = useState(null);
 
-    // Fetch Hold enquiries
     const fetchEnquiries = async () => {
         try {
             const params = {
@@ -94,7 +89,6 @@ const Hold = () => {
                 </div>
             </div>
 
-            {/* Table Listing */}
             <EnquiryTable 
                 sortField={sortField}
                 sortDirection={sortDirection}

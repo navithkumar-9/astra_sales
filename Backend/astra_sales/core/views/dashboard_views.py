@@ -18,7 +18,6 @@ class DashboardStatsView(APIView):
             CacheService.invalidate_dashboard()
             data = None
         else:
-            # Cache-Aside Pattern with user-scoped FY key
             data = CacheService.get_dashboard_stats(fy_key, user=request.user)
 
         if not data:

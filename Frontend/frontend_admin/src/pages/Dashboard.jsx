@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -10,7 +9,6 @@ import { useToast } from '../context/ToastContext';
 import StatusBadge from '../components/common/StatusBadge';
 import { getCurrentFinancialYear } from '../utils/financialYear';
 
-// Harmonious, premium color palette for charts
 const CHART_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#f97316', '#64748b', '#06b6d4'];
 
 const KpiCard = ({ title, value, gradient, shadowColor, icon, subtitle, onClick }) => {
@@ -36,7 +34,6 @@ const KpiCard = ({ title, value, gradient, shadowColor, icon, subtitle, onClick 
         e.currentTarget.style.boxShadow = `0 6px 20px ${shadowColor}`;
     }}
     >
-        {/* Background Decorative Circles like Purple Admin */}
         <div style={{
             position: 'absolute',
             top: '-30px',
@@ -176,7 +173,6 @@ const Dashboard = () => {
     const [mailing, setMailing] = useState(false);
     const [mailCooldown, setMailCooldown] = useState(0);
 
-    // Bug #12 fix: 60-second frontend cooldown timer
     useEffect(() => {
         if (mailCooldown <= 0) return;
         const timer = setInterval(() => {
@@ -199,7 +195,7 @@ const Dashboard = () => {
             showToast(`Triggering mail report delivery (${fyLabel})...`, 'info');
             await API.post('/mails/mail-all/', { financial_year: selectedFy });
             showToast(`Email report (${fyLabel}) successfully dispatched in the background!`, 'success');
-            setMailCooldown(60); // Start 60-second cooldown
+            setMailCooldown(60);
         } catch (err) {
             if (err.response && err.response.status === 429) {
                 showToast('A report was recently sent. Please wait before trying again.', 'warning');
@@ -251,7 +247,6 @@ const Dashboard = () => {
         return '₹' + num.toLocaleString('en-IN');
     };
 
-    // Premium custom SVGs for Purple style boxes
     const icons = {
         chart: <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>,
         diamond: <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M6 3h12l4 6-10 13L2 9z"/></svg>,
@@ -274,14 +269,12 @@ const Dashboard = () => {
 
     return (
         <div className="container-fluid py-4 px-4 bg-light" style={{ minHeight: '100vh', overflowY: 'auto' }}>
-            {/* Upper Header */}
             <div className="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom flex-wrap gap-3">
                 <div>
                     <h2 className="font-weight-bold mb-1 text-dark" style={{ letterSpacing: '-0.5px' }}>CRM Enterprise Dashboard</h2>
                     <p className="text-muted mb-0 small">Executive performance metrics and real-time pipeline status</p>
                 </div>
                 <div className="d-flex gap-2 align-items-center flex-wrap">
-                    {/* Financial Year Selector */}
                     <select 
                         className="form-select form-select-sm border shadow-sm rounded-pill px-3 py-1 bg-white text-dark font-weight-bold"
                         style={{ width: 'auto', minWidth: '180px', cursor: 'pointer', fontSize: '0.85rem' }}
@@ -327,9 +320,7 @@ const Dashboard = () => {
                 </div>
             </div>
 
-            {/* KPIs Grid */}
             <div className="row g-3 mb-4">
-                {/* Row 1 */}
                 <div className="col-xl-3 col-md-4 col-sm-6">
                     <KpiCard 
                         title="Total Enquiries" 
@@ -351,7 +342,6 @@ const Dashboard = () => {
                     <KpiCard title="Budgetary Quote" value={kpis.budgetaryQuoteCount || kpis.budgetaryCount || 0} gradient="linear-gradient(to right, #c3a1ff, #7f39fb)" shadowColor="rgba(127, 57, 251, 0.25)" icon={icons.bookmark} subtitle={`Value: ${formatCurrency(kpis.budgetaryValue || kpis.budgetaryQuoteValue || 0)}`} onClick={goTo('/pipeline/budgetary-quote')} />
                 </div>
 
-                {/* Row 2 */}
                 <div className="col-xl-3 col-md-4 col-sm-6">
                     <KpiCard title="Open - L1" value={kpis.openL1Count} gradient="linear-gradient(to right, #ffbf96, #fe7096)" shadowColor="rgba(254, 112, 150, 0.25)" icon={icons.award} subtitle={`Value: ${formatCurrency(kpis.openL1Value)}`} onClick={goTo('/pipeline/open-l1')} />
                 </div>
@@ -365,7 +355,6 @@ const Dashboard = () => {
                     <KpiCard title="Lost" value={kpis.lostCount} gradient="linear-gradient(to right, #64748b, #475569)" shadowColor="rgba(100, 116, 139, 0.25)" icon={icons.clock} subtitle={`Value: ${formatCurrency(kpis.lostValue)}`} onClick={goTo('/pipeline/lost')} />
                 </div>
 
-                {/* Row 3 */}
                 <div className="col-xl-3 col-md-4 col-sm-6">
                     <KpiCard title="On Hold" value={kpis.holdCount} gradient="linear-gradient(to right, #ffb74d, #f57c00)" shadowColor="rgba(245, 124, 0, 0.25)" icon={icons.bookmark} subtitle={`Value: ${formatCurrency(kpis.holdValue)}`} onClick={goTo('/pipeline/hold')} />
                 </div>
@@ -379,7 +368,6 @@ const Dashboard = () => {
                     <KpiCard title="PO Value" value={formatCurrency(kpis.poValue)} gradient="linear-gradient(to right, #84d9d2, #07cdae)" shadowColor="rgba(7, 205, 174, 0.25)" icon={icons.trending} subtitle="Total PO registered value" onClick={goTo('/pipeline/won')} />
                 </div>
 
-                {/* Row 4 */}
                 <div className="col-xl-3 col-md-4 col-sm-6">
                     <KpiCard title="Open-L1 Value" value={formatCurrency(kpis.openL1Value)} gradient="linear-gradient(to right, #4dd0e1, #00acc1)" shadowColor="rgba(0, 172, 193, 0.25)" icon={icons.award} subtitle="Total Open-L1 quotation value" onClick={goTo('/pipeline/open-l1')} />
                 </div>
@@ -402,9 +390,7 @@ const Dashboard = () => {
                 </div>
             </div>
 
-            {/* Charts Grid */}
             <div className="row g-4">
-                {/* 1. Enquiry Status Distribution */}
                 <div className="col-lg-4 col-md-6">
                     <ChartCard title="Status Distribution">
                         <div style={{ width: '100%', height: '185px' }}>
@@ -453,7 +439,6 @@ const Dashboard = () => {
                                 </PieChart>
                             </ResponsiveContainer>
                         </div>
-                        {/* Detailed Status Breakdown List */}
                         <div className="mt-2 pt-2 border-top flex-grow-1" style={{ maxHeight: '130px', overflowY: 'auto' }}>
                             <div className="row g-1">
                                 {charts.statusDistribution?.map((item, idx) => {
@@ -484,7 +469,6 @@ const Dashboard = () => {
                     </ChartCard>
                 </div>
 
-                {/* 2. Monthly Trend */}
                 <div className="col-lg-8 col-md-6">
                     <ChartCard title="Monthly Enquiry Trend">
                         <ResponsiveContainer width="100%" height="100%">
@@ -505,7 +489,6 @@ const Dashboard = () => {
                     </ChartCard>
                 </div>
 
-                {/* 3. RFQ Pipeline */}
                 <div className="col-lg-6 col-md-6">
                     <ChartCard title="RFQ Pipeline Funnel">
                         <ResponsiveContainer width="100%" height="100%">
@@ -522,7 +505,6 @@ const Dashboard = () => {
                     </ChartCard>
                 </div>
 
-                {/* 4. Win/Loss Trend */}
                 <div className="col-lg-6 col-md-6">
                     <ChartCard title="Win vs Loss Trend">
                         <ResponsiveContainer width="100%" height="100%">
@@ -539,7 +521,6 @@ const Dashboard = () => {
                     </ChartCard>
                 </div>
 
-                {/* 5. Sales Performance */}
                 <div className="col-lg-6 col-md-6">
                     <ChartCard title="Sales Performance by Rep">
                         <ResponsiveContainer width="100%" height="100%">
@@ -556,7 +537,6 @@ const Dashboard = () => {
                     </ChartCard>
                 </div>
 
-                {/* 8. Monthly Quote Value (Area) */}
                 <div className="col-lg-6 col-md-6">
                     <ChartCard title="Monthly Quote Value">
                         <ResponsiveContainer width="100%" height="100%">
@@ -577,7 +557,6 @@ const Dashboard = () => {
                     </ChartCard>
                 </div>
 
-                {/* 6. Ageing */}
                 <div className="col-lg-4 col-md-6">
                     <ChartCard title="Enquiry Ageing">
                         <ResponsiveContainer width="100%" height="100%">
@@ -600,7 +579,6 @@ const Dashboard = () => {
                     </ChartCard>
                 </div>
 
-                {/* 16. Pending by Dept */}
                 <div className="col-lg-4 col-md-6">
                     <ChartCard title="Pending by Department">
                         <ResponsiveContainer width="100%" height="100%">
@@ -615,7 +593,6 @@ const Dashboard = () => {
                     </ChartCard>
                 </div>
                 
-                {/* 13. Follow-up Timeline */}
                 <div className="col-lg-4 col-md-6">
                     <ChartCard title="Next 7 Days Timeline">
                         <ResponsiveContainer width="100%" height="100%">
@@ -631,7 +608,6 @@ const Dashboard = () => {
                 </div>
             </div>
 
-            {/* 10 Newest Quote Submitted Enquiries */}
             <div className="card border-0 shadow-sm mt-4 mb-4" style={{ borderRadius: '16px', backgroundColor: '#ffffff' }}>
                 <div className="card-header bg-white border-0 pt-4 px-4 pb-2">
                     <h5 className="font-weight-bold text-dark mb-1">Newest Quote Submitted (Last 10 Records)</h5>

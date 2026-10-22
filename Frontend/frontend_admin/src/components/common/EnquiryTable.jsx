@@ -1,7 +1,5 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import React from 'react';
 
-// SVG sort icon — matches the codebase's inline SVG pattern, no FA dependency
 const SortIcon = ({ active, direction }) => (
     <span
         className="ms-1"
@@ -13,7 +11,6 @@ const SortIcon = ({ active, direction }) => (
             lineHeight: 0,
         }}
     >
-        {/* Up caret */}
         <svg
             width="8"
             height="5"
@@ -23,7 +20,6 @@ const SortIcon = ({ active, direction }) => (
         >
             <path d="M4 0L8 5H0L4 0Z" />
         </svg>
-        {/* Down caret */}
         <svg
             width="8"
             height="5"

@@ -20,19 +20,15 @@ TEMPLATE_DEFINITIONS = {
             "RFQ Date",
             "RFQ Due Date",
             "Sales Rep Username",
-            # Engineering Estimation Details
             "Expected Date of Engineering",
             "Actual Date of Engineering",
             "Engineering Remarks",
-            # Costing Estimation Details
             "Expected Date of Costing",
             "Actual Date of Costing",
             "Costing Remarks",
-            # Sales Estimation Details
             "Expected Date of Sales",
             "Actual Date of Sales",
             "Sales Remarks",
-            # Quote & PO Tracking
             "Quote Date",
             "Quote Value ($)",
             "Open-L1 Date",
@@ -41,11 +37,9 @@ TEMPLATE_DEFINITIONS = {
             "PO Receipt Date",
             "PO Value ($)",
             "Lost Value ($)",
-            # Line Items & Finished Goods
             "FG Part No",
             "FG Description",
             "FG Quantity",
-            # Overall Remarks
             "Remarks",
         ],
         "hints": [
@@ -411,7 +405,6 @@ class TemplateGenerator:
         ws = wb.active
         ws.title = entity.get("title", "Import Template")[:31]
 
-        # Colors & Styles
         header_fill = PatternFill(start_color="9A55FF", end_color="9A55FF", fill_type="solid")
         header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
         sample_font = Font(name="Calibri", size=10, color="2D3748")
@@ -423,7 +416,6 @@ class TemplateGenerator:
             bottom=Side(style="thin", color="E2E8F0"),
         )
 
-        # 1. Header row
         ws.append(entity["headers"])
         for col_idx in range(1, len(entity["headers"]) + 1):
             cell = ws.cell(row=1, column=col_idx)
@@ -433,7 +425,6 @@ class TemplateGenerator:
             cell.border = thin_border
         ws.row_dimensions[1].height = 28
 
-        # 2. Clean Sample rows directly
         for sample in entity["samples"]:
             ws.append(sample)
             row_idx = ws.max_row
@@ -444,7 +435,6 @@ class TemplateGenerator:
                 cell.border = thin_border
             ws.row_dimensions[row_idx].height = 20
 
-        # Auto-adjust column widths
         for col in ws.columns:
             max_len = 0
             col_letter = get_column_letter(col[0].column)

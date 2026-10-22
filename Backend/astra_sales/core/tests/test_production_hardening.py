@@ -16,6 +16,10 @@ from core.models.activity import Activity
 from core.services.enquiry_service import EnquiryService
 from core.serializers.enquiry import EnquirySerializer
 from core.throttling import TokenBucketRateThrottle
+import threading
+from unittest.mock import patch
+from concurrent.futures import ThreadPoolExecutor
+from rest_framework_simplejwt.exceptions import TokenError
 
 User = get_user_model()
 
@@ -40,7 +44,6 @@ class ProductionHardeningTestCase(TestCase):
             username="salesrep2", role="SALES_REP", password="Password123"
         )
 
-        # Create enquiries assigned to different sales reps
         self.enq1 = Enquiry.objects.create(
             project_number="TISPL-5001",
             rfq_date="2026-08-01",
@@ -75,7 +78,6 @@ class ProductionHardeningTestCase(TestCase):
             status="Pending with Engg",
         )
 
-        # Create activities for both enquiries
         self.act1 = Activity.objects.create(
             enquiry=self.enq1,
             user=self.rep1,
@@ -94,7 +96,6 @@ class ProductionHardeningTestCase(TestCase):
         next_num = EnquiryService.generate_next_project_number(prefix="TISPL-")
         self.assertEqual(next_num, "TISPL-5003")
 
-        # Test collision avoidance in create_enquiry: even if TISPL-5001 is submitted, it safely reassigns next available
         data = {
             "project_number": "TISPL-5001",
             "rfq_date": "2026-08-05",
@@ -118,9 +119,6 @@ class ProductionHardeningTestCase(TestCase):
 
     def test_concurrent_atomic_sequence_generation_with_redis(self):
         """Verify 50 concurrent requests produce 50 strictly unique sequential project numbers."""
-        import threading
-        from unittest.mock import patch
-        from concurrent.futures import ThreadPoolExecutor
 
         class MockAtomicRedis:
             def __init__(self):
@@ -165,7 +163,6 @@ class ProductionHardeningTestCase(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         content = b"".join(response.streaming_content).decode("utf-8")
         
-        # Must contain rep1 project, but MUST NOT contain rep2 project
         self.assertIn("Rep1 Project", content)
         self.assertNotIn("Rep2 Project", content)
 
@@ -194,25 +191,21 @@ class ProductionHardeningTestCase(TestCase):
 
     def test_jwt_logout_endpoint(self):
         """Verify logout endpoint returns 200 OK and blacklists the refresh token."""
-        from rest_framework_simplejwt.exceptions import TokenError
         self.client.force_authenticate(user=self.admin_user)
         refresh = RefreshToken.for_user(self.admin_user)
         refresh_str = str(refresh)
 
-        # Call logout
         response = self.client.post(
             "/api/logout/", data={"refresh": refresh_str}, format="json"
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
-        # Token must now be blacklisted
         with self.assertRaises(TokenError) as ctx:
             RefreshToken(refresh_str)
         self.assertIn("blacklisted", str(ctx.exception).lower())
 
     def test_dashboard_stats_role_scoping_bola(self):
         """Verify SALES_REP receives only their assigned enquiries, while ADMIN receives all."""
-        # 1. Admin gets all (2 enquiries: 1 Won, 1 Pending with Engg)
         self.client.force_authenticate(user=self.admin_user)
         admin_res = self.client.get("/api/dashboard/stats/?financial_year=all")
         self.assertEqual(admin_res.status_code, status.HTTP_200_OK)
@@ -220,7 +213,6 @@ class ProductionHardeningTestCase(TestCase):
         self.assertEqual(admin_data["totalEnquiryCount"], 2)
         self.assertEqual(admin_data["wonCount"], 1)
 
-        # 2. Rep1 gets only their own enquiry (1 enquiry: 1 Won)
         self.client.force_authenticate(user=self.rep1)
         rep1_res = self.client.get("/api/dashboard/stats/?financial_year=all")
         self.assertEqual(rep1_res.status_code, status.HTTP_200_OK)
@@ -228,7 +220,6 @@ class ProductionHardeningTestCase(TestCase):
         self.assertEqual(rep1_data["totalEnquiryCount"], 1)
         self.assertEqual(rep1_data["wonCount"], 1)
 
-        # 3. Rep2 gets only their own enquiry (1 enquiry: 0 Won, 1 Pending with Engg)
         self.client.force_authenticate(user=self.rep2)
         rep2_res = self.client.get("/api/dashboard/stats/?financial_year=all")
         self.assertEqual(rep2_res.status_code, status.HTTP_200_OK)
@@ -238,7 +229,6 @@ class ProductionHardeningTestCase(TestCase):
 
     def test_sales_rep_performance_role_scoping_bola(self):
         """Verify SALES_REP sees only their own performance row, while ADMIN sees all reps."""
-        # 1. Admin sees both reps
         self.client.force_authenticate(user=self.admin_user)
         admin_res = self.client.get("/api/dashboard/sales-rep-performance/?financial_year=all")
         self.assertEqual(admin_res.status_code, status.HTTP_200_OK)
@@ -247,7 +237,6 @@ class ProductionHardeningTestCase(TestCase):
         self.assertIn(self.rep1.id, admin_rep_ids)
         self.assertIn(self.rep2.id, admin_rep_ids)
 
-        # 2. Rep1 only sees rep1
         self.client.force_authenticate(user=self.rep1)
         rep1_res = self.client.get("/api/dashboard/sales-rep-performance/?financial_year=all")
         self.assertEqual(rep1_res.status_code, status.HTTP_200_OK)
@@ -257,7 +246,6 @@ class ProductionHardeningTestCase(TestCase):
 
     def test_file_upload_validation(self):
         """Verify dangerous scripts and executables are rejected on upload."""
-        # 1. Reject shell script .sh
         malicious_file = SimpleUploadedFile("exploit.sh", b"#!/bin/bash\necho bad", content_type="application/x-sh")
         serializer = EnquirySerializer(
             instance=self.enq1,
@@ -268,7 +256,6 @@ class ProductionHardeningTestCase(TestCase):
         self.assertIn("rfq_document", serializer.errors)
         self.assertIn("Unsupported file format", str(serializer.errors["rfq_document"]))
 
-        # 2. Reject executable .exe
         exe_file = SimpleUploadedFile("payload.exe", b"MZ...", content_type="application/octet-stream")
         serializer2 = EnquirySerializer(
             instance=self.enq1,
@@ -278,7 +265,6 @@ class ProductionHardeningTestCase(TestCase):
         self.assertFalse(serializer2.is_valid())
         self.assertIn("po_document", serializer2.errors)
 
-        # 3. Allow valid PDF
         valid_pdf = SimpleUploadedFile("drawing.pdf", b"%PDF-1.4...", content_type="application/pdf")
         serializer3 = EnquirySerializer(
             instance=self.enq1,

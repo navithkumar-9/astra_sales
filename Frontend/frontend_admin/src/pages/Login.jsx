@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import API from '../api/axios';
@@ -35,7 +34,7 @@ const Login = () => {
             if (errData?.errors?.non_field_errors) {
                 setError(errData.errors.non_field_errors[0]);
             } else if (errData?.detail) {
-                setError(errData.detail); // Django REST Framework default error key
+                setError(errData.detail);
             } else {
                 setError(errData?.message || 'Invalid credentials. Please try again.');
             }

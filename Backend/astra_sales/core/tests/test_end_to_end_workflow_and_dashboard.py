@@ -31,7 +31,6 @@ class MemberManagementWorkflowTest(APITestCase):
     def test_superadmin_creates_and_lists_team_members(self):
         self.client.force_authenticate(user=self.superadmin)
 
-        # 1. Create RFQ Tracker
         tracker_payload = {
             "username": "tracker_alice",
             "name": "Alice Tracker",
@@ -42,7 +41,6 @@ class MemberManagementWorkflowTest(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
         self.assertTrue(res.data.get("success"))
 
-        # 2. Create Sales Rep
         rep_payload = {
             "username": "rep_bob",
             "name": "Bob Salesman",
@@ -52,7 +50,6 @@ class MemberManagementWorkflowTest(APITestCase):
         res = self.client.post("/api/users/", rep_payload, format="json")
         self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
 
-        # 3. Create Admin
         admin_payload = {
             "username": "admin_charlie",
             "name": "Charlie Manager",
@@ -62,7 +59,6 @@ class MemberManagementWorkflowTest(APITestCase):
         res = self.client.post("/api/users/", admin_payload, format="json")
         self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
 
-        # 4. List Team Members
         list_res = self.client.get("/api/users/?page=1&page_size=20")
         self.assertEqual(list_res.status_code, status.HTTP_200_OK)
         results = list_res.data["data"]["results"] if "data" in list_res.data else list_res.data.get("results", [])
@@ -71,7 +67,6 @@ class MemberManagementWorkflowTest(APITestCase):
         self.assertIn("rep_bob", usernames)
         self.assertIn("admin_charlie", usernames)
 
-        # 5. Filter team members by role
         rep_filter_res = self.client.get("/api/users/?role=SALES_REP")
         rep_results = rep_filter_res.data["data"]["results"] if "data" in rep_filter_res.data else rep_filter_res.data.get("results", [])
         rep_usernames = [u["username"] for u in rep_results]
@@ -97,7 +92,6 @@ class EnquiryLifecycleAndTabsWorkflowTest(APITestCase):
     """
 
     def setUp(self):
-        # Users
         self.admin = User.objects.create_user(
             username="admin_user", role=RoleChoices.ADMIN, password="Password123!"
         )
@@ -105,7 +99,6 @@ class EnquiryLifecycleAndTabsWorkflowTest(APITestCase):
             username="primary_rep", role=RoleChoices.SALES_REP, name="John Doe", password="Password123!"
         )
 
-        # Master Data
         self.customer = Customer.objects.create(name="Tata Motors")
         self.sbu = SBU.objects.create(name="Aerospace & Defense")
         self.division = Division.objects.create(name="Precision Systems")
@@ -116,7 +109,6 @@ class EnquiryLifecycleAndTabsWorkflowTest(APITestCase):
         self.today = timezone.now().date()
         self.over_90_days_ago = self.today - timedelta(days=100)
 
-        # Build enquiries across all CRM stages
         self.enquiries = {}
         stages = [
             ("Pending with Engg", "PRJ-TEST-1001", "RFQ-1001", self.rfq_firm, {}),
@@ -204,7 +196,6 @@ class EnquiryLifecycleAndTabsWorkflowTest(APITestCase):
         res = self.client.get("/api/enquiries/?page=1&page_size=50")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         returned_ids = [r["id"] for r in self._get_results(res)]
-        # All created enquiries should be listed
         for key, enq in self.enquiries.items():
             self.assertIn(enq.id, returned_ids, f"{key} missing in main enquiries list")
 
@@ -293,7 +284,6 @@ class EnquiryLifecycleAndTabsWorkflowTest(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         returned_ids = [r["id"] for r in self._get_results(res)]
         self.assertIn(self.enquiries["Quote Submitted Over 90"].id, returned_ids)
-        # Fresh Quote Submitted should NOT be in over 90 results
         self.assertNotIn(self.enquiries["Quote Submitted"].id, returned_ids)
 
 
@@ -324,8 +314,6 @@ class DashboardMetricsVerificationTest(APITestCase):
         self.today = timezone.now().date()
         self.over_90_days_ago = self.today - timedelta(days=95)
 
-        # Create known dataset:
-        # Rep 1: 1 Won (PO 48,000), 1 Lost (Lost 30,000), 1 Regretted, 1 Open L1 (L1 40,000)
         due_date = self.today + timedelta(days=7)
         Enquiry.objects.create(
             project_number="KPI-REP1-1", rfq_date=self.today, rfq_due_date=due_date, rfq_due_time="17:00:00", rfq_assign_date=self.today, rfq_no="R1-1",
@@ -352,7 +340,6 @@ class DashboardMetricsVerificationTest(APITestCase):
             status="Open - L1", quote_value=Decimal("45000.00"), open_l1_value=Decimal("40000.00")
         )
 
-        # Rep 2: 1 Quote Regretted, 1 On Hold (50,000), 1 Budgetary Quote (100,000), 1 Quoted Over 90 (20,000), 1 Pending Engg
         Enquiry.objects.create(
             project_number="KPI-REP2-1", rfq_date=self.today, rfq_due_date=due_date, rfq_due_time="17:00:00", rfq_assign_date=self.today, rfq_no="R2-1",
             customer=self.customer, sbu=self.sbu, division=self.division,
@@ -393,45 +380,31 @@ class DashboardMetricsVerificationTest(APITestCase):
         data = res.data.get("data", res.data)
         kpis = data.get("kpis", {})
 
-        # Total enquiries = 4 + 5 = 9
         self.assertEqual(kpis["totalEnquiryCount"], 9)
 
-        # Overall pending = 1 ('Pending with Engg')
         self.assertEqual(kpis["overallPendingCount"], 1)
 
-        # Open L1 count = 1, openL1Value = 40000
         self.assertEqual(kpis["openL1Count"], 1)
         self.assertEqual(Decimal(str(kpis["openL1Value"])), Decimal("40000.00"))
 
-        # Won count = 1, poValue = 48000
         self.assertEqual(kpis["wonCount"], 1)
         self.assertEqual(Decimal(str(kpis["poValue"])), Decimal("48000.00"))
 
-        # Lost count = 1, lostValue = 30000
         self.assertEqual(kpis["lostCount"], 1)
         self.assertEqual(Decimal(str(kpis["lostValue"])), Decimal("30000.00"))
 
-        # Hold count = 1, holdValue = 50000
         self.assertEqual(kpis["holdCount"], 1)
         self.assertEqual(Decimal(str(kpis["holdValue"])), Decimal("50000.00"))
 
-        # Regretted count = 1 ('Regretted') + 1 ('Quote Regretted') = 2
         self.assertEqual(kpis["regrettedCount"], 2)
 
-        # Budgetary count = 1, budgetaryValue = 100000
         self.assertEqual(kpis["budgetaryCount"], 1)
         self.assertEqual(Decimal(str(kpis["budgetaryValue"])), Decimal("100000.00"))
 
-        # Quoted over 90 count = 1
         self.assertEqual(kpis["quoted90Count"], 1)
 
-        # Win Rate calculation:
-        # won = 1, lost = 1, regretted = 2 (Regretted + Quote Regretted)
-        # win_loss_denom = 1 + 1 + 2 = 4
-        # win_rate = (1 / 4) * 100 = 25.0%
         self.assertEqual(kpis["winRate"], 25.0)
 
-        # Verify charts structure
         charts = data.get("charts", {})
         self.assertIn("statusDistribution", charts)
         self.assertIn("pipeline", charts)
@@ -440,7 +413,6 @@ class DashboardMetricsVerificationTest(APITestCase):
         self.assertIn("ageing", charts)
         self.assertIn("salesPerformance", charts)
 
-        # Verify status distribution has items
         statuses_found = {item["status"]: item["value"] for item in charts["statusDistribution"]}
         self.assertEqual(statuses_found.get("Won"), 1)
         self.assertEqual(statuses_found.get("Lost"), 1)
@@ -459,7 +431,6 @@ class DashboardMetricsVerificationTest(APITestCase):
         summary = data.get("summary", {})
         results = data.get("results", [])
 
-        # Total enquiries in summary = 9
         self.assertEqual(summary["totalEnquiries"], 9)
         self.assertEqual(summary["wonCount"], 1)
         self.assertEqual(summary["lostCount"], 1)
@@ -467,7 +438,6 @@ class DashboardMetricsVerificationTest(APITestCase):
         self.assertEqual(summary["openL1Count"], 1)
         self.assertEqual(summary["holdCount"], 1)
 
-        # Verify rep 1 breakdown
         rep1_data = next((r for r in results if r["username"] == "rep_kpi_1"), None)
         self.assertIsNotNone(rep1_data)
         self.assertEqual(rep1_data["totalEnquiries"], 4)
@@ -475,37 +445,30 @@ class DashboardMetricsVerificationTest(APITestCase):
         self.assertEqual(rep1_data["lostCount"], 1)
         self.assertEqual(rep1_data["regrettedCount"], 1)
         self.assertEqual(rep1_data["openL1Count"], 1)
-        # Rep 1 win rate: 1 won / (1 won + 1 lost + 1 reg) = 33.3%
         self.assertEqual(rep1_data["winRate"], 33.3)
         self.assertEqual(Decimal(str(rep1_data["values"]["po"])), Decimal("48000.00"))
         self.assertEqual(Decimal(str(rep1_data["values"]["openL1"])), Decimal("40000.00"))
 
-        # Verify rep 2 breakdown
         rep2_data = next((r for r in results if r["username"] == "rep_kpi_2"), None)
         self.assertIsNotNone(rep2_data)
         self.assertEqual(rep2_data["totalEnquiries"], 5)
         self.assertEqual(rep2_data["wonCount"], 0)
-        self.assertEqual(rep2_data["regrettedCount"], 1)  # Quote Regretted counted in regrettedCount
+        self.assertEqual(rep2_data["regrettedCount"], 1)
         self.assertEqual(rep2_data["holdCount"], 1)
         self.assertEqual(rep2_data["pendingCount"], 1)
 
     def test_dashboard_stats_without_fy_param_defaults_to_all(self):
         """Verify that GET /api/dashboard/stats/ without financial_year query param includes all records."""
-        from django.core.cache import cache
         cache.clear()
         res = self.client.get("/api/dashboard/stats/")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         kpis = res.data.get("data", {}).get("kpis", {})
-        # Total enquiries across all reps should be 9
         self.assertEqual(kpis["totalEnquiryCount"], 9)
-        # Lost value is only from status='Lost' (30000.00)
         self.assertEqual(Decimal(str(kpis["lostValue"])), Decimal("30000.00"))
 
     def test_dashboard_stats_lost_value_isolation(self):
         """Verify lost_value does NOT aggregate values from Won or Open-L1 enquiries."""
-        from django.core.cache import cache
         cache.clear()
-        # Even if a Won enquiry had lost_value populated, it must not be added to kpis['lostValue']
         Enquiry.objects.filter(status="Won").update(lost_value=Decimal("99999.00"))
         res = self.client.get("/api/dashboard/stats/?financial_year=all")
         self.assertEqual(res.status_code, status.HTTP_200_OK)

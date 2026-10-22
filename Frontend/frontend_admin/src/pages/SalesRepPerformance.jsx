@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import React, { useState, useEffect } from 'react';
 import API from '../api/axios';
 import { useToast } from '../context/ToastContext';
@@ -22,7 +21,6 @@ const SalesRepPerformance = () => {
         results: []
     });
     
-    // Track expanded rows by sales rep ID
     const [expandedReps, setExpandedReps] = useState({});
     const [financialYears, setFinancialYears] = useState([]);
     const [selectedFy, setSelectedFy] = useState(() => getCurrentFinancialYear());
@@ -79,7 +77,6 @@ const SalesRepPerformance = () => {
         }).format(value);
     };
 
-    // Filter results based on search query
     const filteredResults = performanceData.results.filter(rep => {
         const query = searchQuery.toLowerCase();
         return (
@@ -89,15 +86,14 @@ const SalesRepPerformance = () => {
     });
 
     const getWinRateColor = (rate) => {
-        if (rate >= 70) return '#10b981'; // Green
-        if (rate >= 40) return '#3b82f6'; // Blue
-        if (rate >= 20) return '#f59e0b'; // Amber
-        return '#ef4444'; // Red
+        if (rate >= 70) return '#10b981';
+        if (rate >= 40) return '#3b82f6';
+        if (rate >= 20) return '#f59e0b';
+        return '#ef4444';
     };
 
     return (
         <div className="page-container p-4 fade-in" style={{ backgroundColor: '#f8fafc', minHeight: '100vh' }}>
-            {/* Header */}
             <div className="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom flex-wrap gap-3">
                 <div>
                     <h2 className="font-weight-bold text-dark mb-1" style={{ letterSpacing: '-0.5px' }}>Sales Rep Performance</h2>
@@ -152,9 +148,7 @@ const SalesRepPerformance = () => {
                 </div>
             ) : (
                 <>
-                    {/* KPI Dashboard Cards (Dashboard Color Theme) */}
                     <div className="row g-3 mb-4">
-                        {/* Card 1: Total Enquiries */}
                         <div className="col-xl-3 col-md-4 col-sm-6">
                             <div className="card border-0 h-100 text-white shadow-sm" style={{ 
                                 background: 'linear-gradient(to right, #ffbf96, #fe7096)', 
@@ -180,7 +174,6 @@ const SalesRepPerformance = () => {
                             </div>
                         </div>
 
-                        {/* Card 2: Total Won */}
                         <div className="col-xl-3 col-md-4 col-sm-6">
                             <div className="card border-0 h-100 text-white shadow-sm" style={{ 
                                 background: 'linear-gradient(to right, #84d9d2, #07cdae)', 
@@ -208,7 +201,6 @@ const SalesRepPerformance = () => {
                             </div>
                         </div>
 
-                        {/* Card 3: Total Regretted */}
                         <div className="col-xl-3 col-md-4 col-sm-6">
                             <div className="card border-0 h-100 text-white shadow-sm" style={{ 
                                 background: 'linear-gradient(to right, #c3a1ff, #7f39fb)', 
@@ -236,7 +228,6 @@ const SalesRepPerformance = () => {
                             </div>
                         </div>
 
-                        {/* Card 4: Total Lost */}
                         <div className="col-xl-3 col-md-4 col-sm-6">
                             <div className="card border-0 h-100 text-white shadow-sm" style={{ 
                                 background: 'linear-gradient(to right, #64748b, #475569)', 
@@ -265,7 +256,6 @@ const SalesRepPerformance = () => {
                         </div>
                     </div>
 
-                    {/* Search Panel */}
                     <div className="row mb-4">
                         <div className="col-md-5">
                             <div className="input-group shadow-sm" style={{ borderRadius: '10px', overflow: 'hidden' }}>
@@ -299,7 +289,6 @@ const SalesRepPerformance = () => {
                         </div>
                     </div>
 
-                    {/* Table View */}
                     <div className="card border-0 shadow-sm overflow-hidden" style={{ borderRadius: '16px' }}>
                         <div className="table-responsive">
                             <table className="table align-middle mb-0" style={{ minWidth: '900px' }}>
@@ -410,13 +399,11 @@ const SalesRepPerformance = () => {
                                                         </td>
                                                     </tr>
 
-                                                    {/* Expanded Row Content */}
                                                     {isExpanded && (
                                                         <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
                                                             <td colSpan="11" className="px-4 pb-4 pt-1">
                                                                 <div className="bg-white p-4 border shadow-sm" style={{ borderRadius: '12px' }}>
                                                                     <div className="row g-4">
-                                                                        {/* Status Breakdown Section */}
                                                                         <div className="col-lg-7">
                                                                             <h6 className="font-weight-bold text-dark mb-3 d-flex align-items-center gap-2" style={{ fontSize: '0.85rem' }}>
                                                                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-primary">
@@ -451,7 +438,6 @@ const SalesRepPerformance = () => {
                                                                             </div>
                                                                         </div>
 
-                                                                        {/* Valuations / Financials Section */}
                                                                         <div className="col-lg-5">
                                                                             <h6 className="font-weight-bold text-dark mb-3 d-flex align-items-center gap-2" style={{ fontSize: '0.85rem' }}>
                                                                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-success">
@@ -461,7 +447,6 @@ const SalesRepPerformance = () => {
                                                                                 Enquiry Valuation Summary
                                                                             </h6>
                                                                             <div className="d-flex flex-column gap-2.5">
-                                                                                {/* Quoted Value */}
                                                                                 <div className="d-flex align-items-center justify-content-between p-2.5 rounded border bg-light-subtle">
                                                                                     <span className="text-secondary font-weight-medium" style={{ fontSize: '0.78rem' }}>Quoted Value</span>
                                                                                     <span className="font-weight-bold text-primary" style={{ fontSize: '0.92rem' }}>
@@ -469,7 +454,6 @@ const SalesRepPerformance = () => {
                                                                                     </span>
                                                                                 </div>
                                                                                 
-                                                                                {/* PO Value */}
                                                                                 <div className="d-flex align-items-center justify-content-between p-2.5 rounded border bg-light-subtle">
                                                                                     <span className="text-secondary font-weight-medium" style={{ fontSize: '0.78rem' }}>PO Value (Won)</span>
                                                                                     <span className="font-weight-bold text-success" style={{ fontSize: '0.92rem' }}>
@@ -477,7 +461,6 @@ const SalesRepPerformance = () => {
                                                                                     </span>
                                                                                 </div>
                                                                                 
-                                                                                {/* Open L1 Value */}
                                                                                 <div className="d-flex align-items-center justify-content-between p-2.5 rounded border bg-light-subtle">
                                                                                     <span className="text-secondary font-weight-medium" style={{ fontSize: '0.78rem' }}>Open L1 Value</span>
                                                                                     <span className="font-weight-bold text-warning" style={{ fontSize: '0.92rem' }}>
@@ -485,7 +468,6 @@ const SalesRepPerformance = () => {
                                                                                     </span>
                                                                                 </div>
 
-                                                                                {/* Lost Value */}
                                                                                 <div className="d-flex align-items-center justify-content-between p-2.5 rounded border bg-light-subtle">
                                                                                     <span className="text-secondary font-weight-medium" style={{ fontSize: '0.78rem' }}>Lost Value</span>
                                                                                     <span className="font-weight-bold text-danger" style={{ fontSize: '0.92rem' }}>
@@ -513,7 +495,6 @@ const SalesRepPerformance = () => {
     );
 };
 
-// Simple utility functions for the view
 const roundPercent = (part, total) => {
     if (!total) return 0;
     return Math.round((part / total) * 100);

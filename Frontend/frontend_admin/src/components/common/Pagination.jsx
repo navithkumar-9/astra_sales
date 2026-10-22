@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import React from 'react';
 
 const Pagination = ({ count, page, pageSize, onPageChange, onPageSizeChange }) => {
@@ -12,7 +11,6 @@ const Pagination = ({ count, page, pageSize, onPageChange, onPageSizeChange }) =
     const startItem = count > 0 ? (page - 1) * pageSize + 1 : 0;
     const endItem = Math.min(page * pageSize, count);
 
-    // Build visible page numbers (window of up to 5)
     const getPageNumbers = () => {
         const delta = 2;
         const pages = [];
@@ -63,7 +61,6 @@ const Pagination = ({ count, page, pageSize, onPageChange, onPageSizeChange }) =
             className="d-flex justify-content-between align-items-center flex-wrap gap-3"
             style={{ marginTop: '16px' }}
         >
-            {/* Left: rows-per-page selector */}
             <div className="d-flex align-items-center gap-2">
                 <span style={{ fontSize: '0.82rem', color: '#6b7280', whiteSpace: 'nowrap' }}>Rows per page</span>
                 <select
@@ -86,7 +83,6 @@ const Pagination = ({ count, page, pageSize, onPageChange, onPageSizeChange }) =
                 </select>
             </div>
 
-            {/* Center: record count */}
             <span style={{ fontSize: '0.82rem', color: '#9ca3af', whiteSpace: 'nowrap' }}>
                 {count > 0 ? (
                     <>
@@ -98,9 +94,7 @@ const Pagination = ({ count, page, pageSize, onPageChange, onPageSizeChange }) =
                 )}
             </span>
 
-            {/* Right: page navigation */}
             <div className="d-flex align-items-center gap-1">
-                {/* First */}
                 <button
                     style={page === 1 ? btnDisabled : btnBase}
                     onClick={handleFirst}
@@ -113,7 +107,6 @@ const Pagination = ({ count, page, pageSize, onPageChange, onPageSizeChange }) =
                     </svg>
                 </button>
 
-                {/* Prev */}
                 <button
                     style={page === 1 ? btnDisabled : btnBase}
                     onClick={handlePrev}
@@ -125,7 +118,6 @@ const Pagination = ({ count, page, pageSize, onPageChange, onPageSizeChange }) =
                     </svg>
                 </button>
 
-                {/* Page number pills */}
                 {pageNumbers[0] > 1 && (
                     <>
                         <button style={btnBase} onClick={() => onPageChange(1)}>1</button>
@@ -154,7 +146,6 @@ const Pagination = ({ count, page, pageSize, onPageChange, onPageSizeChange }) =
                     </>
                 )}
 
-                {/* Next */}
                 <button
                     style={page === totalPages ? btnDisabled : btnBase}
                     onClick={handleNext}
@@ -166,7 +157,6 @@ const Pagination = ({ count, page, pageSize, onPageChange, onPageSizeChange }) =
                     </svg>
                 </button>
 
-                {/* Last */}
                 <button
                     style={page === totalPages ? btnDisabled : btnBase}
                     onClick={handleLast}

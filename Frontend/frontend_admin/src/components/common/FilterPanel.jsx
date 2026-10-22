@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import React, { useState, useEffect } from 'react';
 import API from '../../api/axios';
 import { masterDataService } from '../../services/masterDataService';
@@ -15,7 +14,6 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFin
 
     const currentFy = getCurrentFinancialYear();
 
-    // Count of active filters (including search, non-default FY, and advanced filters)
     const activeFilterCount = [
         filters.search?.trim(),
         filters.status,
@@ -62,7 +60,6 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFin
                             setFyOptions(dynamicOpts);
                         }
                     } catch {
-                        // Keep default helper options
                     }
                 }
             } catch (err) {
@@ -112,12 +109,10 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFin
                 overflow: 'hidden',
             }}
         >
-            {/* ── Always-visible top bar ── */}
             <div
                 className="d-flex align-items-center gap-3 px-4 py-3"
                 style={{ background: '#ffffff', borderBottom: isExpanded ? '1.5px solid #f1f5f9' : 'none' }}
             >
-                {/* Search input — always visible */}
                 <div className="position-relative flex-grow-1" style={{ maxWidth: '360px' }}>
                     <span
                         className="position-absolute top-50 translate-middle-y"
@@ -139,7 +134,6 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFin
                     />
                 </div>
 
-                {/* Financial Year filter — visible on Sales Pipeline */}
                 {showFinancialYearFilter && (
                     <div className="d-flex align-items-center gap-2">
                         <label
@@ -171,10 +165,8 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFin
                     </div>
                 )}
 
-                {/* Spacer */}
                 <div className="flex-grow-1" />
 
-                {/* Active filter badge */}
                 {activeFilterCount > 0 && (
                     <span
                         style={{
@@ -191,7 +183,6 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFin
                     </span>
                 )}
 
-                {/* Expand/collapse toggle */}
                 <button
                     type="button"
                     className="btn btn-sm d-flex align-items-center gap-2"
@@ -228,7 +219,6 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFin
                     </svg>
                 </button>
 
-                {/* Clear button — only when filters are active */}
                 {activeFilterCount > 0 && (
                     <button
                         type="button"
@@ -250,7 +240,6 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFin
                 )}
             </div>
             
-            {/* ── Collapsible advanced filters ── */}
             {isExpanded && (
                 <div
                     className="px-4 py-3"

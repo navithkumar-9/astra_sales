@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import { useState } from 'react';
 import API from '../../api/axios';
 import { useToast } from '../../context/ToastContext';
@@ -29,12 +28,10 @@ const ExportButton = ({ filters = {} }) => {
                 responseType: 'blob'
             });
 
-            // Create blob and download immediately
             const url = window.URL.createObjectURL(new Blob([response.data]));
             const link = document.createElement('a');
             link.href = url;
 
-            // Extract filename from headers if possible
             const contentDisposition = response.headers['content-disposition'];
             let filename = `enquiry_export_${new Date().toISOString().split('T')[0]}.csv`;
             if (contentDisposition) {

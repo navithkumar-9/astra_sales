@@ -15,7 +15,6 @@ export const setCachedToken = (token) => {
     }
 };
 
-// Retrieve access token from memory cache or fallback to localStorage
 const getAccessToken = () => {
     if (cachedToken) return cachedToken;
     try {
@@ -27,7 +26,6 @@ const getAccessToken = () => {
     return cachedToken;
 };
 
-// Invalidate token cache when storage changes in another window/tab
 if (typeof window !== 'undefined') {
     window.addEventListener('storage', (e) => {
         if (e.key === 'admin_tokens') {
@@ -104,7 +102,7 @@ API.interceptors.response.use(
                             'admin_tokens',
                             JSON.stringify(newTokens),
                         );
-                        cachedToken = res.data.access; // Cache the new token
+                        cachedToken = res.data.access;
 
                         API.defaults.headers.common['Authorization'] =
                             `Bearer ${res.data.access}`;
@@ -118,7 +116,7 @@ API.interceptors.response.use(
                 processQueue(refreshError, null);
                 localStorage.removeItem('admin_tokens');
                 localStorage.removeItem('admin_user');
-                cachedToken = null; // Clear token cache
+                cachedToken = null;
                 window.location.href = '/login';
                 return Promise.reject(refreshError);
             } finally {
@@ -127,7 +125,7 @@ API.interceptors.response.use(
 
             localStorage.removeItem('admin_tokens');
             localStorage.removeItem('admin_user');
-            cachedToken = null; // Clear token cache
+            cachedToken = null;
             window.location.href = '/login';
         }
         return Promise.reject(error);

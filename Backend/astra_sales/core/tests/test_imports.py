@@ -29,6 +29,8 @@ from core.services.importer.strategies.enquiry_import_strategy import EnquiryImp
 from core.services.importer.strategies.user_import_strategy import UserImportStrategy
 from core.services.importer.strategies.master_import_strategy import MasterDataImportStrategy
 from core.services.importer.import_service import ImportService
+from core.services.importer.templates.template_generator import TEMPLATE_DEFINITIONS
+from unittest.mock import patch
 
 
 class CSVParserTest(TestCase):
@@ -108,7 +110,7 @@ class ExcelParserTest(TestCase):
         data = [["Required: Unique customer name"], ["Acme Defense Corp"], ["Zenith Aerospace"]]
         path = self._create_temp_excel(headers, data)
         rows = list(self.parser.parse(path))
-        self.assertEqual(len(rows), 2)  # hint row skipped
+        self.assertEqual(len(rows), 2)
         self.assertEqual(rows[0]["data"]["customer_name"], "Acme Defense Corp")
         self.assertEqual(rows[1]["data"]["customer_name"], "Zenith Aerospace")
 
@@ -129,7 +131,7 @@ class TemplateGeneratorTest(TestCase):
             lines = csv_str.strip().split("\r\n")
             if len(lines) == 1:
                 lines = csv_str.strip().split("\n")
-            self.assertGreaterEqual(len(lines), 3)  # header, hint, at least 1 sample
+            self.assertGreaterEqual(len(lines), 3)
 
     def test_generate_excel_all_entities(self):
         entities = ["enquiries", "users", "customers", "sbus", "divisions", "fgs", "rfqs"]
@@ -142,7 +144,6 @@ class TemplateGeneratorTest(TestCase):
             self.assertGreaterEqual(ws.max_row, 3)
 
     def test_enquiry_template_includes_project_number(self):
-        from core.services.importer.templates.template_generator import TEMPLATE_DEFINITIONS
         defs = TEMPLATE_DEFINITIONS["enquiries"]
         self.assertEqual(defs["headers"][0], "Project Number")
         self.assertTrue(defs["hints"][0].startswith("Project number"))
@@ -157,7 +158,6 @@ class ValidatorsTest(TestCase):
     def test_enquiry_validator(self):
         validator = EnquiryValidator()
 
-        # Valid row in Sales to Quote stage with complete estimation dates
         valid_row = {
             "project_number": "TISPL-4001",
             "project_name": "Turbine Valve",
@@ -187,13 +187,11 @@ class ValidatorsTest(TestCase):
         self.assertEqual(cleaned["ed_of_sales"], date(2026, 3, 25))
         self.assertEqual(cleaned["actual_date_of_sales"], date(2026, 3, 25))
 
-        # Missing required field (Project Name)
         invalid_row = {"project_name": "", "rfq_no": "RFQ-1"}
         is_valid, cleaned, err = validator.validate_row(invalid_row, row_num=3)
         self.assertFalse(is_valid)
         self.assertIn("Project Name", err)
 
-        # Invalid date format
         bad_date_row = {
             "project_name": "Test",
             "rfq_no": "RFQ-1",
@@ -207,7 +205,6 @@ class ValidatorsTest(TestCase):
     def test_enquiry_validator_project_number(self):
         validator = EnquiryValidator()
 
-        # Valid custom project_number
         row = {
             "project_number": "PRJ-9999",
             "project_name": "Test Project",
@@ -217,7 +214,6 @@ class ValidatorsTest(TestCase):
         self.assertTrue(is_valid)
         self.assertEqual(cleaned["project_number"], "PRJ-9999")
 
-        # Excel numeric float format handled cleanly
         row_num = {
             "project_number": 4001.0,
             "project_name": "Test Project",
@@ -227,7 +223,6 @@ class ValidatorsTest(TestCase):
         self.assertTrue(is_valid)
         self.assertEqual(cleaned["project_number"], "4001")
 
-        # Null/empty/dash values mapped to None
         for empty_val in ["", "-", "none", "None", "na", "n/a", "null"]:
             row_empty = {
                 "project_number": empty_val,
@@ -238,7 +233,6 @@ class ValidatorsTest(TestCase):
             self.assertTrue(is_valid)
             self.assertIsNone(cleaned["project_number"])
 
-        # Project number exceeding 50 chars rejected
         row_too_long = {
             "project_number": "P" * 51,
             "project_name": "Test Project",
@@ -251,7 +245,6 @@ class ValidatorsTest(TestCase):
     def test_stage_dependency_rules(self):
         validator = EnquiryValidator()
 
-        # Rule 1: Pending with Costing when Actual Date of Engineering is empty must fail
         row_costing_no_engg = {
             "project_name": "Actuator",
             "rfq_no": "RFQ-C1",
@@ -263,7 +256,6 @@ class ValidatorsTest(TestCase):
         self.assertFalse(is_valid)
         self.assertIn("When 'Actual Date of Engineering' is empty, status must be 'Pending with Engg'", err)
 
-        # Rule 2: Pending with Sales when Actual Date of Costing is empty must fail
         row_sales_no_costing = {
             "project_name": "Actuator",
             "rfq_no": "RFQ-C2",
@@ -276,7 +268,6 @@ class ValidatorsTest(TestCase):
         self.assertFalse(is_valid)
         self.assertIn("When 'Actual Date of Costing' is empty, status must be 'Pending with Costing'", err)
 
-        # Rule 3: Quote Submitted when Quote Value is empty must fail
         row_quote_no_tracking = {
             "project_name": "Actuator",
             "rfq_no": "RFQ-C3",
@@ -293,7 +284,6 @@ class ValidatorsTest(TestCase):
         self.assertFalse(is_valid)
         self.assertIn("'Quote Value (₹)' is empty. When Quote Value is empty, status must be 'Sales to Quote'", err)
 
-        # Rule 4: Won without PO details must fail
         row_won_no_po = {
             "project_name": "Actuator",
             "rfq_no": "RFQ-C4",
@@ -312,32 +302,26 @@ class ValidatorsTest(TestCase):
         self.assertFalse(is_valid)
         self.assertIn("Purchase Order details", err)
 
-        # Rule 5: Auto-derivation when status is omitted
-        # Empty actual engg -> Pending with Engg
         row_auto_engg = {"project_name": "P1", "rfq_no": "R1", "customer_name": "C1"}
         ok, c, _ = validator.validate_row(row_auto_engg, 6)
         self.assertTrue(ok)
         self.assertEqual(c["status"], "Pending with Engg")
 
-        # Actual engg filled -> Pending with Costing
         row_auto_costing = {"project_name": "P2", "rfq_no": "R2", "customer_name": "C1", "actual_date_of_engg": "2026-10-01"}
         ok, c, _ = validator.validate_row(row_auto_costing, 7)
         self.assertTrue(ok)
         self.assertEqual(c["status"], "Pending with Costing")
 
-        # Actual engg & costing filled -> Pending with Sales
         row_auto_sales = {"project_name": "P3", "rfq_no": "R3", "customer_name": "C1", "actual_date_of_engg": "2026-10-01", "actual_date_of_costing": "2026-10-02"}
         ok, c, _ = validator.validate_row(row_auto_sales, 8)
         self.assertTrue(ok)
         self.assertEqual(c["status"], "Pending with Sales")
 
-        # Actual engg, costing & sales filled, no quote value -> Sales to Quote
         row_auto_s2q = {"project_name": "P4", "rfq_no": "R4", "customer_name": "C1", "actual_date_of_engg": "2026-10-01", "actual_date_of_costing": "2026-10-02", "actual_date_of_sales": "2026-10-03"}
         ok, c, _ = validator.validate_row(row_auto_s2q, 9)
         self.assertTrue(ok)
         self.assertEqual(c["status"], "Sales to Quote")
 
-        # Quote value filled -> Quote Submitted
         row_auto_qs = {"project_name": "P5", "rfq_no": "R5", "customer_name": "C1", "actual_date_of_engg": "2026-10-01", "actual_date_of_costing": "2026-10-02", "actual_date_of_sales": "2026-10-03", "quote_value": "15000"}
         ok, c, _ = validator.validate_row(row_auto_qs, 10)
         self.assertTrue(ok)
@@ -346,7 +330,6 @@ class ValidatorsTest(TestCase):
     def test_user_validator(self):
         validator = UserValidator()
 
-        # Valid user row
         valid_row = {
             "username": "sarah_connor",
             "full_name": "Sarah Connor",
@@ -359,7 +342,6 @@ class ValidatorsTest(TestCase):
         self.assertEqual(cleaned["role"], "SALES_REP")
         self.assertTrue(cleaned["is_active"])
 
-        # Invalid role
         bad_role_row = {
             "username": "john_doe",
             "full_name": "John Doe",
@@ -401,7 +383,7 @@ class StrategiesTest(TestCase):
         batch = [
             {"row_number": 2, "data": {"name": "AEROSPACE"}},
             {"row_number": 3, "data": {"name": "DEFENCE"}},
-            {"row_number": 4, "data": {"name": "AEROSPACE"}},  # duplicate should be handled idempotently
+            {"row_number": 4, "data": {"name": "AEROSPACE"}},
         ]
         res = strategy.process_batch(batch, job)
         self.assertEqual(res["success_count"], 2)
@@ -423,7 +405,7 @@ class StrategiesTest(TestCase):
                 "is_active": True,
             }},
             {"row_number": 3, "data": {
-                "username": "admin_user",  # duplicate username
+                "username": "admin_user",
                 "name": "Duplicate Admin",
                 "role": "ADMIN",
                 "password": "Password123",
@@ -450,7 +432,7 @@ class StrategiesTest(TestCase):
                 "division_name": "SUBSEA",
                 "rfq_type_name": "FIRM",
                 "status": "Pending with Sales",
-                "sales_rep_username": "",  # Blank, should self-assign to sales_rep
+                "sales_rep_username": "",
                 "quote_value": 75000.0,
                 "fg_part_no": "FG-PART-99",
                 "fg_description": "High pressure actuator",
@@ -483,7 +465,6 @@ class StrategiesTest(TestCase):
         Emulate MySQL engine where bulk_create returns instances with pk=None.
         Verifies that line items are saved with enquiry_id without 'unsaved related object' error.
         """
-        from unittest.mock import patch
 
         job = ImportJob.objects.create(user=self.admin, entity_type="enquiries")
         strategy = EnquiryImportStrategy()
@@ -505,7 +486,6 @@ class StrategiesTest(TestCase):
 
         def mock_bulk_create(objs, *args, **kwargs):
             result = original_bulk_create(objs, *args, **kwargs)
-            # Emulate MySQL by stripping in-memory PK
             for obj in result:
                 obj.pk = None
                 obj.id = None
@@ -533,7 +513,6 @@ class StrategiesTest(TestCase):
                 "customer_name": "Customer X",
             }},
             {"row_number": 3, "data": {
-                # Blank project_number -> auto-generates
                 "project_name": "Auto Project 102",
                 "customer_name": "Customer Y",
             }},
@@ -549,7 +528,6 @@ class StrategiesTest(TestCase):
         self.assertTrue(enq2.project_number.startswith("TISPL-"))
 
     def test_enquiry_strategy_duplicate_project_number_rejected(self):
-        # Create existing enquiry in DB
         customer = Customer.objects.create(name="Existing Customer")
         sbu = SBU.objects.create(name="EXISTING_SBU")
         division = Division.objects.create(name="EXISTING_DIV")
@@ -575,7 +553,6 @@ class StrategiesTest(TestCase):
         strategy = EnquiryImportStrategy()
         strategy.prepare(job)
 
-        # Batch contains a row with DB duplicate, and two rows with in-batch duplicates
         batch = [
             {"row_number": 2, "data": {
                 "project_number": "DUPLICATE-PRJ-999",
@@ -594,11 +571,10 @@ class StrategiesTest(TestCase):
             }},
         ]
         res = strategy.process_batch(batch, job)
-        self.assertEqual(res["success_count"], 1)  # only row 3 succeeds
-        self.assertEqual(res["error_count"], 2)   # row 2 and row 4 fail
+        self.assertEqual(res["success_count"], 1)
+        self.assertEqual(res["error_count"], 2)
         self.assertIn("already exists", res["errors"][0]["error"])
         self.assertIn("already exists", res["errors"][1]["error"])
-
 
 
 class ImportAPITest(APITestCase):
@@ -615,17 +591,14 @@ class ImportAPITest(APITestCase):
         )
 
     def test_template_download_permissions(self):
-        # Sales Rep can download enquiry template
         self.client.force_authenticate(user=self.sales_rep)
         res = self.client.get("/api/imports/template/?entity=enquiries&format=csv")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertIn("attachment", res["Content-Disposition"])
 
-        # Sales Rep CANNOT download user template (restricted to Admins)
         res = self.client.get("/api/imports/template/?entity=users&format=csv")
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 
-        # Admin CAN download user template
         self.client.force_authenticate(user=self.admin)
         res = self.client.get("/api/imports/template/?entity=users&format=xlsx")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
@@ -653,12 +626,10 @@ class ImportAPITest(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_202_ACCEPTED)
         job_id = res.data["data"]["id"]
 
-        # Check status API
         res_status = self.client.get(f"/api/imports/{job_id}/status/")
         self.assertEqual(res_status.status_code, status.HTTP_200_OK)
         self.assertIn("status", res_status.data["data"])
 
-        # Check errors CSV API
         res_errors = self.client.get(f"/api/imports/{job_id}/errors/")
         self.assertEqual(res_errors.status_code, status.HTTP_200_OK)
         self.assertEqual(res_errors["Content-Type"], "text/csv; charset=utf-8")
@@ -677,7 +648,6 @@ class AllSampleTemplatesImportTest(TestCase):
             role=RoleChoices.SUPERADMIN,
             password="adminpassword123",
         )
-        # Create salesrep user if referenced in sample enquiries
         self.salesrep, _ = User.objects.get_or_create(
             username="salesrep",
             defaults={"name": "Sales Representative", "role": RoleChoices.SALES_REP, "password": "password123"}

@@ -26,9 +26,7 @@ class ChunkedCSVWriterTest(TestCase):
     def test_write_header(self):
         headers = ["ColA", "ColB"]
         res = ChunkedCSVWriter.write_header(headers)
-        # Prepend UTF-8 BOM (\xef\xbb\xbf)
         self.assertTrue(res.startswith(b'\xef\xbb\xbf'))
-        # Row values check
         csv_data = res[3:].decode('utf-8')
         self.assertEqual(csv_data, "ColA,ColB\r\n")
 
@@ -36,7 +34,6 @@ class ChunkedCSVWriterTest(TestCase):
         rows = [["Val1", "Val2"], ["Val3, Comma", "Val4\nNewline"]]
         res = ChunkedCSVWriter.write_rows(rows)
         csv_data = res.decode('utf-8')
-        # Check commas and quotes escaping
         self.assertIn('"Val3, Comma"', csv_data)
         self.assertIn('"Val4\nNewline"', csv_data)
 
@@ -84,7 +81,6 @@ class CSVExportStrategyTest(TestCase):
         self.assertTrue(os.path.exists(completed_path))
         callback_mock.assert_called()
 
-        # Read back to ensure content is intact
         with open(completed_path, 'r', encoding='utf-8-sig') as f:
             reader = csv.reader(f)
             headers = next(reader)
@@ -97,7 +93,6 @@ class CSVExportStrategyTest(TestCase):
             self.assertEqual(row[1], self.enquiry.rfq_no)
             self.assertEqual(row[8], self.user.username)
 
-        # Cleanup
         storage.delete(completed_path)
 
 
@@ -121,7 +116,6 @@ class ExportJobAPITestCase(APITestCase):
         data = {'format': 'csv', 'filters': {'status': 'Won'}}
         response = self.client.post(url, data, format='json')
         
-        # Immediate streaming download returns 200 OK with CSV attachments
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response['Content-Type'], 'text/csv; charset=utf-8')
         self.assertIn('attachment', response['Content-Disposition'])
@@ -136,7 +130,6 @@ class ExportJobAPITestCase(APITestCase):
         self.client.force_authenticate(user=self.other_user)
         url = reverse('exports_detail', args=[self.job.id])
         response = self.client.get(url)
-        # Sales Rep cannot view Admin's export job
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_cancel_export(self):
@@ -152,7 +145,6 @@ class ExportJobAPITestCase(APITestCase):
         fg = FG.objects.create(fg_type='FY FG')
         rfq = RFQ.objects.create(name='FY RFQ')
 
-        # Record in FY 2025-26 (June 2025)
         enq_25 = Enquiry.objects.create(
             project_number='PRJ-FY-2025',
             rfq_date='2025-06-15',
@@ -169,7 +161,6 @@ class ExportJobAPITestCase(APITestCase):
             sales_rep=self.admin
         )
 
-        # Record in FY 2026-27 (June 2026)
         enq_26 = Enquiry.objects.create(
             project_number='PRJ-FY-2026',
             rfq_date='2026-06-15',
@@ -188,14 +179,12 @@ class ExportJobAPITestCase(APITestCase):
 
         url = reverse('exports_list_create')
 
-        # Export chosen FY 2025-26 only
         res_25 = self.client.post(url, {'format': 'csv', 'filters': {'financial_year': '2025-26'}}, format='json')
         self.assertEqual(res_25.status_code, status.HTTP_200_OK)
         content_25 = b"".join(res_25.streaming_content).decode('utf-8')
         self.assertIn('PRJ-FY-2025', content_25)
         self.assertNotIn('PRJ-FY-2026', content_25)
 
-        # Export chosen FY 2026-27 only
         res_26 = self.client.post(url, {'format': 'csv', 'filters': {'financial_year': '2026-27'}}, format='json')
         self.assertEqual(res_26.status_code, status.HTTP_200_OK)
         content_26 = b"".join(res_26.streaming_content).decode('utf-8')

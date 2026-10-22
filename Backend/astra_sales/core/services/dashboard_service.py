@@ -5,6 +5,8 @@ from django.db.models.functions import TruncMonth
 from datetime import timedelta
 from core.models.enquiry import Enquiry
 from core.models.user import RoleChoices, User
+from core.services.financial_year_service import FinancialYearService
+from django.db import connection
 
 class DashboardService:
     SALES_REP_TRACKED_STATUSES = [
@@ -25,7 +27,6 @@ class DashboardService:
     @staticmethod
     def calculate_sales_rep_performance(financial_year=None, user=None):
         """Return per-sales-rep enquiry counts and status distribution."""
-        from core.services.financial_year_service import FinancialYearService
 
         if financial_year is None or financial_year == '' or financial_year.lower() == 'all':
             financial_year = 'all'
@@ -138,7 +139,6 @@ class DashboardService:
     @staticmethod
     def calculate_stats(financial_year=None, user=None):
         """Calculate all dashboard KPIs and chart data from the database."""
-        from core.services.financial_year_service import FinancialYearService
 
         if financial_year is None or financial_year == '' or financial_year.lower() == 'all':
             financial_year = 'all'
@@ -325,7 +325,6 @@ class DashboardService:
             for d in next_7_days
         ]
 
-        from django.db import connection
         tat_qs = qs.filter(quote_date__isnull=False, rfq_date__isnull=False)
         avg_tat = 0.0
         if connection.vendor == 'mysql':
@@ -365,7 +364,6 @@ class DashboardService:
             },
         ]
 
-        # Get the 10 newest Quote Submitted enquiries
         quote_submitted_qs = qs.filter(status='Quote Submitted').order_by('-created_at')[:10]
         recent_quotes = []
         for enq in quote_submitted_qs.select_related('customer', 'sbu', 'division', 'sales_rep'):

@@ -7,6 +7,7 @@ boundary lookups, and queryset filtering for Astra Sales.
 from datetime import date
 from django.utils import timezone
 from django.db.models import Min, Max
+from core.models.enquiry import Enquiry
 
 
 class FinancialYearService:
@@ -65,7 +66,6 @@ class FinancialYearService:
             end_date = date(end_year, 3, 31)
             return start_date, end_date
         except (ValueError, IndexError):
-            # Fallback to current FY if invalid format
             return cls.get_fy_date_range(cls.get_current_fy_code())
 
     @classmethod
@@ -73,11 +73,9 @@ class FinancialYearService:
         """
         Inspect available enquiry dates in database and return structured FY options.
         """
-        from core.models.enquiry import Enquiry
 
         current_fy = cls.get_current_fy_code()
 
-        # Query date bounds from existing enquiries
         date_bounds = Enquiry.objects.aggregate(
             min_date=Min("rfq_date"),
             max_date=Max("rfq_date")
@@ -101,7 +99,6 @@ class FinancialYearService:
                 "end_date": f"{start_year + 1}-03-31",
             })
 
-        # Ensure current FY is in list if not already
         if not any(f["code"] == current_fy for f in fy_list):
             parts = current_fy.split("-")
             sy = int(parts[0])

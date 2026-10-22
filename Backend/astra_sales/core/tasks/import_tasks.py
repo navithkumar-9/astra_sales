@@ -19,7 +19,6 @@ def run_import_task(self, job_id: int):
         logger.info("Starting background import task for job #%s", job_id)
         job = ImportService.execute_import_job(job_id)
 
-        # Notify user on completion
         if job.status == "COMPLETED":
             notifier.notify_success(
                 job.user,

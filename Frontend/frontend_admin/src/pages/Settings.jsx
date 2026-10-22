@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import { useEffect, useState, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import API from '../api/axios';
@@ -17,7 +16,6 @@ const Settings = () => {
     const isAdmin = user?.role === 'ADMIN';
     const canManage = (isSuperAdmin || isAdmin) && user?.access_level !== 'VIEW';
 
-
     const tabs = useMemo(() => [
         { id: 'sbu', label: 'SBU', endpoint: '/sbus/', field: 'name', displayField: 'SBU Name', cacheKey: 'sbus' },
         { id: 'division', label: 'Division', endpoint: '/divisions/', field: 'name', displayField: 'Division Name', cacheKey: 'divisions' },
@@ -35,7 +33,6 @@ const Settings = () => {
     const [totalCount, setTotalCount] = useState(0);
     const pageSize = 10;
 
-    // Search state variable
     const [search, setSearch] = useState('');
 
     useEffect(() => {
@@ -46,7 +43,6 @@ const Settings = () => {
         }
     }, [location.search, tabs]);
 
-    // Modal forms state
     const [isAddOpen, setIsAddOpen] = useState(false);
     const [editingItem, setEditingItem] = useState(null);
     const [deletingItem, setDeletingItem] = useState(null);
@@ -75,13 +71,11 @@ const Settings = () => {
         }
     };
 
-    // Reset page and search when activeTab changes
     useEffect(() => {
         setPage(1);
         setSearch('');
     }, [activeTab]);
 
-    // Fetch items with debounced search
     useEffect(() => {
         setLoading(true);
         const delayDebounce = setTimeout(() => {
@@ -185,7 +179,6 @@ const Settings = () => {
                 )}
             </div>
 
-            {/* Tabs List */}
             <div className="settings-menu-tabs overflow-auto">
                 {tabs.map((tab) => {
                     const isActive = tab.id === activeTab;
@@ -201,7 +194,6 @@ const Settings = () => {
                 })}
             </div>
 
-            {/* Search Bar for Configurations */}
             <div className="row mb-4">
                 <div className="col-md-4">
                     <div className="input-group">
@@ -328,7 +320,6 @@ const Settings = () => {
                 </div>
             )}
 
-            {/* ADD MODAL */}
             {isAddOpen && (
                 <div className="modal-overlay d-flex align-items-center justify-content-center position-fixed w-100 h-100 top-0 start-0 z-3 bg-dark bg-opacity-50">
                     <div className="modal-card bg-white rounded shadow-lg p-4 w-100" style={{ maxWidth: '500px' }}>
@@ -361,7 +352,6 @@ const Settings = () => {
                 </div>
             )}
 
-            {/* EDIT MODAL */}
             {editingItem && (
                 <div className="modal-overlay d-flex align-items-center justify-content-center position-fixed w-100 h-100 top-0 start-0 z-3 bg-dark bg-opacity-50">
                     <div className="modal-card bg-white rounded shadow-lg p-4 w-100" style={{ maxWidth: '500px' }}>
@@ -394,7 +384,6 @@ const Settings = () => {
                 </div>
             )}
 
-            {/* DELETE CONFIRM MODAL */}
             {deletingItem && (
                 <div className="modal-overlay d-flex align-items-center justify-content-center position-fixed w-100 h-100 top-0 start-0 z-3 bg-dark bg-opacity-50">
                     <div className="modal-card bg-white rounded shadow-lg p-4 w-100" style={{ maxWidth: '400px' }}>

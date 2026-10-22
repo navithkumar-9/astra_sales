@@ -1,11 +1,11 @@
 import os
 import uuid
-from django.test import TestCase
+from unittest.mock import patch
+from django.test import TestCase, override_settings
 from django.core import mail
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from unittest.mock import patch
 
 from core.models.enquiry import Enquiry
 from core.models.customer import Customer
@@ -14,7 +14,9 @@ from core.models.division import Division
 from core.models.rfq import RFQ
 from core.models.fg import FG
 from core.models.mail import Mail
+from core.models.mail_cc import MailCC
 from core.models.email_log import EmailLog
+from core.models.email_campaign import EmailCampaign
 
 from core.services.email_service import EmailService
 from core.services.campaign_service import CampaignService
@@ -23,8 +25,6 @@ from core.services.attachment_service import AttachmentService
 from core.tasks.mail_tasks import send_mail_all_task
 
 User = get_user_model()
-
-from django.test import TestCase, override_settings
 
 @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
 class EmailReportingTestCase(TestCase):
@@ -92,7 +92,6 @@ class EmailReportingTestCase(TestCase):
         self.recipient_2 = Mail.objects.create(email="director2@globex.com")
 
     def tearDown(self):
-        from core.models.mail_cc import MailCC
         self.cache_patcher.stop()
         cache.clear()
         EmailLog.objects.all().delete()
@@ -104,19 +103,15 @@ class EmailReportingTestCase(TestCase):
         """Test that the email template renders correct HTML and includes dynamic variables."""
         body = EmailService.compose_crm_report_body()
         
-        # Check that the dynamic headers are present
         self.assertIn("Please find the below summary", body)
         
-        # Check that humanized KPI values are present
         self.assertIn("Total Enquiry", body)
         self.assertIn("Overall Pending", body)
         self.assertIn("Won", body)
         
-        # Check that the open enquiry table is rendered
         self.assertIn(self.open_enquiry.project_number, body)
         self.assertIn("Pending with Engg", body)
         
-        # Terminal/Won enquiries should NOT be listed in the open RFQ table
         self.assertNotIn(self.won_enquiry.project_number, body)
 
     def test_report_service_generation(self):
@@ -127,23 +122,19 @@ class EmailReportingTestCase(TestCase):
         self.assertTrue(report_path.endswith(".csv"))
         self.assertIn("Daily-Tracker-", report_path)
         
-        # Read the file content
         with open(report_path, 'r', encoding='utf-8') as f:
             content = f.read()
             
-        # Verify CSV headers
         self.assertIn("Customer Name", content)
         self.assertIn("SBU", content)
         self.assertIn("Division", content)
         self.assertIn("RFQ Type", content)
         
-        # Verify CSV rows contain records (since project_number is not exported in CSV, verify via Customer and Division names)
         self.assertIn("Globex Corp", content)
         self.assertIn("Mysore Division", content)
         self.assertIn("Pending with Engg", content)
         self.assertNotIn("Won", content)
         
-        # Clean up generated file
         if os.path.exists(report_path):
             os.remove(report_path)
 
@@ -156,7 +147,6 @@ class EmailReportingTestCase(TestCase):
             to=["recipient@test.com"]
         )
         
-        # Create a temp file
         temp_path = "temp_test_attachment.csv"
         with open(temp_path, 'w') as f:
             f.write("Col1,Col2\nVal1,Val2")
@@ -166,7 +156,6 @@ class EmailReportingTestCase(TestCase):
             self.assertEqual(len(email.attachments), 1)
             self.assertEqual(email.attachments[0][0], "temp_test_attachment.csv")
             
-            # Handle both string and bytes formatting of attachment content
             attached_content = email.attachments[0][1]
             if isinstance(attached_content, bytes):
                 attached_content = attached_content.decode('utf-8')
@@ -182,7 +171,6 @@ class EmailReportingTestCase(TestCase):
         result = send_mail_all_task(triggered_by_id=self.sales_rep.id)
         self.assertIn("queued successfully", result)
 
-        from core.models.email_campaign import EmailCampaign
         campaign = EmailCampaign.objects.last()
         logs = list(EmailLog.objects.filter(campaign=campaign))
         if not logs:
@@ -196,7 +184,6 @@ class EmailReportingTestCase(TestCase):
 
         self.assertEqual(res["sent"], len(logs))
 
-        # Verify EmailLog entries are created in database
         logs_qs = EmailLog.objects.filter(campaign=campaign)
         self.assertEqual(logs_qs.count(), len(logs))
         for log in logs_qs:
@@ -212,7 +199,6 @@ class EmailReportingTestCase(TestCase):
         result = send_mail_all_task(triggered_by_id=self.sales_rep.id)
         self.assertIn("queued successfully", result)
 
-        from core.models.email_campaign import EmailCampaign
         campaign = EmailCampaign.objects.last()
         logs = list(EmailLog.objects.filter(campaign=campaign))
         if not logs:
@@ -233,7 +219,6 @@ class EmailReportingTestCase(TestCase):
 
     def test_send_mail_all_task_with_cc(self):
         """Test that send_mail_all_task adds CC recipients when MailCC records exist."""
-        from core.models.mail_cc import MailCC
         MailCC.objects.create(email="cc_auditor@globex.com")
 
         mail.outbox = []

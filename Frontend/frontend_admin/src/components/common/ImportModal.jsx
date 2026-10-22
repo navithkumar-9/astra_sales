@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps */
 import { useState, useEffect, useRef } from 'react';
 import API from '../../api/axios';
 import { useToast } from '../../context/ToastContext';
@@ -6,16 +5,14 @@ import { useToast } from '../../context/ToastContext';
 const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuccess }) => {
     const { showToast } = useToast();
 
-    // Steps: 'ready', 'importing', 'finished'
     const [step, setStep] = useState('ready');
     const [selectedFile, setSelectedFile] = useState(null);
     const [isDragging, setIsDragging] = useState(false);
-    const [downloadingTemplate, setDownloadingTemplate] = useState(null); // 'xlsx' | 'csv' | null
+    const [downloadingTemplate, setDownloadingTemplate] = useState(null);
     const [uploading, setUploading] = useState(false);
 
-    // Job progress state
     const [jobId, setJobId] = useState(null);
-    const [jobStatus, setJobStatus] = useState(null); // 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'PARTIAL' | 'FAILED'
+    const [jobStatus, setJobStatus] = useState(null);
     const [progress, setProgress] = useState(0);
     const [jobData, setJobData] = useState({
         total_rows: 0,
@@ -28,10 +25,8 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
     const pollTimerRef = useRef(null);
     const fileInputRef = useRef(null);
 
-    // Human-friendly title
     const modalTitle = title || `Import ${entity.charAt(0).toUpperCase() + entity.slice(1)}`;
 
-    // Reset state when modal is opened or closed
     useEffect(() => {
         if (!isOpen) {
             clearPoll();
@@ -58,7 +53,6 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
         }
     };
 
-    // Download Sample Template
     const handleDownloadTemplate = async (format) => {
         try {
             setDownloadingTemplate(format);
@@ -94,7 +88,6 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
         }
     };
 
-    // File selection
     const handleFileSelect = (file) => {
         if (!file) return;
         const ext = file.name.split('.').pop().toLowerCase();
@@ -117,7 +110,6 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
         }
     };
 
-    // Poll job status
     const pollStatus = async (id) => {
         try {
             const res = await API.get(`/imports/${id}/status/`);
@@ -139,12 +131,10 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
                 }
             }
         } catch (err) {
-            // Log silently and let polling retry
             console.error('Failed to poll import job status:', err);
         }
     };
 
-    // Start Import Upload
     const handleStartImport = async () => {
         if (!selectedFile) return;
 
@@ -164,7 +154,6 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
             setJobData(job);
             setStep('importing');
 
-            // If already completed synchronously
             if (['COMPLETED', 'PARTIAL', 'FAILED'].includes(job.status)) {
                 setProgress(100);
                 setStep('finished');
@@ -172,7 +161,6 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
                     onImportSuccess();
                 }
             } else {
-                // Poll every 1s
                 pollTimerRef.current = setInterval(() => pollStatus(job.id), 1000);
             }
 
@@ -185,7 +173,6 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
         }
     };
 
-    // Download Error Report
     const handleDownloadErrors = async () => {
         if (!jobId) return;
         try {
@@ -212,7 +199,6 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
     return (
         <div className="modal-overlay d-flex align-items-center justify-content-center position-fixed w-100 h-100 top-0 start-0 z-3 bg-dark bg-opacity-50">
             <div className="modal-card bg-white rounded-4 shadow-lg p-4 w-100" style={{ maxWidth: '640px', maxHeight: '90vh', overflowY: 'auto' }}>
-                {/* Header */}
                 <div className="modal-header d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
                     <div>
                         <h5 className="modal-title font-weight-bold mb-0" style={{ color: '#2a1b4e' }}>
@@ -229,10 +215,8 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
                     ></button>
                 </div>
 
-                {/* Step 1: Ready to Upload */}
                 {step === 'ready' && (
                     <div>
-                        {/* Download Template Banner */}
                         <div className="p-3 mb-3 rounded-3" style={{ background: '#f8f5ff', border: '1px solid #ebd9fc' }}>
                             <div className="d-flex align-items-start gap-2 mb-2">
                                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9a55ff" strokeWidth="2" className="mt-1 flex-shrink-0">
@@ -291,7 +275,6 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
                             </div>
                         </div>
 
-                        {/* File Dropzone */}
                         <div
                             onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
                             onDragLeave={() => setIsDragging(false)}
@@ -329,7 +312,6 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
                             </small>
                         </div>
 
-                        {/* Actions */}
                         <div className="d-flex justify-content-end gap-2 mt-4 pt-2 border-top">
                             <button type="button" className="btn btn-light px-3" onClick={onClose}>
                                 Cancel
@@ -362,7 +344,6 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
                     </div>
                 )}
 
-                {/* Step 2: In-Progress Polling */}
                 {step === 'importing' && (
                     <div className="py-3">
                         <div className="text-center mb-3">
@@ -375,7 +356,6 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
                             </p>
                         </div>
 
-                        {/* Progress Bar */}
                         <div className="progress mb-3" style={{ height: '12px', borderRadius: '6px' }}>
                             <div
                                 className="progress-bar progress-bar-striped progress-bar-animated"
@@ -390,7 +370,6 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
                             />
                         </div>
 
-                        {/* Metrics Counter */}
                         <div className="row g-2 text-center">
                             <div className="col-3">
                                 <div className="p-2 rounded bg-light">
@@ -420,10 +399,8 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
                     </div>
                 )}
 
-                {/* Step 3: Finished (Completed / Partial / Failed) */}
                 {step === 'finished' && (
                     <div className="py-2">
-                        {/* Status Alert Banner */}
                         {jobStatus === 'COMPLETED' && (
                             <div className="alert alert-success d-flex align-items-center gap-2 mb-3">
                                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -467,7 +444,6 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
                             </div>
                         )}
 
-                        {/* Metrics Counter Summary */}
                         <div className="row g-2 text-center mb-3">
                             <div className="col-4">
                                 <div className="p-2 rounded bg-light border">
@@ -489,7 +465,6 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
                             </div>
                         </div>
 
-                        {/* Error Log Preview & CSV Download */}
                         {jobData.error_count > 0 && (
                             <div className="mb-3">
                                 <div className="d-flex justify-content-between align-items-center mb-2">
@@ -528,7 +503,6 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
                             </div>
                         )}
 
-                        {/* Actions */}
                         <div className="d-flex justify-content-end gap-2 pt-2 border-top">
                             <button
                                 type="button"

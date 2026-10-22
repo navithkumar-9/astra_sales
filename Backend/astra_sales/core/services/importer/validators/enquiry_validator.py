@@ -17,7 +17,6 @@ def parse_date_flexible(val: Any) -> Optional[date]:
     if not s or s.lower() in ("none", "null", "-", "na", "n/a"):
         return None
 
-    # Common formats
     for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%Y/%m/%d", "%d.%m.%Y", "%Y-%m-%d %H:%M:%S"):
         try:
             return datetime.strptime(s, fmt).date()
@@ -33,7 +32,6 @@ def parse_decimal_safe(val: Any) -> Optional[Decimal]:
     s = str(val).strip()
     if not s or s.lower() in ("none", "null", "-", "na", "n/a"):
         return None
-    # Remove $, commas, spaces
     cleaned = re.sub(r"[\$,\s]", "", s)
     try:
         d = Decimal(cleaned)
@@ -90,7 +88,6 @@ class EnquiryValidator(BaseValidator):
 
     def validate_row(self, row_data: Dict[str, Any], row_num: int) -> Tuple[bool, Dict[str, Any], Optional[str]]:
         try:
-            # 0. Project Number (Optional)
             project_number = (
                 row_data.get("project_number")
                 or row_data.get("project_no")
@@ -107,7 +104,6 @@ class EnquiryValidator(BaseValidator):
                 elif len(project_number) > 50:
                     return False, {}, f"Row {row_num}: 'Project Number' exceeds maximum length of 50 characters."
 
-            # 1. Project Name (Required)
             project_name = (
                 row_data.get("project_name")
                 or row_data.get("project")
@@ -116,7 +112,6 @@ class EnquiryValidator(BaseValidator):
             if not project_name:
                 return False, {}, f"Row {row_num}: 'Project Name' is required."
 
-            # 2. Customer Name (Required)
             customer_name = (
                 row_data.get("customer_name")
                 or row_data.get("customer")
@@ -125,7 +120,6 @@ class EnquiryValidator(BaseValidator):
             if not customer_name:
                 return False, {}, f"Row {row_num}: 'Customer Name' is required."
 
-            # 3. RFQ No
             rfq_no = (
                 row_data.get("rfq_no")
                 or row_data.get("rfq_number")
@@ -133,18 +127,15 @@ class EnquiryValidator(BaseValidator):
                 or f"RFQ-{project_name[:10]}"
             )
 
-            # 4. Status
             raw_status = str(row_data.get("status") or "").strip()
             status_provided = bool(raw_status and raw_status.lower() not in ("none", "null", "-", "na", "n/a"))
             norm_status = STATUS_SYNONYMS.get(raw_status.lower(), raw_status) if status_provided else None
             if norm_status and norm_status not in self.VALID_STATUSES:
                 norm_status = None
 
-            # 5. Core RFQ Dates
             rfq_date = parse_date_flexible(row_data.get("rfq_date") or row_data.get("date")) or date.today()
             rfq_due_date = parse_date_flexible(row_data.get("rfq_due_date") or row_data.get("due_date"))
 
-            # 6. Engineering Estimation Details
             ed_of_engg = parse_date_flexible(
                 row_data.get("expected_date_of_engineering")
                 or row_data.get("ed_of_engineering")
@@ -162,7 +153,6 @@ class EnquiryValidator(BaseValidator):
                 or ""
             ).strip()
 
-            # 7. Costing Estimation Details
             ed_of_costing = parse_date_flexible(
                 row_data.get("expected_date_of_costing")
                 or row_data.get("ed_of_costing")
@@ -177,7 +167,6 @@ class EnquiryValidator(BaseValidator):
                 or ""
             ).strip()
 
-            # 8. Sales Estimation Details
             ed_of_sales = parse_date_flexible(
                 row_data.get("expected_date_of_sales")
                 or row_data.get("ed_of_sales")
@@ -193,7 +182,6 @@ class EnquiryValidator(BaseValidator):
                 or ""
             ).strip()
 
-            # 9. Quote & PO Tracking Dates & Values
             quote_date = parse_date_flexible(row_data.get("quote_date"))
             open_l1_date = parse_date_flexible(row_data.get("open_l1_date") or row_data.get("openl1_date"))
             po_receipt_date = parse_date_flexible(row_data.get("po_receipt_date") or row_data.get("po_date"))
@@ -209,7 +197,6 @@ class EnquiryValidator(BaseValidator):
             lost_value = parse_decimal_safe(row_data.get("lost_value") or row_data.get("lost_value_"))
             po_no = str(row_data.get("po_no") or "").strip()
 
-            # If status is not provided, automatically infer strictly from the 5-step flow rules
             if not norm_status:
                 if not actual_date_of_engg:
                     norm_status = "Pending with Engg"
@@ -222,8 +209,6 @@ class EnquiryValidator(BaseValidator):
                 else:
                     norm_status = "Quote Submitted"
 
-            # 10. Stage-Dependency Validation Rules
-            # Flow Rule 1: Actual Date of Engineering field is empty -> data should be in Pending with Engineering
             if not actual_date_of_engg:
                 if norm_status != "Pending with Engg" and norm_status in (
                     "Pending with Costing", "Pending with Sales", "Sales to Quote", "Quote Submitted"
@@ -232,7 +217,6 @@ class EnquiryValidator(BaseValidator):
                         f"Row {row_num}: When 'Actual Date of Engineering' is empty, status must be 'Pending with Engg'."
                     )
 
-            # Flow Rule 2: Actual Date of Costing field is empty -> data should be in Pending with Costing
             if actual_date_of_engg and not actual_date_of_costing:
                 if norm_status != "Pending with Costing" and norm_status in (
                     "Pending with Sales", "Sales to Quote", "Quote Submitted"
@@ -241,7 +225,6 @@ class EnquiryValidator(BaseValidator):
                         f"Row {row_num}: When 'Actual Date of Costing' is empty, status must be 'Pending with Costing'."
                     )
 
-            # Flow Rule 3: Actual Date of Sales field is empty -> data should be in Pending with Sales
             if actual_date_of_engg and actual_date_of_costing and not actual_date_of_sales:
                 if norm_status != "Pending with Sales" and norm_status in (
                     "Sales to Quote", "Quote Submitted"
@@ -250,8 +233,6 @@ class EnquiryValidator(BaseValidator):
                         f"Row {row_num}: When 'Actual Date of Sales' is empty, status must be 'Pending with Sales'."
                     )
 
-            # Flow Rule 4: Quote Value (₹) field is empty -> data should be in Sales to Quote
-            # Flow Rule 5: Quote Value (₹) field is non empty -> data should be in Quote Submitted
             if actual_date_of_engg and actual_date_of_costing and actual_date_of_sales:
                 if quote_value is None or quote_value <= 0:
                     if norm_status == "Quote Submitted":
@@ -264,7 +245,6 @@ class EnquiryValidator(BaseValidator):
                             f"Row {row_num}: 'Quote Value (₹)' is populated. When Quote Value is non-empty, status must be 'Quote Submitted'."
                         )
 
-            # Rule 5: If status is 'Won', PO details in Quote & PO Tracking are required
             if norm_status == "Won":
                 if not po_no or not po_receipt_date or po_value is None:
                     return False, {}, (
@@ -272,15 +252,12 @@ class EnquiryValidator(BaseValidator):
                         f"('PO No', 'PO Receipt Date', and 'PO Value') are required in Quote & PO Tracking."
                     )
 
-            # 11. Lookups
             sbu_name = row_data.get("sbu") or row_data.get("sbu_name")
             division_name = row_data.get("division") or row_data.get("division_name")
             rfq_type_name = row_data.get("rfq_type") or row_data.get("type")
 
-            # 12. Sales Rep
             sales_rep_uname = row_data.get("sales_rep_username") or row_data.get("sales_rep") or row_data.get("salesrep")
 
-            # 13. Line Item (FG detail)
             fg_part_no = row_data.get("fg_part_no") or row_data.get("part_no") or row_data.get("fg_part")
             fg_desc = row_data.get("fg_description") or row_data.get("description")
             fg_qty = parse_int_safe(row_data.get("fg_quantity") or row_data.get("qty") or row_data.get("quantity"))
@@ -297,19 +274,15 @@ class EnquiryValidator(BaseValidator):
                 "rfq_date": rfq_date,
                 "rfq_due_date": rfq_due_date,
                 "sales_rep_username": str(sales_rep_uname).strip() if sales_rep_uname else None,
-                # Engineering Estimation Details
                 "ed_of_engg": ed_of_engg,
                 "actual_date_of_engg": actual_date_of_engg,
                 "engg_remarks": engg_remarks,
-                # Costing Estimation Details
                 "ed_of_costing": ed_of_costing,
                 "actual_date_of_costing": actual_date_of_costing,
                 "costing_remarks": costing_remarks,
-                # Sales Estimation Details
                 "ed_of_sales": ed_of_sales,
                 "actual_date_of_sales": actual_date_of_sales,
                 "sales_remarks": sales_remarks,
-                # Quote & PO Tracking
                 "quote_date": quote_date,
                 "quote_value": quote_value,
                 "open_l1_date": open_l1_date,
@@ -318,7 +291,6 @@ class EnquiryValidator(BaseValidator):
                 "po_receipt_date": po_receipt_date,
                 "po_value": po_value,
                 "lost_value": lost_value,
-                # Line Items & Overall Remarks
                 "fg_part_no": str(fg_part_no).strip() if fg_part_no else None,
                 "fg_desc": str(fg_desc).strip() if fg_desc else None,
                 "fg_qty": fg_qty,

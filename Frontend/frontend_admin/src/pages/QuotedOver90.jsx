@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -15,7 +14,6 @@ const QuotedOver90 = () => {
     const { user } = useAuth();
     const { showToast } = useToast();
 
-    // Enquiries listing states
     const [enquiries, setEnquiries] = useState([]);
     const [loading, setLoading] = useState(true);
     const [page, setPage] = useState(1);
@@ -25,10 +23,8 @@ const QuotedOver90 = () => {
     const [sortField, setSortField] = useState('created_at');
     const [sortDirection, setSortDirection] = useState('desc');
     
-    // >90 Days Eye Toggle Filter state (false = show all Quote Submitted, true = show >90 days only)
     const [onlyOver90, setOnlyOver90] = useState(false);
 
-    // KPI stats state
     const [stats, setStats] = useState({
         totalQuotedRecords: 0,
         quotedOver90: 0,
@@ -37,11 +33,9 @@ const QuotedOver90 = () => {
     });
     const [statsLoading, setStatsLoading] = useState(true);
 
-    // Modal control states
     const [showViewModal, setShowViewModal] = useState(false);
     const [selectedEnquiry, setSelectedEnquiry] = useState(null);
 
-    // Fetch dashboard stats for KPI cards
     const fetchStats = async () => {
         try {
             setStatsLoading(true);
@@ -72,7 +66,6 @@ const QuotedOver90 = () => {
         }
     };
 
-    // Fetch enquiries list
     const fetchEnquiries = async () => {
         try {
             const params = {
@@ -84,7 +77,6 @@ const QuotedOver90 = () => {
                 ...filters
             };
             
-            // If Eye filter is active, apply >90 days filter
             if (onlyOver90) {
                 params.quoted_over_90 = 'true';
             }
@@ -104,17 +96,14 @@ const QuotedOver90 = () => {
         }
     };
 
-    // Load stats initially or when financial year filter changes
     useEffect(() => {
         fetchStats();
     }, [filters.financial_year]);
 
-    // Reset pagination on filter, sort, or toggle change
     useEffect(() => {
         setPage(1);
     }, [filters, sortField, sortDirection, pageSize, onlyOver90]);
 
-    // Fetch listing on change
     useEffect(() => {
         setLoading(true);
         const delayDebounce = setTimeout(() => {
@@ -152,7 +141,6 @@ const QuotedOver90 = () => {
 
     return (
         <div className="page-container p-4 fade-in" style={{ backgroundColor: '#f8fafc', minHeight: '100vh' }}>
-            {/* Header */}
             <div className="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom">
                 <div>
                     <h2 className="font-weight-bold text-dark mb-1" style={{ letterSpacing: '-0.5px' }}>Quoted (&gt;90 Days)</h2>
@@ -161,7 +149,6 @@ const QuotedOver90 = () => {
                     </p>
                 </div>
                 <div className="d-flex align-items-center gap-3">
-                    {/* Eye Button Toggle Filter for >90 Days */}
                     <button
                         type="button"
                         className="btn btn-sm d-inline-flex align-items-center gap-2 rounded-pill px-3 shadow-sm"
@@ -205,9 +192,7 @@ const QuotedOver90 = () => {
                 </div>
             </div>
 
-            {/* KPI Cards Row (Matching Dashboard Theme) */}
             <div className="row g-3 mb-4">
-                {/* Card 1: Total Quoted Records */}
                 <div className="col-xl-3 col-md-4 col-sm-6">
                     <div 
                         className="card border-0 h-100 text-white shadow-sm" 
@@ -242,7 +227,6 @@ const QuotedOver90 = () => {
                     </div>
                 </div>
 
-                {/* Card 2: Quoted > 90 Days */}
                 <div className="col-xl-3 col-md-4 col-sm-6">
                     <div 
                         className="card border-0 h-100 text-white shadow-sm" 
@@ -277,7 +261,6 @@ const QuotedOver90 = () => {
                     </div>
                 </div>
 
-                {/* Card 3: Awaiting Client Reply */}
                 <div className="col-xl-3 col-md-4 col-sm-6">
                     <div className="card border-0 h-100 text-white shadow-sm" style={{ 
                         background: 'linear-gradient(to right, #c3a1ff, #7f39fb)', 
@@ -305,7 +288,6 @@ const QuotedOver90 = () => {
                     </div>
                 </div>
 
-                {/* Card 4: Client Response */}
                 <div className="col-xl-3 col-md-4 col-sm-6">
                     <div className="card border-0 h-100 text-white shadow-sm" style={{ 
                         background: 'linear-gradient(to right, #64748b, #475569)', 
@@ -334,14 +316,12 @@ const QuotedOver90 = () => {
                 </div>
             </div>
 
-            {/* Filters */}
             <div className="row mb-4">
                 <div className="col-12">
                     <FilterPanel filters={filters} onFilterChange={handleFilterChange} showStatusFilter={false} showFinancialYearFilter={true} />
                 </div>
             </div>
 
-            {/* Table */}
             <div className="row">
                 <div className="col-12">
                     <EnquiryTable 

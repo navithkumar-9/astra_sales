@@ -1,5 +1,6 @@
 import hashlib
 from django.core.cache import cache
+from celery import current_app
 
 
 class CacheService:
@@ -114,6 +115,4 @@ class CacheService:
     @staticmethod
     def refresh_enquiry_dependencies_async():
         """Refresh dashboard cache in the background after invalidation."""
-        from core.tasks.cache_tasks import refresh_dashboard_cache
-
-        refresh_dashboard_cache.delay()
+        current_app.send_task("core.tasks.cache_tasks.refresh_dashboard_cache")

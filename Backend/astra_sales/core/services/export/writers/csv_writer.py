@@ -15,7 +15,6 @@ class ChunkedCSVWriter:
         output = io.StringIO()
         writer = csv.writer(output, quoting=csv.QUOTE_MINIMAL)
         writer.writerow(headers)
-        # Prepend UTF-8 BOM so Excel opens it with correct encoding (UTF-8)
         return b'\xef\xbb\xbf' + output.getvalue().encode('utf-8')
 
     @staticmethod

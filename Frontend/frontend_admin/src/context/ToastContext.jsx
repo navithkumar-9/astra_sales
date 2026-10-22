@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import { createContext, useContext, useState, useCallback, useMemo } from 'react';
 
 const ToastContext = createContext();
@@ -8,7 +7,6 @@ export const ToastProvider = ({ children }) => {
 
     const showToast = useCallback((message, type = 'success') => {
         setToast({ message, type });
-        // Clear any previous timer
         const timer = setTimeout(() => {
             setToast(null);
         }, 3000);

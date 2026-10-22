@@ -1,11 +1,7 @@
-/**
- * Utility functions for Indian Financial Year (April 1 to March 31).
- * Adheres to SOLID principles for frontend financial year calculations.
- */
 
 export const getCurrentFinancialYear = () => {
     const today = new Date();
-    const month = today.getMonth() + 1; // 1-12
+    const month = today.getMonth() + 1;
     const year = today.getFullYear();
     const startYear = month >= 4 ? year : year - 1;
     const endYear = startYear + 1;
@@ -20,7 +16,6 @@ export const getFinancialYearOptions = (currentFy = getCurrentFinancialYear()) =
         { value: 'all', label: 'All Financial Years' },
     ];
 
-    // Generate current + past 3 financial years
     for (let sy = currentStartYear; sy >= currentStartYear - 3; sy--) {
         const ey = sy + 1;
         const code = `${sy}-${String(ey).slice(-2)}`;

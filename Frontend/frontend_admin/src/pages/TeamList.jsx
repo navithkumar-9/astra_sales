@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import API from '../api/axios';
@@ -18,12 +17,10 @@ const TeamList = () => {
     const [totalCount, setTotalCount] = useState(0);
     const pageSize = 10;
 
-    // Search and Filter states
     const [search, setSearch] = useState('');
     const [roleFilter, setRoleFilter] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
 
-    // Edit Modal State
     const [editingMember, setEditingMember] = useState(null);
     const [editForm, setEditForm] = useState({
         username: '',
@@ -34,7 +31,6 @@ const TeamList = () => {
         password: '',
     });
 
-    // Delete Modal State
     const [deletingMember, setDeletingMember] = useState(null);
     const [reassignConflict, setReassignConflict] = useState(null);
     const [reassignTarget, setReassignTarget] = useState('');
@@ -65,7 +61,6 @@ const TeamList = () => {
         }
     };
 
-    // Check permissions
     useEffect(() => {
         if (!canManage) {
             showToast('You do not have permission to view this page.', 'error');
@@ -73,12 +68,10 @@ const TeamList = () => {
         }
     }, [user, navigate, canManage]);
 
-    // Reset page to 1 when filters change
     useEffect(() => {
         setPage(1);
     }, [search, roleFilter, statusFilter]);
 
-    // Debounced search fetch trigger
     useEffect(() => {
         setLoading(true);
         const delayDebounce = setTimeout(() => {
@@ -95,7 +88,7 @@ const TeamList = () => {
             role: member.role,
             access_level: member.access_level || (member.role === 'SALES_REP' ? 'VIEW' : 'EDIT'),
             is_active: member.is_active,
-            password: '', // default empty
+            password: '',
         });
     };
 
@@ -129,7 +122,6 @@ const TeamList = () => {
             showToast(msg, 'error');
         }
     };
-
 
     const fetchEligibleUsers = async (excludeId) => {
         try {
@@ -219,7 +211,6 @@ const TeamList = () => {
         }
     };
 
-    // Filter roles options creator can assign
     const getAllowedRoles = () => {
         if (isSuperAdmin || isAdmin) {
             return [
@@ -291,8 +282,6 @@ const TeamList = () => {
                 )}
             </div>
 
-
-            {/* Filters and Search Bar */}
             <div className="row g-3 mb-4 align-items-center">
                 <div className="col-md-6">
                     <div className="input-group">
@@ -477,7 +466,6 @@ const TeamList = () => {
                 )}
             </div>
 
-            {/* EDIT MEMBER MODAL */}
             {editingMember && (
                 <div className="modal-overlay d-flex align-items-center justify-content-center position-fixed w-100 h-100 top-0 start-0 z-3 bg-dark bg-opacity-50">
                     <div className="modal-card bg-white rounded shadow-lg p-4 w-100" style={{ maxWidth: '500px' }}>
@@ -586,7 +574,6 @@ const TeamList = () => {
                 </div>
             )}
 
-            {/* DELETE MEMBER MODAL */}
             {deletingMember && (
                 <div className="modal-overlay d-flex align-items-center justify-content-center position-fixed w-100 h-100 top-0 start-0 z-3 bg-dark bg-opacity-50">
                     <div className="modal-card bg-white rounded shadow-lg p-4 w-100" style={{ maxWidth: reassignConflict ? '500px' : '420px' }}>

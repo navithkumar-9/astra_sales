@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import React, { useState, useEffect, useRef } from 'react';
 import { useToast } from '../../context/ToastContext';
 import { enquiryService } from '../../services/enquiryService';
@@ -8,36 +7,16 @@ import DocumentsTab from './DocumentsTab';
 import AuditHistoryTab from './AuditHistoryTab';
 import ActivityFeedTab from './ActivityFeedTab';
 
-// Helper to initialize FG Details with transcon/L1 values and historical badges
-const mapFgDetails = (list, enquiryObj = {}) => (list || []).map(fg => {
-    let tv = fg.transcon_value !== null && fg.transcon_value !== undefined && fg.transcon_value !== '' && Number(fg.transcon_value) > 0 ? fg.transcon_value : '';
-    let lv = fg.l1_value !== null && fg.l1_value !== undefined && fg.l1_value !== '' && Number(fg.l1_value) > 0 ? fg.l1_value : '';
-
-    if (!tv && enquiryObj.quote_value && Number(enquiryObj.quote_value) > 0) {
-        tv = enquiryObj.quote_value;
-    }
-    if (!lv && enquiryObj.open_l1_value && Number(enquiryObj.open_l1_value) > 0) {
-        lv = enquiryObj.open_l1_value;
-    }
-
-    const oldTv = (fg.transcon_value && Number(fg.transcon_value) > 0)
-        ? fg.transcon_value
-        : (enquiryObj.quote_value && Number(enquiryObj.quote_value) > 0
-            ? enquiryObj.quote_value
-            : (tv || ''));
-
-    const oldLv = (fg.l1_value && Number(fg.l1_value) > 0)
-        ? fg.l1_value
-        : (enquiryObj.open_l1_value && Number(enquiryObj.open_l1_value) > 0
-            ? enquiryObj.open_l1_value
-            : (lv || ''));
+const mapFgDetails = (list) => (list || []).map(fg => {
+    const tv = (fg.transcon_value !== null && fg.transcon_value !== undefined && fg.transcon_value !== '') ? fg.transcon_value : '';
+    const lv = (fg.l1_value !== null && fg.l1_value !== undefined && fg.l1_value !== '') ? fg.l1_value : '';
 
     return {
         ...fg,
         transcon_value: tv,
         l1_value: lv,
-        old_transcon_value: oldTv,
-        old_l1_value: oldLv,
+        old_transcon_value: tv,
+        old_l1_value: lv,
     };
 });
 
@@ -45,26 +24,24 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
     const { showToast } = useToast();
     const [activeTab, setActiveTab] = useState('details');
     
-    // File Upload States
     const [rfqFile, setRfqFile] = useState(null);
     const [poFile, setPoFile] = useState(null);
     const [submitting, setSubmitting] = useState(false);
     
-    // Master Data States
     const [salesReps, setSalesReps] = useState([]);
     const [customers, setCustomers] = useState([]);
     const [sbus, setSbus] = useState([]);
     const [divisions, setDivisions] = useState([]);
+    const [rfqTypes, setRfqTypes] = useState([]);
 
-    // Core Project Info States
     const [selectedCustomer, setSelectedCustomer] = useState('');
     const [selectedSbu, setSelectedSbu] = useState('');
     const [selectedDivision, setSelectedDivision] = useState('');
+    const [selectedRfqType, setSelectedRfqType] = useState('');
     const [rfqNo, setRfqNo] = useState('');
     const [rfqDate, setRfqDate] = useState('');
     const [rfqDueDate, setRfqDueDate] = useState('');
 
-    // Engineering & Costing States
     const [edOfEngg, setEdOfEngg] = useState('');
     const [actualDateOfEngg, setActualDateOfEngg] = useState('');
     const [enggRemarks, setEnggRemarks] = useState('');
@@ -72,7 +49,6 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
     const [actualDateOfCosting, setActualDateOfCosting] = useState('');
     const [costingRemarks, setCostingRemarks] = useState('');
 
-    // Sales States
     const [edOfSales, setEdOfSales] = useState('');
     const [actualDateOfSales, setActualDateOfSales] = useState('');
     const [salesRemarks, setSalesRemarks] = useState('');
@@ -91,7 +67,6 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
     const [clarificationFromCs, setClarificationFromCs] = useState('');
     const [remarks, setRemarks] = useState('');
 
-    // FG Details state for transcon/L1 value editing
     const [fgDetails, setFgDetails] = useState([]);
 
     const prevEnqRef = useRef(null);
@@ -110,15 +85,14 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
             if (isEnquiryUpdated) {
                 prevEnqRef.current = enq;
 
-                // Core
                 setSelectedCustomer(enq.customer?.id || '');
                 setSelectedSbu(enq.sbu?.id || '');
                 setSelectedDivision(enq.division?.id || '');
+                setSelectedRfqType(enq.rfq_type?.id || '');
                 setRfqNo(enq.rfq_no || '');
                 setRfqDate(enq.rfq_date || '');
                 setRfqDueDate(enq.rfq_due_date || '');
 
-                // Engg & Costing
                 setEdOfEngg(enq.ed_of_engg || '');
                 setActualDateOfEngg(enq.actual_date_of_engg || '');
                 setEnggRemarks(enq.engg_remarks || '');
@@ -126,7 +100,6 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                 setActualDateOfCosting(enq.actual_date_of_costing || '');
                 setCostingRemarks(enq.costing_remarks || '');
 
-                // Sales
                 setEdOfSales(enq.ed_of_sales || '');
                 setActualDateOfSales(enq.actual_date_of_sales || '');
                 setSalesRemarks(enq.sales_remarks || '');
@@ -145,9 +118,9 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                 setClarificationFromCs(enq.clarification_from_cs || '');
                 setRemarks(enq.remarks || '');
 
-                setFgDetails(mapFgDetails(enq.fg_details, enq));
+                setFgDetails(mapFgDetails(enq.fg_details));
             } else if (fgDetails.length === 0 && (enq.fg_details || []).length > 0) {
-                setFgDetails(mapFgDetails(enq.fg_details, enq));
+                setFgDetails(mapFgDetails(enq.fg_details));
             }
 
             fetchMasterData();
@@ -158,27 +131,27 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
 
     const fetchMasterData = async () => {
         try {
-            const [salesRes, custRes, sbuRes, divRes] = await Promise.all([
+            const [salesRes, custRes, sbuRes, divRes, rfqRes] = await Promise.all([
                 userService.getSalesReps(),
                 masterDataService.getCustomers({ page_size: 100 }),
                 masterDataService.getSBUs({ page_size: 100 }),
-                masterDataService.getDivisions({ page_size: 100 })
+                masterDataService.getDivisions({ page_size: 100 }),
+                masterDataService.getRFQs({ page_size: 100 }),
             ]);
             setSalesReps(salesRes.results || salesRes || []);
             setCustomers(custRes.results || custRes || []);
             setSbus(sbuRes.results || sbuRes || []);
             setDivisions(divRes.results || divRes || []);
+            setRfqTypes(rfqRes.results || rfqRes || []);
         } catch (err) {
             console.error(err);
         }
     };
 
-    // Helper: Update a single FG detail field
     const updateFgField = (idx, field, value) => {
         setFgDetails(prev => prev.map((fg, i) => i === idx ? { ...fg, [field]: value } : fg));
     };
 
-    // Helper: Approve transcon value — sum (transcon_value × qty) across all rows → set Quote Value
     const approveTransconValue = (idx) => {
         const fg = fgDetails[idx];
         if (fg.transcon_value === '' || fg.transcon_value === null || fg.transcon_value === undefined) {
@@ -195,13 +168,11 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
         showToast(`Quote Value updated to ₹${totalQuoteValue.toFixed(2)}`, 'success');
     };
 
-    // Helper: Decline transcon value — clear the field
     const declineTransconValue = (idx) => {
         updateFgField(idx, 'transcon_value', '');
         showToast('Transcon Value declined.', 'info');
     };
 
-    // Helper: Approve L1 value — sum (l1_value × qty) across all rows → set Open-L1 Value and update Lost Value (Quote Value - Open-L1 Value)
     const approveL1Value = (idx) => {
         const fg = fgDetails[idx];
         if (fg.l1_value === '' || fg.l1_value === null || fg.l1_value === undefined) {
@@ -226,7 +197,6 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
         }
     };
 
-    // Helper: Decline L1 value — clear the field
     const declineL1Value = (idx) => {
         updateFgField(idx, 'l1_value', '');
         showToast('L1 Value declined.', 'info');
@@ -242,7 +212,6 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
         setSubmitting(true);
         let newStatus = status;
 
-        // Flow rules for pipeline statuses:
         if (['Pending with Engg', 'Pending with Costing', 'Pending with Sales', 'Sales to Quote', 'Quote Submitted'].includes(newStatus)) {
             if (!actualDateOfEngg) {
                 newStatus = 'Pending with Engg';
@@ -265,15 +234,15 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
             rfq_no: rfqNo || enq.rfq_no,
             rfq_date: rfqDate || enq.rfq_date,
             rfq_due_date: rfqDueDate || enq.rfq_due_date,
-            rfq_type: enq.rfq_type?.id,
+            rfq_type: selectedRfqType ? parseInt(selectedRfqType) : (enq.rfq_type?.id || null),
             fg_type: enq.fg_type?.id,
             fg_details: fgDetails.map(fg => ({
                 id: fg.id,
                 fg_part_no: fg.fg_part_no,
                 description: fg.description,
                 qty: fg.qty,
-                transcon_value: fg.transcon_value || null,
-                l1_value: fg.l1_value || null,
+                transcon_value: (fg.transcon_value !== '' && fg.transcon_value !== null && fg.transcon_value !== undefined && !isNaN(fg.transcon_value)) ? Number(fg.transcon_value) : null,
+                l1_value: (fg.l1_value !== '' && fg.l1_value !== null && fg.l1_value !== undefined && !isNaN(fg.l1_value)) ? Number(fg.l1_value) : null,
             })),
             ed_of_engg: edOfEngg || null,
             actual_date_of_engg: actualDateOfEngg || null,
@@ -300,10 +269,8 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
         };
 
         try {
-            // Step 1: Update JSON data
             await enquiryService.update(enq.id, payload);
             
-            // Step 2: Upload Files if selected
             if (rfqFile || poFile) {
                 const formData = new FormData();
                 if (rfqFile) formData.append('rfq_document', rfqFile);
@@ -327,7 +294,6 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
             <div className="modal-dialog modal-xl modal-dialog-centered">
                 <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '16px', overflow: 'hidden' }}>
                     
-                    {/* Header with signature Purple Admin gradient */}
                     <div className="enq-modal-header text-white d-flex align-items-center justify-content-between" style={{ 
                         background: 'linear-gradient(to right, #da8cff, #9a55ff)',
                         padding: '1.5rem 2rem'
@@ -362,7 +328,6 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                         </button>
                     </div>
                     
-                    {/* Tabs Navigation */}
                     <div className="bg-light border-bottom px-4 pt-3">
                         <ul className="nav nav-tabs border-0" style={{ gap: '6px' }}>
                             {['details', 'documents', 'history', 'activities'].map(tab => (
@@ -387,7 +352,6 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                         
                         <div style={{ display: activeTab === 'details' ? 'block' : 'none' }}>
                             
-                            {/* Top Info Cards (2 Columns) */}
                             <div className="row g-3 mb-4">
                                 <div className="col-md-6">
                                     <div className="enq-details-card bg-white border-0 shadow-sm" style={{ borderLeft: '4px solid #da8cff' }}>
@@ -409,7 +373,6 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                 </div>
                             </div>
 
-                            {/* Inline Badges */}
                             <div className="d-flex flex-wrap gap-4 mb-4 font-weight-semibold align-items-center" style={{ fontSize: '0.85rem' }}>
                                 <div className="d-flex align-items-center gap-2">
                                     <span className="text-secondary">Division: </span>
@@ -418,9 +381,20 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                         {divisions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                                     </select>
                                 </div>
-                                <div>
+                                <div className="d-flex align-items-center gap-2">
                                     <span className="text-secondary">RFQ Type: </span>
-                                    <span className="badge bg-white text-dark shadow-sm border px-3 py-2 rounded-pill">{enq.rfq_type?.name || 'N/A'}</span>
+                                    <select
+                                        className="form-select form-select-sm bg-white text-dark shadow-sm border rounded-pill px-3 py-1"
+                                        style={{ width: 'auto' }}
+                                        value={selectedRfqType}
+                                        onChange={(e) => setSelectedRfqType(e.target.value)}
+                                        disabled={!canEdit || viewOnly}
+                                    >
+                                        <option value="">Select RFQ Type</option>
+                                        {rfqTypes.map((t) => (
+                                            <option key={t.id} value={t.id}>{t.name}</option>
+                                        ))}
+                                    </select>
                                 </div>
                                 <div className="d-flex align-items-center gap-2">
                                     <span className="text-secondary">RFQ No: </span>
@@ -428,7 +402,6 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                 </div>
                             </div>
 
-                            {/* Time Blocks (3 Columns) */}
                             <div className="row g-3 mb-4">
                                 <div className="col-md-4">
                                     <div className="enq-time-block shadow-sm border-0" style={{ background: 'linear-gradient(to right, #84d9d2, #07cdae)', color: '#fff', padding: '1.25rem' }}>
@@ -452,7 +425,6 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                 </div>
                             </div>
 
-                            {/* Clarifications */}
                             <div className="row g-3 mb-4">
                                 <div className="col-md-6">
                                     <div className="enq-details-card bg-white border-0 shadow-sm">
@@ -494,7 +466,6 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                 </div>
                             </div>
 
-                            {/* Remarks */}
                             <div className="mb-4">
                                 <label className="enq-details-label form-label font-weight-semibold text-secondary small uppercase" style={{ color: '#64748b', letterSpacing: '0.5px', marginBottom: '8px', display: 'block' }}>Remarks / Description</label>
                                 {!viewOnly ? (
@@ -513,7 +484,6 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                 )}
                             </div>
 
-                            {/* Settings & Status */}
                             <h6 className="font-weight-bold mb-3 pb-2 border-bottom" style={{ color: '#9a55ff', fontSize: '0.95rem' }}>Pipeline Settings</h6>
                             <div className="row g-3 mb-4">
                                 <div className="col-md-6">
@@ -568,7 +538,6 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                 </div>
                             </div>
 
-                            {/* Engineering Estimation Details */}
                             <h6 className="font-weight-bold mb-3 pb-2 border-bottom" style={{ color: '#9a55ff', fontSize: '0.95rem' }}>Engineering Estimation Details</h6>
                             <div className="row g-3 mb-4">
                                 <div className="col-md-6">
@@ -589,7 +558,6 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                 <textarea className="form-control border-0 shadow-sm" style={{ borderRadius: '12px', padding: '1rem' }} rows="2" placeholder="Add engineering remarks" value={enggRemarks} onChange={(e) => setEnggRemarks(e.target.value)} disabled={!canEdit || viewOnly} />
                             </div>
 
-                            {/* Costing Estimation Details */}
                             <h6 className="font-weight-bold mb-3 pb-2 border-bottom" style={{ color: '#9a55ff', fontSize: '0.95rem' }}>Costing Estimation Details</h6>
                             <div className="row g-3 mb-4">
                                 <div className="col-md-6">
@@ -610,7 +578,6 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                 <textarea className="form-control border-0 shadow-sm" style={{ borderRadius: '12px', padding: '1rem' }} rows="2" placeholder="Add costing remarks" value={costingRemarks} onChange={(e) => setCostingRemarks(e.target.value)} disabled={!canEdit || viewOnly} />
                             </div>
 
-                            {/* Sales Estimation & Action */}
                             <h6 className="font-weight-bold mb-3 pb-2 border-bottom" style={{ color: '#9a55ff', fontSize: '0.95rem' }}>Sales Estimation & Action</h6>
                             <div className="row g-3 mb-4">
                                 <div className="col-md-6">
@@ -631,7 +598,6 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                 <textarea className="form-control border-0 shadow-sm" style={{ borderRadius: '12px', padding: '1rem' }} rows="2" placeholder="Add sales remarks" value={salesRemarks} onChange={(e) => setSalesRemarks(e.target.value)} disabled={!canEdit || viewOnly} />
                             </div>
 
-                            {/* Quote & PO Tracking */}
                             <h6 className="font-weight-bold mb-3 pb-2 border-bottom" style={{ color: '#9a55ff', fontSize: '0.95rem' }}>Quote & PO Tracking</h6>
                             <div className="row g-3 mb-4">
                                 <div className="col-md-3">
@@ -686,7 +652,6 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                 </div>
                             </div>
 
-                            {/* Finished Goods Details with Transcon & L1 Value */}
                             <div className="mb-4">
                                 <div className="enq-details-label">Finished Goods (FG) Details</div>
                                 <div className="table-responsive bg-white rounded-lg shadow-sm border-0">
@@ -724,8 +689,8 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                                                 placeholder="0.00"
                                                             />
                                                             {(() => {
-                                                                const val = detail.old_transcon_value || detail.transcon_value || quoteValue;
-                                                                return val && Number(val) > 0 ? (
+                                                                const val = detail.old_transcon_value;
+                                                                return (val !== '' && val !== null && val !== undefined && Number(val) > 0) ? (
                                                                     <div className="text-muted text-center mt-1 font-weight-medium" style={{ fontSize: '0.72rem' }} title="Original Quoted Value">
                                                                         Quoted: ₹{Number(val).toLocaleString('en-IN')}
                                                                     </div>
@@ -767,8 +732,8 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                                                 placeholder="0.00"
                                                             />
                                                             {(() => {
-                                                                const val = detail.old_l1_value || detail.l1_value || openL1Value;
-                                                                return val && Number(val) > 0 ? (
+                                                                const val = detail.old_l1_value;
+                                                                return (val !== '' && val !== null && val !== undefined && Number(val) > 0) ? (
                                                                     <div className="text-muted text-center mt-1 font-weight-medium" style={{ fontSize: '0.72rem' }} title="Original Open-L1 Value">
                                                                         L1: ₹{Number(val).toLocaleString('en-IN')}
                                                                     </div>

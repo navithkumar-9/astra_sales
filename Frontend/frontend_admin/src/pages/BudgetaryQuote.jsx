@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -18,7 +17,6 @@ const BudgetaryQuote = () => {
     const userRole = user?.role || '';
     const canEdit = (hasPermission(userRole, PERMISSIONS.CAN_EDIT_SALES) || ['SUPERADMIN', 'ADMIN', 'RFQ_TRACKER'].includes(userRole)) && user?.access_level !== 'VIEW';
 
-
     const [enquiries, setEnquiries] = useState([]);
     const [loading, setLoading] = useState(true);
     const [page, setPage] = useState(1);
@@ -28,12 +26,10 @@ const BudgetaryQuote = () => {
     const [sortField, setSortField] = useState('created_at');
     const [sortDirection, setSortDirection] = useState('desc');
 
-    // Modal state
     const [showModal, setShowModal] = useState(false);
     const [viewOnly, setViewOnly] = useState(false);
     const [selectedEnq, setSelectedEnq] = useState(null);
 
-    // Fetch Budgetary Quote enquiries
     const fetchEnquiries = async () => {
         try {
             const params = {
@@ -79,7 +75,6 @@ const BudgetaryQuote = () => {
 
     return (
         <div className="page container-fluid px-4 py-4">
-            {/* Header section matching global theme */}
             <div className="page-header d-flex justify-content-between align-items-center mb-4" style={{ background: 'linear-gradient(135deg, #ffffff 0%, #f8f5ff 100%)', padding: '1.5rem', borderRadius: '16px', boxShadow: '0 4px 20px rgba(154, 85, 255, 0.08)' }}>
                 <div>
                     <h1 className="page-title h3 font-weight-bold mb-1" style={{ color: '#2a1b4e', letterSpacing: '-0.5px' }}>Budgetary Quote</h1>
@@ -92,14 +87,12 @@ const BudgetaryQuote = () => {
                 </div>
             </div>
 
-            {/* Filter Panel */}
             <div className="row mb-4">
                 <div className="col-12">
                     <FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={false} showFinancialYearFilter={true} />
                 </div>
             </div>
 
-            {/* Table Listing with sorting */}
             <EnquiryTable 
                 sortField={sortField}
                 sortDirection={sortDirection}
@@ -168,7 +161,6 @@ const BudgetaryQuote = () => {
                 )}
             />
 
-            {/* Pagination */}
             <Pagination
                 count={totalCount}
                 page={page}
@@ -177,7 +169,6 @@ const BudgetaryQuote = () => {
                 onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
             />
 
-            {/* Edit/View Modal */}
             {showModal && selectedEnq && (
                 <EditSalesModal 
                     enq={selectedEnq} 

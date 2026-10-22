@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import { useState, useEffect } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import API from '../api/axios';
@@ -31,7 +30,6 @@ const Sidebar = () => {
         if (!user) return;
         const fetchCounts = async () => {
             try {
-                // Try lightweight dedicated counts endpoint first
                 try {
                     const countRes = await API.get('/enquiries/counts/');
                     if (countRes.data?.success && countRes.data?.data) {
@@ -39,7 +37,6 @@ const Sidebar = () => {
                         return;
                     }
                 } catch {
-                    // Fall back to dashboard stats if counts endpoint unavailable
                 }
 
                 const res = await API.get('/dashboard/stats/');
@@ -60,7 +57,7 @@ const Sidebar = () => {
             }
         };
         fetchCounts();
-        const interval = setInterval(fetchCounts, 300000); // Poll every 5 minutes
+        const interval = setInterval(fetchCounts, 300000);
         return () => clearInterval(interval);
     }, [user]);
 

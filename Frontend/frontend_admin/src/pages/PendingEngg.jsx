@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -15,14 +14,11 @@ const PendingEngg = () => {
     const { user } = useAuth();
     const { showToast } = useToast();
 
-    // Check roles
     const isSuperAdmin = user?.role === 'SUPERADMIN';
     const isAdmin = user?.role === 'ADMIN';
     const isRfqTracker = user?.role === 'RFQ_TRACKER';
     const isSalesRep = user?.role === 'SALES_REP';
-    const canEdit = (isRfqTracker || isSalesRep) && user?.access_level !== 'VIEW'; // RFQ trackers and edit-enabled Sales Reps can edit
-
-
+    const canEdit = (isRfqTracker || isSalesRep) && user?.access_level !== 'VIEW';
 
     const [enquiries, setEnquiries] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -34,20 +30,17 @@ const PendingEngg = () => {
     const [sortDirection, setSortDirection] = useState('desc');
     const [salesReps, setSalesReps] = useState([]);
 
-    // Modal state
     const [showModal, setShowModal] = useState(false);
     const [viewOnly, setViewOnly] = useState(false);
     const [selectedEnq, setSelectedEnq] = useState(null);
     const [submitting, setSubmitting] = useState(false);
 
-    // Edit form states
     const [edOfEngg, setEdOfEngg] = useState('');
     const [actualDateOfEngg, setActualDateOfEngg] = useState('');
     const [enggRemarks, setEnggRemarks] = useState('');
     const [selectedSalesRep, setSelectedSalesRep] = useState('');
     const [status, setStatus] = useState('Pending with Engg');
 
-    // Fetch pending engineering enquiries
     const fetchEnquiries = async () => {
         try {
             const params = {
@@ -72,7 +65,6 @@ const PendingEngg = () => {
         }
     };
 
-    // Load sales reps lookup
     const fetchSalesReps = async () => {
         try {
             const list = await userService.getSalesReps();
@@ -166,7 +158,6 @@ const PendingEngg = () => {
                 </div>
             </div>
 
-            {/* Table Listing */}
             <EnquiryTable 
                 sortField={sortField}
                 sortDirection={sortDirection}
@@ -247,7 +238,6 @@ const PendingEngg = () => {
                 onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
             />
 
-            {/* Edit / View Modal */}
             {showModal && selectedEnq && (
                 <div className="modal fade show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 1050 }}>
                     <div className="modal-dialog modal-lg modal-dialog-centered">
@@ -275,7 +265,6 @@ const PendingEngg = () => {
                                 </button>
                             </div>
                             <form onSubmit={handleSave} className="modal-body p-4" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
-                                {/* Enquiry Details (ReadOnly) */}
                                 <h6 className="font-weight-bold text-primary mb-3 pb-2 border-bottom">Project Information</h6>
                                 <div className="row g-3 mb-4">
                                     <div className="col-md-4">
@@ -319,10 +308,8 @@ const PendingEngg = () => {
                                     </div>
                                 </div>
 
-                                {/* Engineering Fields */}
                                 <h6 className="font-weight-bold text-primary mb-3 pb-2 border-bottom">Engineering Status & Action</h6>
                                 <div className="row g-3 mb-4">
-                                    {/* Expected Date of Engg */}
                                     <div className="col-md-6">
                                         <label className="form-label font-weight-semibold">Expected Date of Engineering</label>
                                         <input
@@ -333,7 +320,6 @@ const PendingEngg = () => {
                                             disabled={!canEdit || viewOnly}
                                         />
                                     </div>
-                                    {/* Actual Date of Engg */}
                                     <div className="col-md-6">
                                         <label className="form-label font-weight-semibold">Actual Date of Engineering</label>
                                         <input
@@ -347,7 +333,6 @@ const PendingEngg = () => {
                                 </div>
 
                                 <div className="row g-3 mb-4">
-                                    {/* Sales Representative */}
                                     <div className="col-md-6">
                                         <label className="form-label font-weight-semibold">Sales Representative <span className="text-danger">*</span></label>
                                         <select
@@ -363,7 +348,6 @@ const PendingEngg = () => {
                                             ))}
                                         </select>
                                     </div>
-                                    {/* Status */}
                                     <div className="col-md-6">
                                         <label className="form-label font-weight-semibold">Status</label>
                                         <select
@@ -378,7 +362,6 @@ const PendingEngg = () => {
                                     </div>
                                 </div>
 
-                                {/* Engineering Remarks */}
                                 <div className="mb-4">
                                     <label className="form-label font-weight-semibold">Engineering Team Remarks</label>
                                     <textarea
@@ -391,7 +374,6 @@ const PendingEngg = () => {
                                     />
                                 </div>
 
-                                {/* Dynamic FG details sub-table (Read-only reference) */}
                                 <h6 className="font-weight-bold text-primary mb-3 pb-2 border-bottom">Finished Goods (FG) List</h6>
                                 <div className="table-responsive bg-light rounded shadow-sm border mb-2">
                                     <table className="table table-sm table-hover mb-0">
@@ -413,10 +395,10 @@ const PendingEngg = () => {
                                                 selectedEnq.fg_details?.map((detail, idx) => {
                                                     const transconVal = (detail.transcon_value !== null && detail.transcon_value !== undefined && detail.transcon_value !== '' && Number(detail.transcon_value) > 0)
                                                         ? detail.transcon_value
-                                                        : (selectedEnq.fg_details?.length === 1 && selectedEnq.quote_value ? selectedEnq.quote_value : null);
+                                                        : null;
                                                     const l1Val = (detail.l1_value !== null && detail.l1_value !== undefined && detail.l1_value !== '' && Number(detail.l1_value) > 0)
                                                         ? detail.l1_value
-                                                        : (selectedEnq.fg_details?.length === 1 && selectedEnq.open_l1_value ? selectedEnq.open_l1_value : null);
+                                                        : null;
                                                     return (
                                                         <tr key={detail.id || idx}>
                                                             <td className="ps-3 font-weight-semibold text-dark py-2">{detail.fg_part_no}</td>

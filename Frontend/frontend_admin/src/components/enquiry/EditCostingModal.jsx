@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import React, { useState, useEffect } from 'react';
 import { useToast } from '../../context/ToastContext';
 import { enquiryService } from '../../services/enquiryService';
@@ -11,7 +10,6 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
     const { showToast } = useToast();
     const [activeTab, setActiveTab] = useState('details');
     
-    // File Upload States
     const [rfqFile, setRfqFile] = useState(null);
     const [poFile, setPoFile] = useState(null);
     const [submitting, setSubmitting] = useState(false);
@@ -75,17 +73,14 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
 
         setSubmitting(true);
         let targetStatus = status;
-        // Flow rule 1: If actual date of engg is empty, force Pending with Engg
         if (!actualDateOfEngg) {
             targetStatus = 'Pending with Engg';
             showToast('Actual Date of Engineering is empty. Moving record to Pending with Engineering.', 'info');
         }
-        // Flow rule 2: If actual date of costing is empty, force Pending with Costing
         else if (!actualDateOfCosting && ['Pending with Sales', 'Sales to Quote', 'Quote Submitted'].includes(status)) {
             targetStatus = 'Pending with Costing';
             showToast('Actual Date of Costing is empty. Moving record to Pending with Costing.', 'info');
         }
-        // Flow rule 3: If actual date of costing is filled and status was Pending with Costing, advance to Pending with Sales
         else if (status === enq?.status || status === 'Pending with Costing') {
             if (actualDateOfCosting) {
                 targetStatus = 'Pending with Sales';
@@ -116,10 +111,8 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
         };
 
         try {
-            // Step 1: Update JSON data
             await enquiryService.update(enq.id, payload);
             
-            // Step 2: Upload Files if selected
             if (rfqFile || poFile) {
                 const formData = new FormData();
                 if (rfqFile) formData.append('rfq_document', rfqFile);
@@ -143,7 +136,6 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
             <div className="modal-dialog modal-lg modal-dialog-centered">
                 <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '16px', overflow: 'hidden' }}>
                     
-                    {/* Header with signature Purple Admin gradient */}
                     <div className="enq-modal-header text-white d-flex align-items-center justify-content-between" style={{ 
                         background: 'linear-gradient(to right, #da8cff, #9a55ff)',
                         padding: '1.5rem 2rem'
@@ -178,7 +170,6 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
                         </button>
                     </div>
                     
-                    {/* Tabs Navigation */}
                     <div className="bg-light border-bottom px-4 pt-3">
                         <ul className="nav nav-tabs border-0" style={{ gap: '6px' }}>
                             {['details', 'documents', 'history', 'activities'].map(tab => (
@@ -203,7 +194,6 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
                     <form onSubmit={handleSave} className="modal-body p-4" style={{ maxHeight: '65vh', overflowY: 'auto', backgroundColor: '#f8fafc' }}>
                         
                         <div style={{ display: activeTab === 'details' ? 'block' : 'none' }}>
-                            {/* Top Info Cards (2 Columns) */}
                             <div className="row g-3 mb-4">
                                 <div className="col-md-6">
                                     <div className="enq-details-card bg-white border-0 shadow-sm" style={{ borderLeft: '4px solid #da8cff' }}>
@@ -219,7 +209,6 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
                                 </div>
                             </div>
 
-                            {/* Inline Badges */}
                             <div className="d-flex flex-wrap gap-4 mb-4 font-weight-semibold" style={{ fontSize: '0.85rem' }}>
                                 <div>
                                     <span className="text-secondary">Division: </span>
@@ -235,7 +224,6 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
                                 </div>
                             </div>
 
-                            {/* Time Blocks (3 Columns) */}
                             <div className="row g-3 mb-4">
                                 <div className="col-md-4">
                                     <div className="enq-time-block shadow-sm border-0" style={{ background: 'linear-gradient(to right, #84d9d2, #07cdae)', color: '#fff', padding: '1.25rem' }}>
@@ -267,7 +255,6 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
                                 </div>
                             </div>
 
-                            {/* Clarifications */}
                             <div className="row g-3 mb-4">
                                 <div className="col-md-6">
                                     <div className="enq-details-card bg-white border-0 shadow-sm">
@@ -309,7 +296,6 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
                                 </div>
                             </div>
 
-                            {/* Remarks */}
                             <div className="mb-4">
                                 <label className="enq-details-label form-label font-weight-semibold text-secondary small uppercase" style={{ color: '#64748b', letterSpacing: '0.5px', marginBottom: '8px', display: 'block' }}>Remarks / Description</label>
                                 {!viewOnly ? (
@@ -328,7 +314,6 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
                                 )}
                             </div>
 
-                            {/* Settings & Status */}
                             <h6 className="font-weight-bold mb-3 pb-2 border-bottom" style={{ color: '#9a55ff', fontSize: '0.95rem' }}>Pipeline Settings</h6>
                             <div className="row g-3 mb-4">
                                 <div className="col-md-6">
@@ -364,7 +349,6 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
                                 </div>
                             </div>
 
-                            {/* Engineering Estimation Details (EDITABLE) */}
                             <h6 className="font-weight-bold mb-3 pb-2 border-bottom" style={{ color: '#9a55ff', fontSize: '0.95rem' }}>Engineering Estimation Details</h6>
                             <div className="row g-3 mb-4">
                                 <div className="col-md-6">
@@ -407,7 +391,6 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
                                 />
                             </div>
 
-                            {/* Costing Estimation Details (EDITABLE) */}
                             <h6 className="font-weight-bold mb-3 pb-2 border-bottom" style={{ color: '#9a55ff', fontSize: '0.95rem' }}>Costing Estimation Details</h6>
                             <div className="row g-3 mb-4">
                                 <div className="col-md-6">
@@ -446,7 +429,6 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
                                 />
                             </div>
 
-                            {/* Finished Goods Details (READ ONLY) */}
                             <div className="mb-4">
                                 <div className="enq-details-label">Finished Goods (FG) Details</div>
                                 <div className="table-responsive bg-white rounded-lg shadow-sm border-0">
@@ -469,10 +451,10 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
                                                 enq.fg_details?.map((detail, idx) => {
                                                     const transconVal = (detail.transcon_value !== null && detail.transcon_value !== undefined && detail.transcon_value !== '' && Number(detail.transcon_value) > 0)
                                                         ? detail.transcon_value
-                                                        : (enq.fg_details?.length === 1 && enq.quote_value ? enq.quote_value : null);
+                                                        : null;
                                                     const l1Val = (detail.l1_value !== null && detail.l1_value !== undefined && detail.l1_value !== '' && Number(detail.l1_value) > 0)
                                                         ? detail.l1_value
-                                                        : (enq.fg_details?.length === 1 && enq.open_l1_value ? enq.open_l1_value : null);
+                                                        : null;
                                                     return (
                                                         <tr key={detail.id || idx}>
                                                             <td className="ps-3 font-weight-semibold text-dark py-2 border-0" style={{ fontSize: '0.85rem' }}>{detail.fg_part_no}</td>

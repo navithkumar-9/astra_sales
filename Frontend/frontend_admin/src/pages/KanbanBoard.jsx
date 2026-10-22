@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import React, { useState, useEffect } from 'react';
 import { enquiryService } from '../services/enquiryService';
 import { useToast } from '../context/ToastContext';
@@ -28,19 +27,16 @@ const KanbanBoard = () => {
     const [filters, setFilters] = useState(() => ({ financial_year: getCurrentFinancialYear() }));
     const [visibleLimits, setVisibleLimits] = useState({});
 
-    // Modal & Interaction States
     const [selectedEnq, setSelectedEnq] = useState(null);
-    const [showModalType, setShowModalType] = useState(null); // 'ENGG', 'COSTING', 'SALES'
+    const [showModalType, setShowModalType] = useState(null);
     const [viewOnly, setViewOnly] = useState(true);
 
-    // Permission Logic
     const userRole = user?.role;
     const isViewOnlyUser = user?.access_level === 'VIEW';
     const isAdminUser = ['SUPERADMIN', 'ADMIN'].includes(userRole) && !isViewOnlyUser;
     const canEditEngg = !isViewOnlyUser && (isAdminUser || hasPermission(userRole, PERMISSIONS.CAN_EDIT_ENGG));
     const canEditCosting = !isViewOnlyUser && (isAdminUser || hasPermission(userRole, PERMISSIONS.CAN_EDIT_COSTING));
     const canEditSales = !isViewOnlyUser && (isAdminUser || hasPermission(userRole, PERMISSIONS.CAN_EDIT_SALES));
-
 
     useEffect(() => {
         setLoading(true);
@@ -121,14 +117,12 @@ const KanbanBoard = () => {
         }
     };
 
-    // Helper for generating custom background color for avatar bubbles
     const getAvatarBg = (username) => {
         const hash = [...(username || 'U')].reduce((acc, char) => acc + char.charCodeAt(0), 0);
         const colors = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#f97316', '#06b6d4'];
         return colors[hash % colors.length];
     };
 
-    // Dynamic priority calculation based on SLA / aging
     const getPriority = (enq) => {
         const days = enq.rfq_aging || 0;
         const isOverdue = new Date(enq.rfq_due_date) < new Date();
@@ -176,7 +170,6 @@ const KanbanBoard = () => {
                                 border: '1px solid #e2e8f0',
                                 boxShadow: '0 4px 6px -1px rgba(0,0,0,0.03)'
                             }}>
-                                {/* Column Header */}
                                 <div className="kanban-column-header mb-3 pb-2 border-bottom d-flex align-items-center justify-content-between">
                                     <h6 className="font-weight-bold mb-0 d-flex align-items-center gap-2" style={{ color: stage.color, fontSize: '0.9rem', letterSpacing: '0.3px' }}>
                                         <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: stage.color, display: 'inline-block' }}></span>
@@ -187,7 +180,6 @@ const KanbanBoard = () => {
                                     </span>
                                 </div>
                                 
-                                {/* Column Body */}
                                 <div className="kanban-column-body flex-grow-1" style={{ 
                                     maxHeight: stageEnquiries.length > 5 ? '680px' : 'none', 
                                     overflowY: stageEnquiries.length > 5 ? 'auto' : 'visible', 
@@ -244,7 +236,6 @@ const KanbanBoard = () => {
                                                                         🏢 {enq.customer?.name || 'Unknown Customer'}
                                                                     </div>
 
-                                                                    {/* Badges/SBU/RFQs info */}
                                                                     <div className="d-flex flex-wrap align-items-center gap-1 mb-2">
                                                                         <StatusBadge status={enq.status} />
                                                                         <span className="badge text-white ms-1" style={{ fontSize: '0.65rem', backgroundColor: '#6366f1', fontWeight: '500' }}>
@@ -259,7 +250,6 @@ const KanbanBoard = () => {
                                                                         🕒 Updated: {new Date(enq.updated_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                                                                     </div>
 
-                                                                    {/* Card Footer: Date and Assignee */}
                                                                     <div className="d-flex justify-content-between align-items-center pt-2 border-top">
                                                                         <div className="d-flex align-items-center gap-1 text-muted" style={{ fontSize: '0.7rem' }}>
                                                                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -269,7 +259,6 @@ const KanbanBoard = () => {
                                                                             Due: {new Date(enq.rfq_due_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
                                                                         </div>
                                                                         
-                                                                        {/* User Avatar Circle */}
                                                                         <div className="avatar-circle shadow-sm" style={{
                                                                             width: '24px',
                                                                             height: '24px',
@@ -311,7 +300,6 @@ const KanbanBoard = () => {
                 </div>
             )}
 
-            {/* Modals */}
             <EditEnggModal 
                 enq={selectedEnq} 
                 show={showModalType === 'ENGG'} 

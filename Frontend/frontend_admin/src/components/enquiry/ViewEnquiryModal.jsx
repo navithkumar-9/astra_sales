@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import React, { useState } from 'react';
 import StatusBadge from '../common/StatusBadge';
 import DocumentsTab from './DocumentsTab';
@@ -10,7 +9,6 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
 
     if (!show || !selectedEnquiry) return null;
 
-    // Helper for status styling mapping
     const getStatusStyle = (status) => {
         const s = (status || '').toLowerCase();
         if (s.includes('won')) return { bg: 'rgba(16, 185, 129, 0.1)', color: '#10b981' };
@@ -26,7 +24,6 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
             <div className="modal-dialog modal-lg modal-dialog-centered">
                 <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '16px', overflow: 'hidden' }}>
                     
-                    {/* Header with signature Purple Admin gradient */}
                     <div className="enq-modal-header text-white d-flex align-items-center justify-content-between" style={{ 
                         background: 'linear-gradient(to right, #da8cff, #9a55ff)',
                         padding: '1.5rem 2rem'
@@ -77,7 +74,6 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
                         </div>
                     </div>
 
-                    {/* Tabs Navigation styled with Purple Admin branding */}
                     <div className="bg-light border-bottom px-4 pt-3">
                         <ul className="nav nav-tabs border-0" style={{ gap: '6px' }}>
                             {['details', 'documents', 'history', 'activities'].map(tab => (
@@ -102,7 +98,6 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
                     <div className="modal-body p-4" style={{ maxHeight: '65vh', overflowY: 'auto', backgroundColor: '#f8fafc' }}>
                         <div style={{ display: activeTab === 'details' ? 'block' : 'none' }}>
                         
-                        {/* Top Info Cards (2 Columns) */}
                         <div className="row g-3 mb-4">
                             <div className="col-md-6">
                                 <div className="enq-details-card bg-white border-0 shadow-sm" style={{ borderLeft: '4px solid #da8cff' }}>
@@ -118,7 +113,6 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
                             </div>
                         </div>
 
-                        {/* Inline Badges */}
                         <div className="d-flex flex-wrap gap-4 mb-4 font-weight-semibold" style={{ fontSize: '0.85rem' }}>
                             <div>
                                 <span className="text-secondary">Division: </span>
@@ -134,7 +128,6 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
                             </div>
                         </div>
 
-                        {/* Time Blocks (3 Columns) */}
                         <div className="row g-3 mb-4">
                             <div className="col-md-4">
                                 <div className="enq-time-block shadow-sm border-0" style={{ background: 'linear-gradient(to right, #84d9d2, #07cdae)', color: '#fff', padding: '1.25rem' }}>
@@ -166,7 +159,6 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
                             </div>
                         </div>
 
-                        {/* Clarifications */}
                         <div className="row g-3 mb-4">
                             <div className="col-md-6">
                                 <div className="enq-details-card bg-white border-0 shadow-sm">
@@ -186,7 +178,6 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
                             </div>
                         </div>
 
-                        {/* Remarks */}
                         <div className="mb-4">
                             <div className="enq-details-label" style={{ color: '#64748b' }}>Remarks / Description</div>
                             <div className="enq-remarks-box bg-white border-0 shadow-sm rounded-lg" style={{ minHeight: '80px', color: '#475569' }}>
@@ -194,7 +185,6 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
                             </div>
                         </div>
 
-                        {/* Engineering Estimation Details */}
                         <h6 className="font-weight-bold mb-3 pb-2 border-bottom" style={{ fontSize: '0.95rem', color: '#9a55ff' }}>Engineering Estimation Details</h6>
                         <div className="row g-3 mb-4">
                             <div className="col-md-6">
@@ -221,7 +211,6 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
                             </div>
                         </div>
 
-                        {/* Costing Estimation Details */}
                         <h6 className="font-weight-bold mb-3 pb-2 border-bottom" style={{ fontSize: '0.95rem', color: '#9a55ff' }}>Costing Estimation Details</h6>
                         <div className="row g-3 mb-4">
                             <div className="col-md-6">
@@ -248,7 +237,6 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
                             </div>
                         </div>
 
-                        {/* Sales/Quotation Details */}
                         <h6 className="font-weight-bold mb-3 pb-2 border-bottom" style={{ fontSize: '0.95rem', color: '#9a55ff' }}>Sales Estimation & Action</h6>
                         <div className="row g-3 mb-4">
                             <div className="col-md-6">
@@ -269,7 +257,6 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
                             </div>
                         </div>
 
-                        {/* Quote & PO Tracking */}
                         <h6 className="font-weight-bold mb-3 pb-2 border-bottom" style={{ fontSize: '0.95rem', color: '#9a55ff' }}>Quote & PO Tracking</h6>
                         <div className="row g-3 mb-4">
                             <div className="col-md-4">
@@ -342,7 +329,6 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
                             </div>
                         </div>
 
-                        {/* Finished Goods sub-table */}
                         <div className="mb-4">
                             <div className="enq-details-label">Finished Goods (FG) Details</div>
                             <div className="table-responsive bg-white rounded-lg shadow-sm border-0">
@@ -365,12 +351,16 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
                                             selectedEnquiry.fg_details?.map((detail, idx) => {
                                                 const transconVal = (detail.transcon_value !== null && detail.transcon_value !== undefined && detail.transcon_value !== '' && Number(detail.transcon_value) > 0)
                                                     ? detail.transcon_value
-                                                    : (selectedEnquiry.fg_details?.length === 1 && selectedEnquiry.quote_value ? selectedEnquiry.quote_value : null);
+                                                    : null;
                                                 const l1Val = (detail.l1_value !== null && detail.l1_value !== undefined && detail.l1_value !== '' && Number(detail.l1_value) > 0)
                                                     ? detail.l1_value
-                                                    : (selectedEnquiry.fg_details?.length === 1 && selectedEnquiry.open_l1_value ? selectedEnquiry.open_l1_value : null);
-                                                const oldTranscon = detail.old_transcon_value || ((selectedEnquiry.fg_details?.length === 1 && selectedEnquiry.quote_value) ? selectedEnquiry.quote_value : null);
-                                                const oldL1 = detail.old_l1_value || ((selectedEnquiry.fg_details?.length === 1 && selectedEnquiry.open_l1_value) ? selectedEnquiry.open_l1_value : null);
+                                                    : null;
+                                                const oldTranscon = (detail.old_transcon_value !== null && detail.old_transcon_value !== undefined && detail.old_transcon_value !== '' && Number(detail.old_transcon_value) > 0)
+                                                    ? detail.old_transcon_value
+                                                    : null;
+                                                const oldL1 = (detail.old_l1_value !== null && detail.old_l1_value !== undefined && detail.old_l1_value !== '' && Number(detail.old_l1_value) > 0)
+                                                    ? detail.old_l1_value
+                                                    : null;
                                                 return (
                                                     <tr key={detail.id || idx}>
                                                         <td className="ps-3 font-weight-semibold text-dark py-2 border-0" style={{ fontSize: '0.85rem' }}>{detail.fg_part_no}</td>
@@ -408,26 +398,30 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
                                                 </td>
                                                 <td className="text-end py-2 font-weight-bold" style={{ color: '#9a55ff', fontSize: '0.82rem' }}>
                                                     {(() => {
+                                                        const hasAnyTranscon = selectedEnquiry.fg_details.some(d => d.transcon_value !== null && d.transcon_value !== undefined && d.transcon_value !== '' && Number(d.transcon_value) > 0);
+                                                        if (!hasAnyTranscon) return '-';
                                                         const total = selectedEnquiry.fg_details.reduce((sum, d) => {
                                                             const tv = (d.transcon_value !== null && d.transcon_value !== undefined && d.transcon_value !== '' && Number(d.transcon_value) > 0)
                                                                 ? Number(d.transcon_value)
-                                                                : (selectedEnquiry.fg_details.length === 1 && selectedEnquiry.quote_value ? Number(selectedEnquiry.quote_value) : 0);
+                                                                : 0;
                                                             const qty = parseInt(d.qty) || 1;
-                                                            return sum + (tv * (d.transcon_value ? (qty > 0 ? qty : 1) : 1));
+                                                            return sum + (tv * (qty > 0 ? qty : 1));
                                                         }, 0);
-                                                        return total > 0 ? `₹${total.toLocaleString('en-IN')}` : (selectedEnquiry.quote_value ? `₹${Number(selectedEnquiry.quote_value).toLocaleString('en-IN')}` : '-');
+                                                        return total > 0 ? `₹${total.toLocaleString('en-IN')}` : '-';
                                                     })()}
                                                 </td>
                                                 <td className="pe-3 text-end py-2 font-weight-bold" style={{ color: '#07cdae', fontSize: '0.82rem' }}>
                                                     {(() => {
+                                                        const hasAnyL1 = selectedEnquiry.fg_details.some(d => d.l1_value !== null && d.l1_value !== undefined && d.l1_value !== '' && Number(d.l1_value) > 0);
+                                                        if (!hasAnyL1) return '-';
                                                         const total = selectedEnquiry.fg_details.reduce((sum, d) => {
                                                             const lv = (d.l1_value !== null && d.l1_value !== undefined && d.l1_value !== '' && Number(d.l1_value) > 0)
                                                                 ? Number(d.l1_value)
-                                                                : (selectedEnquiry.fg_details.length === 1 && selectedEnquiry.open_l1_value ? Number(selectedEnquiry.open_l1_value) : 0);
+                                                                : 0;
                                                             const qty = parseInt(d.qty) || 1;
-                                                            return sum + (lv * (d.l1_value ? (qty > 0 ? qty : 1) : 1));
+                                                            return sum + (lv * (qty > 0 ? qty : 1));
                                                         }, 0);
-                                                        return total > 0 ? `₹${total.toLocaleString('en-IN')}` : (selectedEnquiry.open_l1_value ? `₹${Number(selectedEnquiry.open_l1_value).toLocaleString('en-IN')}` : '-');
+                                                        return total > 0 ? `₹${total.toLocaleString('en-IN')}` : '-';
                                                     })()}
                                                 </td>
                                             </tr>
@@ -437,7 +431,6 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
                             </div>
                         </div>
 
-                        {/* Attached Documents */}
                         <div className="mb-4">
                             <div className="enq-details-label">Attached Documents</div>
                             <div className="d-flex gap-3 mt-2">

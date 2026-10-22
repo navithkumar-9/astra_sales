@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -14,7 +13,6 @@ const Lost = () => {
     const { user } = useAuth();
     const { showToast } = useToast();
 
-    // Check roles
     const isSuperAdmin = user?.role === 'SUPERADMIN';
     const isAdmin = user?.role === 'ADMIN';
     const isRfqTracker = user?.role === 'RFQ_TRACKER';
@@ -36,12 +34,10 @@ const Lost = () => {
     const [sortField, setSortField] = useState('created_at');
     const [sortDirection, setSortDirection] = useState('desc');
 
-    // Modal state (matches Open L1)
     const [showModal, setShowModal] = useState(false);
     const [viewOnly, setViewOnly] = useState(false);
     const [selectedEnq, setSelectedEnq] = useState(null);
 
-    // Fetch Lost enquiries
     const fetchEnquiries = async () => {
         try {
             const params = {
@@ -106,7 +102,6 @@ const Lost = () => {
                 </div>
             </div>
 
-            {/* Table Listing */}
             <EnquiryTable 
                 sortField={sortField}
                 sortDirection={sortDirection}

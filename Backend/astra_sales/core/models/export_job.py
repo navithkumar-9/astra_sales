@@ -13,7 +13,7 @@ class ExportJob(TimeStampedModel):
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='export_jobs')
     status = models.CharField(max_length=20, default='PENDING', choices=STATUS_CHOICES, db_index=True)
-    progress = models.IntegerField(default=0)  # 0 to 100
+    progress = models.IntegerField(default=0)
     file_path = models.CharField(max_length=512, blank=True, null=True)
     total_records = models.IntegerField(default=0)
     exported_records = models.IntegerField(default=0)

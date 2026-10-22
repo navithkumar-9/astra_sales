@@ -20,9 +20,6 @@ class LocalStorageProvider(BaseStorageProvider):
         return file_path
 
     def finalize(self, file_key: str) -> str:
-        # For local filesystem, finalizing is a no-op; we return the absolute filepath.
-        # But wait, it should be relative to MEDIA_ROOT or absolute depending on how it's saved.
-        # Returning absolute path is fine; we will build down url dynamically in the view or here.
         file_path = os.path.join(self.base_dir, file_key)
         return file_path
 

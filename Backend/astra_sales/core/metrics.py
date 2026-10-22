@@ -3,6 +3,9 @@ from prometheus_client import Counter
 from prometheus_client.core import GaugeMetricFamily, REGISTRY
 
 from core.models.user import User
+import sys
+from django.core.cache import cache
+from django.db.utils import OperationalError, ProgrammingError
 
 USER_METRICS_CACHE_KEY = "metrics:user_accounts_snapshot"
 USER_METRICS_CACHE_TTL = 60
@@ -35,13 +38,10 @@ class UserAccountsCollector:
             labels=["role", "is_active"],
         )
 
-        import sys
         if any(cmd in sys.argv for cmd in ["migrate", "makemigrations", "check", "collectstatic"]):
             yield metric
             return
 
-        from django.core.cache import cache
-        from django.db.utils import OperationalError, ProgrammingError
         
         try:
             snapshot = cache.get(USER_METRICS_CACHE_KEY)
@@ -86,13 +86,6 @@ def register_collectors():
     if getattr(register_collectors, "_registered", False):
         return
 
-    # PREVENT DEADLOCK: 
-    # django-prometheus registers its own metrics when the cache is initialized.
-    # If we register our collector first, prometheus_client acquires a lock and calls collect().
-    # collect() hits the cache, which triggers django-prometheus to register its metrics.
-    # This causes a deadlock on prometheus_client's internal registry lock.
-    # We fix this by forcing cache initialization BEFORE registering our collector.
-    from django.core.cache import cache
     try:
         cache.get("dummy_init_key")
     except Exception:

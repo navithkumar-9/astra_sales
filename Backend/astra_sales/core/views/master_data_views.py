@@ -1,15 +1,16 @@
 import logging
-from rest_framework import viewsets
+import threading
+from django.conf import settings
+from django.core.cache import cache
+from django.db.models import ProtectedError
+from rest_framework import viewsets, status, filters
 from rest_framework.views import APIView
-from rest_framework import status, filters
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
-from django.db.models import ProtectedError
+from rest_framework.decorators import action
+
 from core.permissions import IsAdminOrReadOnly
-from core.services.enquiry_service import refresh_enquiry_caches_after_commit
-
-logger = logging.getLogger(__name__)
-
+from core.models.user import RoleChoices
 from core.models.sbu import SBU
 from core.models.division import Division
 from core.models.fg import FG
@@ -17,7 +18,6 @@ from core.models.rfq import RFQ
 from core.models.customer import Customer
 from core.models.mail import Mail
 from core.models.mail_cc import MailCC
-
 from core.serializers.master_data import (
     SBUSerializer,
     DivisionSerializer,
@@ -27,6 +27,15 @@ from core.serializers.master_data import (
     MailSerializer,
     MailCCSerializer,
 )
+from core.services.enquiry_service import refresh_enquiry_caches_after_commit
+from core.services.financial_year_service import FinancialYearService
+from core.tasks.mail_tasks import (
+    send_mail_all_task,
+    MAIL_COOLDOWN_CACHE_KEY,
+    MAIL_COOLDOWN_SECONDS,
+)
+
+logger = logging.getLogger(__name__)
 
 
 class BaseModelViewSet(viewsets.ModelViewSet):
@@ -97,15 +106,6 @@ class CustomerViewSet(BaseModelViewSet):
     ordering_fields = BaseModelViewSet.ordering_fields + ["name"]
 
 
-from rest_framework.decorators import action
-from django.core.cache import cache
-from core.tasks.mail_tasks import (
-    send_mail_all_task,
-    MAIL_COOLDOWN_CACHE_KEY,
-    MAIL_COOLDOWN_SECONDS,
-)
-
-
 class MailViewSet(BaseModelViewSet):
     queryset = Mail.objects.all()
     serializer_class = MailSerializer
@@ -124,7 +124,6 @@ class MailViewSet(BaseModelViewSet):
         Only accessible by SUPERADMIN, ADMIN, or RFQ_TRACKER.
         Includes 60-second cooldown to prevent duplicate sends (Bug #6 fix).
         """
-        from core.models.user import RoleChoices
 
         if request.user.role not in (
             RoleChoices.SUPERADMIN,
@@ -140,7 +139,6 @@ class MailViewSet(BaseModelViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        # Atomic idempotency / cooldown check via Redis SET NX (Concurrency hardening)
         acquired = cache.add(MAIL_COOLDOWN_CACHE_KEY, True, timeout=MAIL_COOLDOWN_SECONDS)
         if not acquired:
             return Response(
@@ -153,12 +151,9 @@ class MailViewSet(BaseModelViewSet):
 
         financial_year = request.data.get("financial_year") or request.query_params.get("financial_year")
 
-        # In eager test mode, run via Celery; in production, run via background thread for 100% reliable delivery
-        from django.conf import settings
         if getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False):
             send_mail_all_task.delay(triggered_by_id=request.user.id, financial_year=financial_year)
         else:
-            import threading
             threading.Thread(
                 target=send_mail_all_task,
                 kwargs={"triggered_by_id": request.user.id, "financial_year": financial_year},
@@ -185,7 +180,6 @@ class FinancialYearView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        from core.services.financial_year_service import FinancialYearService
         return Response({
             "success": True,
             "data": {

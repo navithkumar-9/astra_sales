@@ -11,6 +11,7 @@ from core.services.importer.import_service import ImportService
 from core.services.importer.templates.template_generator import TemplateGenerator
 from core.tasks.import_tasks import run_import_task
 from core.response import success_response, error_response
+import logging
 
 
 class TemplateDownloadView(APIView):
@@ -21,7 +22,6 @@ class TemplateDownloadView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def perform_content_negotiation(self, request, force=False):
-        # Override DRF content negotiation so ?format=csv|xlsx is handled as template format, not DRF renderer
         renderers = self.get_renderers()
         return (renderers[0], renderers[0].media_type)
 
@@ -37,7 +37,6 @@ class TemplateDownloadView(APIView):
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Check permissions for admin entities
         if entity != "enquiries" and request.user.role not in (RoleChoices.SUPERADMIN, RoleChoices.ADMIN):
             return error_response(
                 message=f"Only Administrators can download templates for {entity}.",
@@ -88,18 +87,15 @@ class ImportUploadView(APIView):
         entity_type = request.data.get("entity_type", "enquiries").lower()
 
         try:
-            # 1. Validate & create import job
             job = ImportService.create_import_job(
                 user=request.user,
                 file_obj=file_obj,
                 entity_type=entity_type,
             )
 
-            # 2. Dispatch async Celery task
             try:
                 run_import_task.delay(job.id)
             except Exception as task_err:
-                import logging
                 logger = logging.getLogger(__name__)
                 logger.critical(f"Failed to enqueue import task for job #{job.id}: {task_err}")
                 job.status = "FAILED"
@@ -133,7 +129,6 @@ class ImportStatusView(APIView):
     def get(self, request, pk):
         try:
             job = ImportJob.objects.get(pk=pk)
-            # Enforce access: user can view their own job or admins can view any job
             if job.user != request.user and request.user.role not in (RoleChoices.SUPERADMIN, RoleChoices.ADMIN):
                 return error_response(
                     message="You do not have permission to view this import job.",

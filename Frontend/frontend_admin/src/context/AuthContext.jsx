@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import API, { setCachedToken } from '../api/axios';
 
@@ -72,7 +71,6 @@ export const AuthProvider = ({ children }) => {
                 await API.post('/logout/', { refresh: tokens.refresh });
             }
         } catch (e) {
-            // Ignore network or token expiration errors on logout
         } finally {
             setCachedToken(null);
             setUser(null);

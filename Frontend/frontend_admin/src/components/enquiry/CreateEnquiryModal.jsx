@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import React, { useState, useEffect } from 'react';
 import { enquiryService } from '../../services/enquiryService';
 import { useToast } from '../../context/ToastContext';
@@ -10,7 +9,6 @@ const CreateEnquiryModal = ({ show, onClose, onSuccess }) => {
     const { showToast } = useToast();
     const today = new Date().toISOString().split('T')[0];
 
-    // Form inputs
     const [projectNumber, setProjectNumber] = useState('');
     const [isProjectNumEditable, setIsProjectNumEditable] = useState(false);
     const [rfqDate, setRfqDate] = useState(today);
@@ -32,7 +30,6 @@ const CreateEnquiryModal = ({ show, onClose, onSuccess }) => {
     const [submitting, setSubmitting] = useState(false);
     const [validationErrors, setValidationErrors] = useState({});
 
-    // Dropdowns
     const [customers, setCustomers] = useState([]);
     const [sbus, setSbus] = useState([]);
     const [divisions, setDivisions] = useState([]);
@@ -125,7 +122,6 @@ const CreateEnquiryModal = ({ show, onClose, onSuccess }) => {
     const handleCreateSubmit = async (e) => {
         e.preventDefault();
 
-        // Validation
         if (!rfqNo || !selectedCustomer || !selectedSbu || !projectName || !selectedDivision || !rfqDueDate || !rfqDueTime || !selectedRfqType || !selectedFgType || !selectedSalesRep) {
             showToast('Please fill in all required fields.', 'warning');
             return;
@@ -202,7 +198,6 @@ const CreateEnquiryModal = ({ show, onClose, onSuccess }) => {
             <div className="modal-dialog modal-lg modal-dialog-centered">
                 <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '16px', overflow: 'hidden' }}>
                     
-                    {/* Header with signature Purple Admin gradient */}
                     <div className="enq-modal-header text-white d-flex align-items-center justify-content-between" style={{ 
                         background: 'linear-gradient(to right, #da8cff, #9a55ff)',
                         padding: '1.5rem 2rem'

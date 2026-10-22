@@ -14,6 +14,10 @@ from core.serializers.enquiry import (
 from core.permissions import CanEditEnquiry
 from core.services.cache_service import CacheService
 from core.services.enquiry_service import EnquiryService, refresh_enquiry_caches_after_commit
+from core.services.financial_year_service import FinancialYearService
+from django.utils import timezone
+from datetime import timedelta
+from django.db.models import Count, Q
 
 ENQUIRY_SELECT_RELATED = (
     "customer",
@@ -49,7 +53,6 @@ class EnquiryViewSet(BaseModelViewSet):
         queryset = Enquiry.objects.select_related(*ENQUIRY_SELECT_RELATED).order_by(
             "-created_at"
         )
-        # SALES_REP should only see their own assigned enquiries
         user = getattr(self.request, 'user', None)
         if user and getattr(user, 'role', None) == RoleChoices.SALES_REP:
             queryset = queryset.filter(sales_rep=user)
@@ -68,7 +71,6 @@ class EnquiryViewSet(BaseModelViewSet):
         queryset = super().filter_queryset(queryset)
         params = self.request.query_params
 
-        # Exact and contains filters
         status = params.get("status", "").strip()
         is_budgetary = params.get("is_budgetary", "").strip().lower()
 
@@ -105,7 +107,6 @@ class EnquiryViewSet(BaseModelViewSet):
         if project_name:
             queryset = queryset.filter(project_name__icontains=project_name)
 
-        # Foreign Key exact matches
         for fk_field in ["customer", "sales_rep", "division", "sbu"]:
             val = params.get(fk_field, "").strip()
             if val and val.isdigit():
@@ -126,7 +127,6 @@ class EnquiryViewSet(BaseModelViewSet):
         if fg_part_no:
             queryset = queryset.filter(fg_details__fg_part_no__icontains=fg_part_no).distinct()
 
-        # Date Range filters
         rfq_date_from = params.get("rfq_date_from", "").strip()
         if rfq_date_from:
             queryset = queryset.filter(rfq_date__gte=rfq_date_from)
@@ -135,25 +135,20 @@ class EnquiryViewSet(BaseModelViewSet):
         if rfq_date_to:
             queryset = queryset.filter(rfq_date__lte=rfq_date_to)
 
-        # Financial Year filter (SOLID - FinancialYearService)
-        from core.services.financial_year_service import FinancialYearService
         financial_year = params.get("financial_year", "").strip()
 
-        # If user did not specify explicit rfq_date_from or rfq_date_to
         if not rfq_date_from and not rfq_date_to:
             if financial_year:
                 if financial_year.lower() != "all":
                     queryset = FinancialYearService.apply_fy_filter(queryset, financial_year)
             elif params.get("all_years", "").strip().lower() != "true":
-                # By default show data for current financial year across all pages
                 queryset = FinancialYearService.apply_fy_filter(
                     queryset, FinancialYearService.get_current_fy_code()
                 )
 
-        # Aging Range filters
         aging_type = params.get(
             "aging_type", "enquiry_aging"
-        ).strip()  # 'enquiry_aging' or 'quote_submission_aging'
+        ).strip()
         if aging_type in ["enquiry_aging", "quote_submission_aging"]:
             aging_min = params.get("aging_min", "").strip()
             if aging_min and aging_min.isdigit():
@@ -165,8 +160,6 @@ class EnquiryViewSet(BaseModelViewSet):
 
         quoted_over_90 = params.get("quoted_over_90", "").strip()
         if quoted_over_90.lower() == "true":
-            from django.utils import timezone
-            from datetime import timedelta
 
             date_90_days_ago = timezone.now().date() - timedelta(days=90)
             queryset = queryset.filter(
@@ -193,7 +186,6 @@ class EnquiryViewSet(BaseModelViewSet):
         refresh_enquiry_caches_after_commit()
 
     def list(self, request, *args, **kwargs):
-        # Cache-Aside Pattern
         cache_key = CacheService.make_enquiries_key(request.query_params, user=request.user)
         cached_data = CacheService.get_enquiries(cache_key)
         if cached_data is not None:
@@ -203,7 +195,6 @@ class EnquiryViewSet(BaseModelViewSet):
         page = self.paginate_queryset(queryset)
         if page is not None:
             serializer = self.get_serializer(page, many=True)
-            # Fetch default paginated response
             response = self.get_paginated_response(serializer.data)
             CacheService.set_enquiries(cache_key, response.data)
             return response
@@ -232,9 +223,6 @@ class EnquiryViewSet(BaseModelViewSet):
         Lightweight status count endpoint for navigation sidebar badges.
         Executes a single fast aggregation query instead of full dashboard statistics.
         """
-        from django.db.models import Count, Q
-        from core.models.user import RoleChoices
-        from core.services.financial_year_service import FinancialYearService
 
         qs = Enquiry.objects.all()
         if request.user.role == RoleChoices.SALES_REP:

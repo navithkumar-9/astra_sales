@@ -5,6 +5,7 @@ from core.repositories.export_repository import ExportRepository
 from core.services.export.storage.local_storage import LocalStorageProvider
 from core.services.export.notifications.database_notifier import DatabaseNotificationService
 from core.services.export.strategies.csv_strategy import CSVExportStrategy
+from core.tasks.export_tasks import run_export_task
 
 class ExportService:
     """
@@ -34,7 +35,6 @@ class ExportService:
         if export_format not in self.strategies:
             raise ValueError(f"Unsupported export format: {export_format}")
 
-        # Create PENDING job in DB
         job = self.repository.create(
             user=user,
             status='PENDING',
@@ -43,8 +43,6 @@ class ExportService:
             exported_records=0
         )
 
-        # Trigger Celery Task asynchronously
-        from core.tasks.export_tasks import run_export_task
         run_export_task.delay(job.id, export_format, filters)
 
         return job.id
@@ -62,7 +60,6 @@ class ExportService:
         if job.user != user and user.role not in ['SUPERADMIN', 'ADMIN']:
             raise PermissionDenied("You do not have permission to delete this export job.")
         
-        # Delete file if exists
         if job.file_path:
             self.storage_provider.delete(job.file_path)
 

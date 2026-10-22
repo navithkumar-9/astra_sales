@@ -55,7 +55,6 @@ class MasterDataImportStrategy(BaseImportStrategy):
             name_lower = name.lower()
 
             if name_lower in self.existing_names:
-                # Deduplication: already exists in system or earlier in file
                 continue
 
             self.existing_names.add(name_lower)

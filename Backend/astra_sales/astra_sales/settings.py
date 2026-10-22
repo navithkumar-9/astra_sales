@@ -12,34 +12,28 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 
 from pathlib import Path
 import os
+import socket
 from dotenv import load_dotenv
 from datetime import timedelta
+from kombu import Exchange, Queue
 
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# Load environment configuration (.env or .env.docker)
 load_dotenv(BASE_DIR.parent.parent / ".env.docker")
 load_dotenv(BASE_DIR / ".env")
 load_dotenv()
 
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
-
-# SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.getenv(
     "DJANGO_SECRET_KEY",
     "django-insecure-i6)y0t6c)!3l9efuc)q*x+l07!2di0$1&8%#u$r-ps)^#xh9w(",
 )
 
-# SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.getenv("DJANGO_DEBUG", "True").lower() in ("true", "1", "yes")
 
 ALLOWED_HOSTS = os.getenv("DJANGO_ALLOWED_HOSTS", "*").split(",")
 
 
-# Application definition
 AUTH_USER_MODEL = "core.User"
 
 INSTALLED_APPS = [
@@ -95,7 +89,6 @@ WSGI_APPLICATION = "astra_sales.wsgi.application"
 _db_host = os.getenv("MYSQL_HOST", default="127.0.0.1")
 if _db_host == "mysql":
     try:
-        import socket
         socket.gethostbyname("mysql")
     except Exception:
         _db_host = "127.0.0.1"
@@ -114,9 +107,6 @@ DATABASES = {
 }
 
 
-# Password validation
-# https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators
-
 AUTH_PASSWORD_VALIDATORS = [
     {
         "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
@@ -133,9 +123,6 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 
-# Internationalization
-# https://docs.djangoproject.com/en/6.0/topics/i18n/
-
 LANGUAGE_CODE = "en-us"
 
 TIME_ZONE = "UTC"
@@ -144,9 +131,6 @@ USE_I18N = True
 
 USE_TZ = True
 
-
-# Static files (CSS, JavaScript, Images)
-# https://docs.djangoproject.com/en/6.0/howto/static-files/
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
@@ -157,7 +141,6 @@ MEDIA_ROOT = BASE_DIR / "media"
 _redis_url = os.getenv("REDIS_URL", "redis://127.0.0.1:6379/1")
 if "//redis:" in _redis_url:
     try:
-        import socket
         socket.gethostbyname("redis")
     except Exception:
         _redis_url = _redis_url.replace("//redis:", "//127.0.0.1:")
@@ -173,7 +156,6 @@ CACHES = {
                 "retry_on_timeout": True,
                 "protocol": 2,
             },
-            # Fail silently and query database directly if Redis is down
             "IGNORE_EXCEPTIONS": True,
         },
     }
@@ -204,23 +186,16 @@ if _cors_origins:
         origin.strip() for origin in _cors_origins.split(",") if origin.strip()
     ]
 else:
-    # In development, allow all origins
     CORS_ALLOW_ALL_ORIGINS = DEBUG
 
 CORS_ALLOW_CREDENTIALS = True
 
-
-# ──────────────────────────────────────────────
-# Celery Configuration
-# ──────────────────────────────────────────────
-from kombu import Exchange, Queue
 
 _celery_broker = os.getenv(
     "CELERY_BROKER_URL", "amqp://guest:guest@localhost:5672//"
 )
 if "@rabbitmq:" in _celery_broker:
     try:
-        import socket
         socket.gethostbyname("rabbitmq")
     except Exception:
         _celery_broker = _celery_broker.replace("@rabbitmq:", "@127.0.0.1:")
@@ -229,7 +204,6 @@ CELERY_BROKER_URL = _celery_broker
 _celery_backend = os.getenv("CELERY_RESULT_BACKEND", "redis://localhost:6379/0")
 if "//redis:" in _celery_backend:
     try:
-        import socket
         socket.gethostbyname("redis")
     except Exception:
         _celery_backend = _celery_backend.replace("//redis:", "//127.0.0.1:")
@@ -239,15 +213,13 @@ CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = "UTC"
 
-# Celery Hardening & Performance
-CELERY_TASK_SOFT_TIME_LIMIT = 300          # 5 min soft limit (raises SoftTimeLimitExceeded)
-CELERY_TASK_TIME_LIMIT = 360               # 6 min hard kill
-CELERY_TASK_ACKS_LATE = True               # Acknowledge after execution, not before
-CELERY_TASK_REJECT_ON_WORKER_LOST = True   # Re-queue if worker crashes
-CELERY_WORKER_PREFETCH_MULTIPLIER = 1      # Prevent greedy prefetching
-CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True  # Retry broker connection on boot
+CELERY_TASK_SOFT_TIME_LIMIT = 300
+CELERY_TASK_TIME_LIMIT = 360
+CELERY_TASK_ACKS_LATE = True
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 
-# Queue Architecture & Routing
 default_exchange = Exchange("default", type="direct")
 email_exchange = Exchange("email", type="direct")
 
@@ -281,9 +253,6 @@ CELERY_BEAT_SCHEDULE = {
     },
 }
 
-# ──────────────────────────────────────────────
-# Email Configuration
-# ──────────────────────────────────────────────
 EMAIL_BACKEND = os.getenv(
     "EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend"
 )
@@ -292,7 +261,7 @@ EMAIL_PORT = int(os.getenv("EMAIL_PORT", 1025))
 EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "").strip()
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "").strip()
 EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "False").lower() in ("true", "1", "yes")
-EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", 15))  # 15s socket timeout
+EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", 15))
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@astracrm.com").strip()
 
 PROMETHEUS_EXPORT_MIGRATIONS = False

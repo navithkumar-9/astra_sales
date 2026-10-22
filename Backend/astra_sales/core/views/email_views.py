@@ -20,6 +20,7 @@ from core.services.campaign_service import CampaignService
 from core.services.email_report_service import EmailReportService
 from core.response import success_response, error_response
 from core.pagination import CustomPagination
+from django.db.models import Q
 
 logger = logging.getLogger(__name__)
 
@@ -112,7 +113,6 @@ class EmailLogViewSet(viewsets.ReadOnlyModelViewSet):
 
         search = params.get("search")
         if search:
-            from django.db.models import Q
             qs = qs.filter(
                 Q(recipient_email__icontains=search)
                 | Q(subject__icontains=search)

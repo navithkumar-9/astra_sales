@@ -19,11 +19,9 @@ class AuditService:
                 old_val = getattr(instance, field)
                 new_val = validated_data[field]
                 
-                # Check for string representation equivalence (especially for FKs)
                 old_str = str(old_val) if old_val is not None else None
                 new_str = str(new_val) if new_val is not None else None
                 
-                # Special check for FK fields which might be objects or IDs in new_val
                 if hasattr(old_val, 'id'):
                     old_str = str(old_val.id)
                 if hasattr(new_val, 'id'):

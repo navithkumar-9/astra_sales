@@ -30,22 +30,18 @@ from core.models import (
 from core.models.user import RoleChoices
 
 
-# ──────────────────────────────────────────────
-# Status mapping: Excel value → Model StatusChoices value
-# ──────────────────────────────────────────────
 STATUS_MAP = {
     "Pending with Engg": "Pending with Engg",
     "Pending with Costing": "Pending with Costing",
     "Sales to Quote": "Sales to Quote",
-    "Quoted": "Quote Submitted",       # Excel "Quoted" = Model "Quote Submitted"
+    "Quoted": "Quote Submitted",
     "On Hold": "On Hold",
-    "Open-L1": "Open - L1",            # Excel "Open-L1" = Model "Open - L1"
+    "Open-L1": "Open - L1",
     "Won": "Won",
     "Lost": "Lost",
     "Regretted": "Regretted",
 }
 
-# Typo correction for Project Type
 PROJECT_TYPE_CORRECTIONS = {
     "BUDGETORY": "BUDGETARY",
 }
@@ -77,14 +73,11 @@ class Command(BaseCommand):
         dry_run = options["dry_run"]
         password = options["password"]
 
-        # Resolve file path
         file_path = options["file"]
         if not file_path:
-            # Try project root (two levels up from manage.py dir)
             base_dir = os.path.dirname(os.path.dirname(os.path.dirname(
                 os.path.dirname(os.path.abspath(__file__))
             )))
-            # Check in the project root (Backend/astra_sales -> astra_sales_local_development)
             candidates = [
                 os.path.join(base_dir, "Total-RFQ.xlsx"),
                 os.path.join(base_dir, "..", "Total-RFQ.xlsx"),
@@ -105,10 +98,9 @@ class Command(BaseCommand):
 
         wb = openpyxl.load_workbook(file_path, data_only=True)
         ws = wb.active
-        total_rows = ws.max_row - 1  # Exclude header
+        total_rows = ws.max_row - 1
         self.stdout.write(f"📊 Found {total_rows} data rows\n")
 
-        # Counters
         stats = {
             "sbu_created": 0,
             "division_created": 0,
@@ -122,7 +114,6 @@ class Command(BaseCommand):
         }
         errors = []
 
-        # ── Phase 1: Collect unique lookup values ─────────────
         self.stdout.write(self.style.MIGRATE_HEADING("Phase 1: Creating lookup records..."))
 
         sbu_set = set()
@@ -147,13 +138,11 @@ class Command(BaseCommand):
             if cust_val:
                 customer_set.add(cust_val)
             if rfq_type_val:
-                # Apply typo corrections
                 rfq_type_val = PROJECT_TYPE_CORRECTIONS.get(rfq_type_val, rfq_type_val)
                 rfq_type_set.add(rfq_type_val)
             if fg_val:
                 fg_set.add(fg_val)
             if rep_val:
-                # Normalize case for dedup (e.g. "Manjunath YK" vs "Manjunath Yk")
                 sales_rep_set.add(rep_val)
 
         if not dry_run:
@@ -189,11 +178,9 @@ class Command(BaseCommand):
         self.stdout.write(f"  Project Types: {len(rfq_type_set)} unique ({stats['rfq_type_created']} new)")
         self.stdout.write(f"  FG Types:      {len(fg_set)} unique ({stats['fg_created']} new)")
 
-        # ── Phase 2: Create Sales Rep Users ───────────────────
         self.stdout.write(self.style.MIGRATE_HEADING("\nPhase 2: Creating Sales Rep users..."))
 
-        # Normalize sales rep names (deduplicate case variants)
-        normalized_reps = {}  # lowercase_name -> original_name (first seen)
+        normalized_reps = {}
         for name in sales_rep_set:
             key = name.strip().lower()
             if key not in normalized_reps:
@@ -218,19 +205,15 @@ class Command(BaseCommand):
 
         self.stdout.write(f"  Sales Reps:    {len(normalized_reps)} unique ({stats['user_created']} new)")
 
-        # ── Phase 3: Import Enquiry Records ───────────────────
         self.stdout.write(self.style.MIGRATE_HEADING(f"\nPhase 3: Importing {total_rows} enquiry records..."))
 
-        # Pre-fetch lookup caches for performance
         if not dry_run:
             sbu_cache = {s.name: s for s in SBU.objects.all()}
-            # Division cache: exact name + case-insensitive fallback
             div_cache = {d.name: d for d in Division.objects.all()}
             div_cache_lower = {d.name.lower(): d for d in Division.objects.all()}
             cust_cache = {c.name: c for c in Customer.objects.all()}
             rfq_cache = {r.name: r for r in RFQ.objects.all()}
             fg_cache = {f.fg_type: f for f in FG.objects.all()}
-            # Build user cache: map lowercase name → User object
             user_cache = {}
             for u in User.objects.filter(role=RoleChoices.SALES_REP):
                 user_cache[u.name.strip().lower()] = u
@@ -250,7 +233,6 @@ class Command(BaseCommand):
                     stats["enquiry_skipped"] += 1
                     continue
 
-                # Parse all fields
                 rfq_assign_date = self._parse_date(ws.cell(row=row_num, column=2).value)
                 customer_name = self._cell_str(ws, row_num, 4)
                 sbu_name = self._cell_str(ws, row_num, 5)
@@ -271,19 +253,16 @@ class Command(BaseCommand):
                 lost_value = self._parse_decimal(ws.cell(row=row_num, column=20).value)
                 po_value = self._parse_decimal(ws.cell(row=row_num, column=21).value)
 
-                # Map status
                 status = STATUS_MAP.get(status_raw)
                 if not status:
                     errors.append(f"Row {row_num}: Unknown status '{status_raw}'")
                     stats["enquiry_errors"] += 1
                     continue
 
-                # Apply project type correction
                 project_type_raw = PROJECT_TYPE_CORRECTIONS.get(
                     project_type_raw, project_type_raw
                 )
 
-                # Validate required fields
                 if not all([rfq_assign_date, rfq_date, rfq_due_date, rfq_due_time]):
                     errors.append(
                         f"Row {row_num} ({project_no}): Missing required date/time fields"
@@ -295,7 +274,6 @@ class Command(BaseCommand):
                     stats["enquiry_created"] += 1
                     continue
 
-                # Resolve foreign keys
                 sbu = sbu_cache.get(sbu_name)
                 division = div_cache.get(division_name) or div_cache_lower.get(
                     division_name.lower() if division_name else ""
@@ -326,15 +304,12 @@ class Command(BaseCommand):
                     stats["enquiry_errors"] += 1
                     continue
 
-                # Handle remarks: "None" string → empty
                 if remarks.lower() == "none":
                     remarks = ""
 
-                # Create enquiry — bypass the model's save() validation for
-                # document restrictions since we're doing a bulk import
                 enquiry = Enquiry(
                     project_number=project_no,
-                    project_name=project_no,  # Use Project No as project_name
+                    project_name=project_no,
                     rfq_date=rfq_date,
                     rfq_no=rfq_no,
                     customer=customer,
@@ -359,7 +334,6 @@ class Command(BaseCommand):
                 existing_projects.add(project_no)
                 stats["enquiry_created"] += 1
 
-                # Progress indicator every 100 rows
                 if stats["enquiry_created"] % 100 == 0:
                     self.stdout.write(f"  ... {stats['enquiry_created']} records imported")
 
@@ -368,7 +342,6 @@ class Command(BaseCommand):
                 errors.append(f"Row {row_num} ({project_no_display}): {str(e)}")
                 stats["enquiry_errors"] += 1
 
-        # ── Phase 4: Summary Report ───────────────────────────
         self.stdout.write(self.style.MIGRATE_HEADING("\n" + "═" * 50))
         self.stdout.write(self.style.MIGRATE_HEADING("Import Summary"))
         self.stdout.write(self.style.MIGRATE_HEADING("═" * 50))
@@ -402,7 +375,6 @@ class Command(BaseCommand):
 
         wb.close()
 
-    # ── Helper Methods ────────────────────────────────────────
 
     def _cell_str(self, ws, row, col):
         """Get cell value as a stripped string, or None."""
@@ -422,17 +394,14 @@ class Command(BaseCommand):
         val_str = str(value).strip()
         if val_str in ("-", "", "None"):
             return None
-        # Try DD-MM-YYYY
         try:
             return datetime.strptime(val_str, "%d-%m-%Y").date()
         except ValueError:
             pass
-        # Try YYYY-MM-DD
         try:
             return datetime.strptime(val_str, "%Y-%m-%d").date()
         except ValueError:
             pass
-        # Try ISO format
         try:
             return datetime.fromisoformat(val_str).date()
         except (ValueError, TypeError):
@@ -459,17 +428,14 @@ class Command(BaseCommand):
         val_str = str(value).strip()
         if val_str in ("-", "", "None"):
             return None
-        # Try HH:MM AM/PM
         try:
             return datetime.strptime(val_str, "%I:%M %p").time()
         except ValueError:
             pass
-        # Try HH:MM (24h)
         try:
             return datetime.strptime(val_str, "%H:%M").time()
         except ValueError:
             pass
-        # Try HH:MM:SS
         try:
             return datetime.strptime(val_str, "%H:%M:%S").time()
         except ValueError:
@@ -487,7 +453,6 @@ class Command(BaseCommand):
         val_str = str(value).strip()
         if val_str in ("-", "", "None"):
             return None
-        # Remove any whitespace within the number
         val_str = val_str.replace(" ", "").replace(",", "")
         try:
             dec = Decimal(val_str)

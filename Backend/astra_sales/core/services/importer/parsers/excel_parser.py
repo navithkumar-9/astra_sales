@@ -61,12 +61,10 @@ class ExcelParser(BaseParser):
                         h = headers[idx]
                         if not h:
                             continue
-                        # Format dates/times cleanly
                         if isinstance(cell_val, (datetime, date)):
                             row_data[h] = cell_val.strftime("%Y-%m-%d")
                         elif cell_val is not None:
                             val_str = str(cell_val).strip()
-                            # Strip .0 from integer-like numbers in excel (e.g. 100.0 -> 100)
                             if val_str.endswith(".0") and val_str[:-2].isdigit():
                                 val_str = val_str[:-2]
                             row_data[h] = val_str

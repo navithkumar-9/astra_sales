@@ -11,7 +11,6 @@ class MasterDataValidator(BaseValidator):
         self.entity_type = entity_type
 
     def validate_row(self, row_data: Dict[str, Any], row_num: int) -> Tuple[bool, Dict[str, Any], Optional[str]]:
-        # Check various possible header names
         possible_keys = [
             "name",
             f"{self.entity_type}_name",
@@ -29,7 +28,6 @@ class MasterDataValidator(BaseValidator):
                 val = str(row_data[k]).strip()
                 break
 
-        # Fallback to the first non-empty value in row_data
         if not val:
             for k, v in row_data.items():
                 if v and str(v).strip():

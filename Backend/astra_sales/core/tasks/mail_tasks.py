@@ -8,6 +8,9 @@ from core.services.email_service import EmailService
 from core.services.campaign_service import CampaignService
 from core.services.report_service import ReportService
 from django.utils import timezone
+from core.models.email_log import EmailLog
+from core.models.email_campaign import EmailCampaign
+from core.models.user import User
 
 logger = logging.getLogger(__name__)
 
@@ -82,7 +85,6 @@ def send_email_batch_task(self, log_ids: List[int], batch_id: str):
         worker_id = f"worker-{os.getpid()}"
         logger.info(f"Worker {worker_id} processing batch_id={batch_id} with {len(log_ids)} log records.")
 
-        from core.models.email_log import EmailLog
         first_log = EmailLog.objects.filter(id__in=log_ids, campaign__isnull=False).select_related("campaign").first()
 
         attachments = []
@@ -124,7 +126,6 @@ def dispatch_campaign_task(self, campaign_id: int):
         return f"Campaign {campaign_id} delivered: sent={result['sent']}, failed={result['failed']}"
     except Exception as e:
         logger.exception(f"Failed to dispatch campaign_id={campaign_id}: {e}")
-        from core.models.email_campaign import EmailCampaign
         EmailCampaign.objects.filter(pk=campaign_id).update(status=EmailCampaign.Status.FAILED, updated_at=timezone.now())
         raise
 
@@ -154,9 +155,7 @@ def send_mail_all_task(self=None, triggered_by_id=None, financial_year=None):
 
         recipients = EmailService.get_all_recipient_emails()
         cc_emails = EmailService.get_all_cc_emails()
-        # Also ensure the triggering user receives the report email if an email is available
         if triggered_by_id:
-            from core.models.user import User
             trigger_user = User.objects.filter(pk=triggered_by_id).first()
             if trigger_user:
                 trigger_email = getattr(trigger_user, "email", None)
@@ -183,7 +182,6 @@ def send_mail_all_task(self=None, triggered_by_id=None, financial_year=None):
         subject = f"RFQ Update{fy_suffix} - {timezone.now().strftime('%d-%m-%Y')}"
         body = EmailService.compose_crm_report_body(financial_year=financial_year)
 
-        # Step 1: Create campaign to track progress with generated CSV report attachment
         campaign = CampaignService.create_campaign(
             name=f"CRM Report{fy_suffix} - {timezone.now().strftime('%d-%m-%Y %H:%M')}",
             subject=subject,
@@ -192,7 +190,6 @@ def send_mail_all_task(self=None, triggered_by_id=None, financial_year=None):
             attachment_path=report_path or "",
         )
 
-        # Step 2: Directly execute campaign delivery using pooled connections, including CC recipients
         res = CampaignService.execute_campaign(campaign.id, recipient_emails=recipients, cc_emails=cc_emails)
 
         msg = f"Report campaign id={campaign.id} queued successfully: sent={res['sent']}, failed={res['failed']} for {len(recipients)} recipients."

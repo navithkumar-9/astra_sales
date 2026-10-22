@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import API from '../api/axios';
@@ -16,7 +15,6 @@ import FilterPanel from '../components/common/FilterPanel';
 import Pagination from '../components/common/Pagination';
 import StatusBadge from '../components/common/StatusBadge';
 import { getCurrentFinancialYear } from '../utils/financialYear';
-
 
 const getFiltersFromSearch = (search, fallbackFy = getCurrentFinancialYear()) => {
     const params = new URLSearchParams(search);
@@ -37,7 +35,6 @@ const Enquiries = () => {
     const location = useLocation();
     const navigate = useNavigate();
 
-    // Check role permissions
     const isSuperAdmin = user?.role === 'SUPERADMIN';
     const isAdmin = user?.role === 'ADMIN';
     const isRfqTracker = user?.role === 'RFQ_TRACKER';
@@ -55,7 +52,6 @@ const Enquiries = () => {
 
     const today = new Date().toISOString().split('T')[0];
 
-    // Enquiries listing states
     const [enquiries, setEnquiries] = useState([]);
     const [loading, setLoading] = useState(true);
     const [page, setPage] = useState(1);
@@ -65,14 +61,11 @@ const Enquiries = () => {
     const [sortField, setSortField] = useState('created_at');
     const [sortDirection, setSortDirection] = useState('desc');
 
-    // Modal control states
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [showViewModal, setShowViewModal] = useState(false);
     const [selectedEnquiry, setSelectedEnquiry] = useState(null);
     const [showEditModal, setShowEditModal] = useState(false);
     const [selectedEditEnquiry, setSelectedEditEnquiry] = useState(null);
-
-    // Modals now manage their own state.
 
     useEffect(() => {
         const params = new URLSearchParams(location.search);
@@ -87,7 +80,6 @@ const Enquiries = () => {
 
         setFilters(prev => {
             const updated = { ...prev };
-            // Synchronize URL-driven keys
             urlKeys.forEach(k => {
                 if (urlFilters[k]) {
                     updated[k] = urlFilters[k];
@@ -118,7 +110,6 @@ const Enquiries = () => {
         setFilters(newFilters);
     };
 
-    // Fetch enquiries list
     const fetchEnquiries = async () => {
         try {
             const params = {
@@ -142,12 +133,10 @@ const Enquiries = () => {
         }
     };
 
-    // Reset pagination on filter or sort change
     useEffect(() => {
         setPage(1);
     }, [filters, sortField, sortDirection, pageSize]);
 
-    // Fetch listing on change
     useEffect(() => {
         setLoading(true);
         const delayDebounce = setTimeout(() => {
@@ -155,8 +144,6 @@ const Enquiries = () => {
         }, 300);
         return () => clearTimeout(delayDebounce);
     }, [page, pageSize, filters, sortField, sortDirection]);
-
-    // Dropdowns and forms are handled by CreateEnquiryModal.
 
     const handleDeleteEnquiry = async (id) => {
         if (window.confirm("Are you sure you want to delete this enquiry? All associated items will be deleted cascade.")) {

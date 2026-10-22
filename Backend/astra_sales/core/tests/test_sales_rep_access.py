@@ -16,7 +16,6 @@ class SalesRepAccessTestCase(TestCase):
         CacheService.invalidate_all_enquiries()
         self.client = APIClient()
 
-        # Users
         self.admin = User.objects.create_user(
             username="admin_test",
             password="password123",
@@ -42,14 +41,12 @@ class SalesRepAccessTestCase(TestCase):
             name="Sales Rep 2"
         )
 
-        # Master Data
         self.customer = Customer.objects.create(name="Customer Corp")
         self.sbu = SBU.objects.create(name="SBU Solar")
         self.division = Division.objects.create(name="Division PV")
         self.rfq = RFQ.objects.create(name="RFQ Custom")
         self.fg = FG.objects.create(fg_type="Module FG")
 
-        # Enquiry 1 assigned to Sales Rep 1
         self.enquiry_1 = Enquiry.objects.create(
             project_number="P-REP1-001",
             rfq_date="2026-07-01",
@@ -67,7 +64,6 @@ class SalesRepAccessTestCase(TestCase):
             status="Pending with Engg"
         )
 
-        # Enquiry 2 assigned to Sales Rep 2
         self.enquiry_2 = Enquiry.objects.create(
             project_number="P-REP2-002",
             rfq_date="2026-07-02",
@@ -166,22 +162,18 @@ class SalesRepAccessTestCase(TestCase):
         """SALES_REP has permission to trigger the pipeline mail report."""
         self.client.force_authenticate(user=self.sales_rep_1)
         response = self.client.post("/api/mails/mail-all/")
-        # Should be 202 ACCEPTED or 429 if cooldown active
         self.assertIn(response.status_code, [status.HTTP_202_ACCEPTED, status.HTTP_429_TOO_MANY_REQUESTS])
 
     def test_enquiry_cache_isolation_between_roles(self):
         """Cache keys differ per sales rep and global roles so data does not leak."""
-        # Rep 1 query
         self.client.force_authenticate(user=self.sales_rep_1)
         res1 = self.client.get("/api/enquiries/?all_years=true")
         self.assertEqual(res1.status_code, 200)
 
-        # Rep 2 query with exact same params
         self.client.force_authenticate(user=self.sales_rep_2)
         res2 = self.client.get("/api/enquiries/?all_years=true")
         self.assertEqual(res2.status_code, 200)
 
-        # Rep 2 must see Rep 2's enquiry, not Rep 1's cached results
         results2 = res2.json().get("results", res2.json().get("data", {}).get("results", []))
         p_nums = [item["project_number"] for item in results2]
         self.assertIn("P-REP2-002", p_nums)

@@ -81,14 +81,12 @@ class Command(BaseCommand):
         with connection.cursor() as cursor:
             cursor.execute("SET FOREIGN_KEY_CHECKS = 0;")
 
-            # 1. Drop legacy & obsolete tables
             dropped_count = 0
             for table in LEGACY_TABLES_TO_DROP:
                 cursor.execute(f"DROP TABLE IF EXISTS `{table}`;")
                 dropped_count += 1
             self.stdout.write(self.style.SUCCESS(f"  ✓ Dropped {dropped_count} legacy/obsolete tables."))
 
-            # 2. Truncate remaining application tables (except KEEP_TABLES)
             cursor.execute("SHOW TABLES;")
             tables = [t[0] for t in cursor.fetchall()]
             truncated_count = 0
@@ -97,11 +95,9 @@ class Command(BaseCommand):
                     cursor.execute(f"TRUNCATE TABLE `{table}`;")
                     truncated_count += 1
 
-            # 3. Restore foreign key checks
             cursor.execute("SET FOREIGN_KEY_CHECKS = 1;")
             self.stdout.write(self.style.SUCCESS(f"  ✓ Truncated {truncated_count} application tables."))
 
-        # 4. Re-create default system users
         self.stdout.write("  --- Creating Default Users ---")
         for uname, urole, dname, is_staff, is_superuser in DEFAULT_USERS:
             u = User.objects.create(
@@ -116,7 +112,6 @@ class Command(BaseCommand):
             u.save()
             self.stdout.write(self.style.SUCCESS(f"  ✓ Created user: {uname} ({urole})"))
 
-        # 5. Flush cache
         try:
             cache.clear()
             self.stdout.write(self.style.SUCCESS("  ✓ Application cache cleared."))

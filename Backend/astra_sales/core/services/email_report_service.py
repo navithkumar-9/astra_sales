@@ -6,10 +6,12 @@ from django.core.cache import cache
 
 from core.models.email_log import EmailLog
 from core.models.email_campaign import EmailCampaign
+import csv
+import io
 
 logger = logging.getLogger(__name__)
 
-CACHE_TTL_STATS = 300  # 5 minutes cache for dashboard analytics
+CACHE_TTL_STATS = 300
 
 
 class EmailReportService:
@@ -34,7 +36,6 @@ class EmailReportService:
         now = timezone.now()
         thirty_days_ago = now - timezone.timedelta(days=30)
 
-        # Aggregate metrics over last 30 days
         qs = EmailLog.objects.filter(queued_at__gte=thirty_days_ago)
 
         aggregates = qs.aggregate(
@@ -51,7 +52,6 @@ class EmailReportService:
         failed = aggregates["failed_count"] or 0
         success_rate = round((sent / total) * 100, 2) if total > 0 else 0.0
 
-        # Campaign summary statistics
         total_campaigns = EmailCampaign.objects.count()
         active_campaigns = EmailCampaign.objects.filter(status=EmailCampaign.Status.PROCESSING).count()
 
@@ -78,8 +78,6 @@ class EmailReportService:
         """
         Export email logs to CSV format efficiently using streaming iteration.
         """
-        import csv
-        import io
 
         output = io.StringIO()
         writer = csv.writer(output)

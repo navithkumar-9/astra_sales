@@ -16,7 +16,6 @@ class UserDeletionTestCase(TestCase):
     def setUp(self):
         self.client = APIClient()
 
-        # Users
         self.superadmin = User.objects.create_superuser(
             username="superadmin_test",
             password="password123",
@@ -48,14 +47,12 @@ class UserDeletionTestCase(TestCase):
             name="RFQ Tracker"
         )
 
-        # Master Data for Enquiry
         self.customer = Customer.objects.create(name="Customer Test")
         self.sbu = SBU.objects.create(name="SBU Test")
         self.division = Division.objects.create(name="Division Test")
         self.rfq = RFQ.objects.create(name="RFQ Test")
         self.fg = FG.objects.create(fg_type="FG Test")
 
-        # Enquiry assigned to sales_rep_1
         self.enquiry = Enquiry.objects.create(
             project_number="P-TEST-001",
             rfq_date="2026-07-01",
@@ -93,7 +90,6 @@ class UserDeletionTestCase(TestCase):
         self.assertEqual(data["errors"]["enquiry_count"], 1)
         self.assertEqual(data["errors"]["user_id"], self.sales_rep_1.id)
 
-        # Verify user was NOT deleted
         self.assertTrue(User.objects.filter(id=self.sales_rep_1.id).exists())
 
     def test_reassign_and_delete_user_succeeds(self):
@@ -104,11 +100,9 @@ class UserDeletionTestCase(TestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
-        # Enquiries reassigned to sales_rep_2
         self.enquiry.refresh_from_db()
         self.assertEqual(self.enquiry.sales_rep_id, self.sales_rep_2.id)
 
-        # sales_rep_1 is now deleted
         self.assertFalse(User.objects.filter(id=self.sales_rep_1.id).exists())
 
     def test_reassign_to_self_fails(self):
@@ -143,7 +137,6 @@ class UserDeletionTestCase(TestCase):
         self.sales_rep_1.refresh_from_db()
         self.assertFalse(self.sales_rep_1.is_active)
 
-        # Enquiry still points to sales_rep_1
         self.enquiry.refresh_from_db()
         self.assertEqual(self.enquiry.sales_rep_id, self.sales_rep_1.id)
 

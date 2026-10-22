@@ -45,7 +45,6 @@ class UserImportStrategy(BaseImportStrategy):
                 })
                 continue
 
-            # Mark as used immediately to avoid duplicates in the same file
             self.existing_usernames.add(uname_lower)
 
             role = row["role"]

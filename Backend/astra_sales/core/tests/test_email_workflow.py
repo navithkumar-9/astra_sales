@@ -1,7 +1,9 @@
-from django.test import TestCase
+import time
+from smtplib import SMTPServerDisconnected, SMTPResponseException, SMTPAuthenticationError
+from unittest.mock import patch, MagicMock
+from django.test import TestCase, override_settings
 from django.contrib.auth import get_user_model
 from django.utils import timezone
-from unittest.mock import patch, MagicMock
 
 from core.models.email_template import EmailTemplate
 from core.models.email_campaign import EmailCampaign
@@ -19,9 +21,6 @@ from core.tasks.mail_tasks import (
 )
 
 User = get_user_model()
-
-
-from django.test import TestCase, override_settings
 
 @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
 class EmailWorkflowArchitectureTestCase(TestCase):
@@ -62,7 +61,6 @@ class EmailWorkflowArchitectureTestCase(TestCase):
 
     def test_transient_vs_permanent_failure_classification(self):
         """Verify SMTP error classification correctly tags transient vs permanent errors."""
-        from smtplib import SMTPServerDisconnected, SMTPResponseException, SMTPAuthenticationError
 
         transient_exc = SMTPServerDisconnected("Server dropped connection")
         permanent_exc = SMTPResponseException(550, b"User unknown")
@@ -85,12 +83,10 @@ class EmailWorkflowArchitectureTestCase(TestCase):
 
         self.assertEqual(campaign.status, EmailCampaign.Status.DRAFT)
 
-        # Process chunks for 2 recipients
         result = CampaignService.process_campaign_chunks(campaign.id)
         self.assertEqual(result["total"], 2)
         self.assertEqual(result["dispatched_chunks"], 1)
 
-        # Verify EmailLog entries are created in QUEUED status
         logs = EmailLog.objects.filter(campaign=campaign)
         self.assertEqual(logs.count(), 2)
         self.assertTrue(all(log.status == EmailLog.Status.QUEUED for log in logs))
@@ -109,13 +105,11 @@ class EmailWorkflowArchitectureTestCase(TestCase):
         log_ids = list(EmailLog.objects.filter(campaign=campaign).values_list("id", flat=True))
         batch_id = campaign.batch_id
 
-        # Run batch task
         res = EmailService.send_batch_emails(log_ids=log_ids, batch_id=batch_id)
 
         self.assertEqual(res["sent"], 2)
         self.assertEqual(res["failed"], 0)
 
-        # Verify logs updated to SENT
         logs = EmailLog.objects.filter(id__in=log_ids)
         for log in logs:
             self.assertEqual(log.status, EmailLog.Status.SENT)
@@ -125,7 +119,6 @@ class EmailWorkflowArchitectureTestCase(TestCase):
 
     def test_email_analytics_dashboard_performance(self):
         """Verify email analytics stats are computed and returned in < 500ms."""
-        import time
         start_time = time.time()
 
         analytics = EmailReportService.get_dashboard_email_analytics(force_refresh=True)

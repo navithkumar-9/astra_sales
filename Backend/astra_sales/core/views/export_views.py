@@ -7,6 +7,11 @@ from core.services.export_service import ExportService
 from core.serializers.export import ExportRequestSerializer, ExportJobSerializer
 from core.response import success_response, error_response
 from core.models.enquiry import Enquiry
+from core.models.user import RoleChoices
+from django.db.models import Q
+from core.services.financial_year_service import FinancialYearService
+from django.utils import timezone
+from datetime import timedelta
 
 class Echo:
     """An object that implements just the write method of the file-like interface."""
@@ -23,7 +28,6 @@ def streaming_export(queryset):
     pseudo_buffer = Echo()
     writer = csv.writer(pseudo_buffer, quoting=csv.QUOTE_MINIMAL)
     
-    # Prepend UTF-8 BOM for Excel compatibility
     yield b'\xef\xbb\xbf'
     
     headers = [
@@ -38,7 +42,6 @@ def streaming_export(queryset):
     
     optimized_qs = queryset.select_related('customer', 'sbu', 'division', 'rfq_type', 'sales_rep').prefetch_related('fg_details')
     
-    # Keyset pagination (id > last_id) provides O(1) constant index seek time per chunk
     chunk_size = 500
     last_id = 0
     while True:
@@ -95,16 +98,12 @@ class ExportJobAPIView(APIView):
         serializer = ExportRequestSerializer(data=request.data)
         if serializer.is_valid():
             try:
-                from core.models.user import RoleChoices
                 filters = serializer.validated_data.get('filters', {})
                 queryset = Enquiry.objects.all().order_by('-created_at')
 
-                # Scope queryset: SALES_REP can only export their own assigned enquiries
                 if request.user.role == RoleChoices.SALES_REP:
                     queryset = queryset.filter(sales_rep=request.user)
 
-                from django.db.models import Q
-                from core.services.financial_year_service import FinancialYearService
 
                 rfq_date_from = filters.get('rfq_date_from') if filters else None
                 rfq_date_to = filters.get('rfq_date_to') if filters else None
@@ -112,7 +111,6 @@ class ExportJobAPIView(APIView):
                 if not fy:
                     fy = FinancialYearService.get_current_fy_code()
 
-                # If no explicit date range, scope by financial year
                 if not rfq_date_from and not rfq_date_to:
                     if fy and fy.lower() != 'all':
                         queryset = FinancialYearService.apply_fy_filter(queryset, fy)
@@ -148,7 +146,6 @@ class ExportJobAPIView(APIView):
                             Q(rfq_no__icontains=search_filter)
                         )
 
-                    # Lookup filters
                     if filters.get('customer'):
                         queryset = queryset.filter(customer_id=filters['customer'])
                     if filters.get('sales_rep') and request.user.role != RoleChoices.SALES_REP:
@@ -160,13 +157,11 @@ class ExportJobAPIView(APIView):
                     if filters.get('rfq_type'):
                         queryset = queryset.filter(rfq_type_id=filters['rfq_type'])
 
-                    # Date Range filters
                     if rfq_date_from:
                         queryset = queryset.filter(rfq_date__gte=rfq_date_from)
                     if rfq_date_to:
                         queryset = queryset.filter(rfq_date__lte=rfq_date_to)
 
-                    # Aging Range filters
                     aging_type = filters.get('aging_type', 'enquiry_aging')
                     if aging_type in ['enquiry_aging', 'quote_submission_aging']:
                         aging_min = filters.get('aging_min')
@@ -176,20 +171,15 @@ class ExportJobAPIView(APIView):
                         if aging_max is not None and str(aging_max).isdigit():
                             queryset = queryset.filter(**{f"{aging_type}__lte": int(aging_max)})
 
-                    # Quoted > 90 days
                     quoted_over_90 = str(filters.get('quoted_over_90', '')).strip().lower()
                     if quoted_over_90 == "true":
-                        from django.utils import timezone
-                        from datetime import timedelta
                         date_90_days_ago = timezone.now().date() - timedelta(days=90)
                         queryset = queryset.filter(status="Quote Submitted", quote_date__lte=date_90_days_ago)
 
-                    # FG Part No filter
                     fg_part_no = filters.get('fg_part_no')
                     if fg_part_no and str(fg_part_no).strip():
                         queryset = queryset.filter(fg_details__fg_part_no__icontains=str(fg_part_no).strip()).distinct()
                 
-                # Stream CSV directly in HTTP response
                 response = StreamingHttpResponse(
                     streaming_export(queryset),
                     content_type="text/csv; charset=utf-8"

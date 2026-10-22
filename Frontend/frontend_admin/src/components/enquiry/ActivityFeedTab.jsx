@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import React, { useState } from 'react';
 import { activityService } from '../../services/activityService';
 import { useToast } from '../../context/ToastContext';
@@ -11,7 +10,6 @@ const ActivityFeedTab = ({ enq, onSuccess }) => {
     const [description, setDescription] = useState('');
     const [submitting, setSubmitting] = useState(false);
 
-    // Edit states
     const [editingId, setEditingId] = useState(null);
     const [editText, setEditText] = useState('');
     const [updating, setUpdating] = useState(false);
@@ -88,7 +86,7 @@ const ActivityFeedTab = ({ enq, onSuccess }) => {
 
     const canModify = (activity) => {
         if (!user) return false;
-        if (activity.activity_type === 'SYSTEM') return false; // Prevent modification of system logs
+        if (activity.activity_type === 'SYSTEM') return false;
         if (user.role === 'SUPERADMIN' || user.role === 'ADMIN') return true;
         return activity.user && activity.user.username === user.username;
     };
@@ -99,7 +97,6 @@ const ActivityFeedTab = ({ enq, onSuccess }) => {
         <div className="mt-3">
             <h6 className="font-weight-bold text-primary mb-3 pb-2 border-bottom">Activity Timeline</h6>
             
-            {/* New Activity Form */}
             <div className="mb-4 bg-light p-3 rounded border">
                 <div className="d-flex gap-2 mb-2">
                     <select 
@@ -128,7 +125,6 @@ const ActivityFeedTab = ({ enq, onSuccess }) => {
                 </div>
             </div>
 
-            {/* Activity Feed */}
             {activities.length === 0 ? (
                 <div className="text-center p-4 text-muted bg-light rounded border-dashed">
                     <p className="small mb-0">No activities logged yet.</p>

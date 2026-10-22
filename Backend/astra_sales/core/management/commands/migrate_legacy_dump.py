@@ -35,6 +35,8 @@ from core.models import (
     User,
 )
 from core.models.user import RoleChoices
+from core.models.audit import EnquiryAuditLog
+from core.models.activity import Activity
 
 STATUS_MAP = {
     "Quoted": "Quote Submitted",
@@ -94,7 +96,6 @@ class Command(BaseCommand):
                 cursorclass=MySQLdb.cursors.DictCursor,
             )
         except Exception as e:
-            # Try connecting as root if app user has restricted grants
             legacy_conn = MySQLdb.connect(
                 host=host,
                 port=port,
@@ -107,17 +108,13 @@ class Command(BaseCommand):
 
         legacy_cur = legacy_conn.cursor()
 
-        # Check total rows
         legacy_cur.execute("SELECT COUNT(*) as cnt FROM astra_sales_table_1")
         total_legacy_rows = legacy_cur.fetchone()["cnt"]
         self.stdout.write(f"📊 Found {total_legacy_rows} rows in {legacy_db}.astra_sales_table_1\n")
 
-        # ── Step 1: Clean Old Data ──────────────────────────────────────
         self.stdout.write(self.style.WARNING("Step 1: Cleaning previous data..."))
         with transaction.atomic():
             EnquiryFGDetail.objects.all().delete()
-            from core.models.audit import EnquiryAuditLog
-            from core.models.activity import Activity
             EnquiryAuditLog.objects.all().delete()
             Activity.objects.all().delete()
             Enquiry.objects.all().delete()
@@ -127,17 +124,14 @@ class Command(BaseCommand):
             RFQ.objects.all().delete()
             FG.objects.all().delete()
             Mail.objects.all().delete()
-            # Delete extra sales reps safely, keep standard seeded users
             with connection.cursor() as cursor:
                 cursor.execute(
                     "DELETE FROM core_user WHERE role = 'SALES_REP' AND username NOT IN ('salesrep', 'superadmin', 'admin', 'rfqtracker')"
                 )
         self.stdout.write(self.style.SUCCESS("  ✓ Cleaned enquiries, line items, and lookup tables.\n"))
 
-        # ── Step 2: Populate Master Tables ─────────────────────────────
         self.stdout.write(self.style.MIGRATE_HEADING("Step 2: Migrating Master Lookup Data..."))
 
-        # SBUs
         sbu_set = set()
         legacy_cur.execute("SELECT sbu_name FROM astra_sbu_table_1")
         for r in legacy_cur.fetchall():
@@ -151,7 +145,6 @@ class Command(BaseCommand):
             SBU.objects.get_or_create(name=name)
         self.stdout.write(f"  ✓ SBUs: {len(sbu_set)} created")
 
-        # FG Types
         fg_set = set()
         legacy_cur.execute("SELECT fg_type FROM astra_fg_type_table_1")
         for r in legacy_cur.fetchall():
@@ -165,7 +158,6 @@ class Command(BaseCommand):
             FG.objects.get_or_create(fg_type=name)
         self.stdout.write(f"  ✓ FG Types: {len(fg_set)} created")
 
-        # RFQ Types (Project Types)
         rfq_type_set = set()
         try:
             legacy_cur.execute("SELECT rfq_type FROM astra_rfq_type_table_1")
@@ -184,7 +176,6 @@ class Command(BaseCommand):
             RFQ.objects.get_or_create(name=name)
         self.stdout.write(f"  ✓ RFQ / Project Types: {len(rfq_type_set)} created")
 
-        # Customers
         customer_set = set()
         legacy_cur.execute("SELECT customer_name FROM astra_customer_name_table_1")
         for r in legacy_cur.fetchall():
@@ -198,7 +189,6 @@ class Command(BaseCommand):
             Customer.objects.get_or_create(name=name)
         self.stdout.write(f"  ✓ Customers: {len(customer_set)} created")
 
-        # Divisions
         division_set = set()
         legacy_cur.execute("SELECT division_name FROM astra_division_table_1")
         for r in legacy_cur.fetchall():
@@ -208,7 +198,6 @@ class Command(BaseCommand):
         for r in legacy_cur.fetchall():
             division_set.add(r["division"].strip())
 
-        # Normalize casing (e.g., Palakkad vs PALAKKAD)
         normalized_divisions = {}
         for d in division_set:
             key = d.lower()
@@ -219,7 +208,6 @@ class Command(BaseCommand):
             Division.objects.get_or_create(name=name)
         self.stdout.write(f"  ✓ Divisions: {len(normalized_divisions)} created")
 
-        # Mail
         mail_set = set()
         legacy_cur.execute("SELECT tomailid, ccmailid FROM send_mail_table")
         for r in legacy_cur.fetchall():
@@ -236,7 +224,6 @@ class Command(BaseCommand):
             Mail.objects.get_or_create(email=email)
         self.stdout.write(f"  ✓ Mail addresses: {len(mail_set)} created\n")
 
-        # ── Step 3: Populate Sales Reps ────────────────────────────────
         self.stdout.write(self.style.MIGRATE_HEADING("Step 3: Creating Sales Rep Users..."))
         sales_rep_set = set()
         legacy_cur.execute("SELECT user_name FROM astra_sales_rep_table_1")
@@ -270,7 +257,6 @@ class Command(BaseCommand):
                 user.save(update_fields=["password"])
                 created_reps += 1
 
-        # Also ensure system user accounts exist
         system_users = [
             ("superadmin", RoleChoices.SUPERADMIN, "Super Admin", True, True),
             ("admin", RoleChoices.ADMIN, "Admin User", True, False),
@@ -299,10 +285,8 @@ class Command(BaseCommand):
         self.stdout.write(f"  ✓ Sales Reps: {len(sales_reps_normalized)} total ({created_reps} newly created)")
         self.stdout.write(f"  ✓ System Users (superadmin, admin, rfqtracker, salesrep) verified.\n")
 
-        # ── Step 4: Migrate Enquiries & Line Items ──────────────────────
         self.stdout.write(self.style.MIGRATE_HEADING("Step 4: Migrating Enquiries and Line Items..."))
 
-        # Pre-cache lookups
         sbu_cache = {s.name: s for s in SBU.objects.all()}
         div_cache = {d.name: d for d in Division.objects.all()}
         div_cache_lower = {d.name.lower(): d for d in Division.objects.all()}
@@ -310,14 +294,11 @@ class Command(BaseCommand):
         rfq_cache = {r.name: r for r in RFQ.objects.all()}
         fg_cache = {f.fg_type: f for f in FG.objects.all()}
         user_cache = {u.name.lower(): u for u in User.objects.all()}
-        # Fallback sales rep
         default_salesrep = User.objects.filter(role=RoleChoices.SALES_REP).first()
 
-        # Fetch all rows ordered by id
         legacy_cur.execute("SELECT * FROM astra_sales_table_1 ORDER BY id ASC")
         all_rows = legacy_cur.fetchall()
 
-        # Group rows by projectno
         projects_dict = {}
         for row in all_rows:
             pno = row.get("projectno")
@@ -343,7 +324,6 @@ class Command(BaseCommand):
             for pno, rows in projects_dict.items():
                 first = rows[0]
 
-                # Parse primary dates
                 rfq_assign_date = self._parse_date(first.get("rfqassigndate"))
                 rfq_date = self._parse_date(first.get("rfqdate")) or rfq_assign_date or date(2024, 1, 1)
                 rfq_due_date = self._parse_date(first.get("rfqduedate")) or rfq_date
@@ -352,7 +332,6 @@ class Command(BaseCommand):
 
                 rfq_due_time = self._parse_time(first.get("rfqduetime")) or time(17, 0)
 
-                # Lookups
                 customer = cust_cache.get(str(first.get("customername", "")).strip())
                 if not customer:
                     customer, _ = Customer.objects.get_or_create(name=str(first.get("customername", "")).strip() or "General Customer")
@@ -376,19 +355,15 @@ class Command(BaseCommand):
                 rep_name = str(first.get("salesrep", "")).strip().lower()
                 sales_rep = user_cache.get(rep_name) or default_salesrep
 
-                # Status
                 status_raw = str(first.get("status", "")).strip()
                 status = STATUS_MAP.get(status_raw, "Pending with Engg")
 
-                # Project name
                 proj_name = str(first.get("projectname", "")).strip()
                 if not proj_name or proj_name == "-":
                     proj_name = pno
 
-                # RFQ No
                 rfq_no = str(first.get("rfqno", "")).strip() or pno
 
-                # Estimation tracking dates
                 ed_of_engg = self._parse_date(first.get("esofidamtat") or first.get("esoftrasccon"))
                 actual_date_of_engg = self._parse_date(first.get("asofidamtat") or first.get("asoftrasccon"))
                 ed_of_costing = self._parse_date(first.get("esofcosting"))
@@ -396,7 +371,6 @@ class Command(BaseCommand):
                 ed_of_sales = self._parse_date(first.get("esofsales"))
                 actual_date_of_sales = self._parse_date(first.get("asofsales"))
 
-                # Quotes and values (matching legacy summary.php getSum distinct sum per project)
                 quote_date = self._parse_date(first.get("quotedate") or first.get("quoteddate"))
                 open_l1_date = self._parse_date(first.get("openl1date"))
                 po_receipt_date = self._parse_date(first.get("poreceiptdate"))
@@ -458,7 +432,6 @@ class Command(BaseCommand):
                 enquiry.save()
                 enquiry_created_count += 1
 
-                # Line items
                 for r in rows:
                     part_no = str(r.get("fgpartno", "") or "").strip()
                     desc = str(r.get("description", "") or "").strip()
@@ -504,7 +477,6 @@ class Command(BaseCommand):
                 EnquiryFGDetail.objects.bulk_create(batch_fg_details)
                 batch_fg_details.clear()
 
-        # ── Step 5: Summary Report ──────────────────────────────────────
         self.stdout.write(self.style.MIGRATE_HEADING("\n" + "═" * 55))
         self.stdout.write(self.style.MIGRATE_HEADING("Legacy Migration Summary"))
         self.stdout.write(self.style.MIGRATE_HEADING("═" * 55))
@@ -521,7 +493,6 @@ class Command(BaseCommand):
 
         legacy_conn.close()
 
-    # ── Helpers ────────────────────────────────────────────────────────
 
     def _parse_date(self, value):
         if not value:
@@ -530,7 +501,6 @@ class Command(BaseCommand):
         if val_str in ("-", "None", "NULL", "", "0000-00-00"):
             return None
 
-        # Clean typos like '72024-07-18' -> '2024-07-18'
         m = re.search(r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})", val_str)
         if m:
             try:
@@ -556,19 +526,16 @@ class Command(BaseCommand):
         if val_str in ("-", "None", "NULL", "", "00:00:00"):
             return None
 
-        # Try HH:MM:SS
         try:
             return datetime.strptime(val_str, "%H:%M:%S").time()
         except ValueError:
             pass
 
-        # Try HH:MM
         try:
             return datetime.strptime(val_str, "%H:%M").time()
         except ValueError:
             pass
 
-        # Try HH:MM AM/PM
         try:
             return datetime.strptime(val_str, "%I:%M %p").time()
         except ValueError:

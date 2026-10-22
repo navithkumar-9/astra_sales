@@ -11,6 +11,7 @@ from core.models.division import Division
 from core.models.rfq import RFQ
 from core.models.fg import FG
 from core.services.user_service import UserService
+from django.utils import timezone
 
 
 class AccessLevelTests(TestCase):
@@ -88,7 +89,6 @@ class AccessLevelTests(TestCase):
         )
         self.assertEqual(rep.access_level, AccessLevelChoices.VIEW)
 
-        # Grant EDIT access
         updated = UserService.update_user(
             requestor=self.superadmin,
             user_id=rep.id,
@@ -97,7 +97,6 @@ class AccessLevelTests(TestCase):
         self.assertEqual(updated.access_level, AccessLevelChoices.EDIT)
         self.assertTrue(updated.can_edit)
 
-        # Revert to VIEW access
         updated2 = UserService.update_user(
             requestor=self.superadmin,
             user_id=rep.id,
@@ -146,7 +145,6 @@ class AccessLevelTests(TestCase):
 
     def test_view_only_sales_rep_cannot_mutate_enquiry(self):
         """Sales Rep with VIEW access level cannot create, update, or delete enquiries."""
-        from django.utils import timezone
         rep = UserService.create_user(
             creator=self.superadmin,
             username="rep_view_enq",
@@ -173,7 +171,6 @@ class AccessLevelTests(TestCase):
 
         self.client.force_authenticate(user=rep)
 
-        # Attempt to create enquiry -> 403 Forbidden
         post_res = self.client.post("/api/enquiries/", {
             "customer": self.customer.id,
             "project_name": "Forbidden Project",
@@ -189,7 +186,6 @@ class AccessLevelTests(TestCase):
         })
         self.assertEqual(post_res.status_code, status.HTTP_403_FORBIDDEN)
 
-        # Attempt to update enquiry -> 403 Forbidden
         put_res = self.client.put(f"/api/enquiries/{enquiry.id}/", {
             "engg_remarks": "Trying to edit",
         })
@@ -197,7 +193,6 @@ class AccessLevelTests(TestCase):
 
     def test_edit_sales_rep_can_update_assigned_enquiry(self):
         """Sales Rep with EDIT access level can update assigned enquiry."""
-        from django.utils import timezone
         rep = UserService.create_user(
             creator=self.superadmin,
             username="rep_edit_enq",
@@ -229,8 +224,6 @@ class AccessLevelTests(TestCase):
         self.assertEqual(put_res.status_code, status.HTTP_200_OK)
         enquiry.refresh_from_db()
         self.assertEqual(enquiry.engg_remarks, "Updated by edit sales rep")
-
-
 
 
     def test_user_detail_get_endpoint(self):

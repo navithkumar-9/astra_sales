@@ -27,9 +27,8 @@ export const divisionService = createMasterDataService('/divisions/');
 export const rfqService = createMasterDataService('/rfqs/');
 export const fgService = createMasterDataService('/fgs/');
 
-// Caching layer for Master Data
 const cache = {};
-const CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
+const CACHE_DURATION = 5 * 60 * 1000;
 
 const makeCacheKey = (key, params = {}) => {
     const queryParams = new URLSearchParams();

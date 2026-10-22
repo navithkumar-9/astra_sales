@@ -67,12 +67,10 @@ class ImportService:
         admin_roles = (RoleChoices.SUPERADMIN, RoleChoices.ADMIN)
 
         if entity_type == "enquiries":
-            # Allowed for all operational roles
             allowed = (RoleChoices.SUPERADMIN, RoleChoices.ADMIN, RoleChoices.RFQ_TRACKER, RoleChoices.SALES_REP)
             if user.role not in allowed:
                 raise PermissionDenied(f"Role '{user.role}' is not authorized to import enquiries.")
         else:
-            # Users and Master Data Types are restricted strictly to Admins
             if user.role not in admin_roles:
                 raise PermissionDenied(f"Only Administrators can import {entity_type}.")
 
@@ -118,7 +116,6 @@ class ImportService:
         if ext not in ("csv", "xlsx", "xls"):
             raise ValueError("Only CSV (.csv) and Excel (.xlsx, .xls) files are supported.")
 
-        # File size check: 25MB max
         if hasattr(file_obj, "size") and file_obj.size > 25 * 1024 * 1024:
             raise ValueError("File size exceeds 25MB limit.")
 
@@ -177,7 +174,6 @@ class ImportService:
                 row_num = item["row_number"]
                 raw_data = item["data"]
 
-                # Validate row
                 is_valid, cleaned_data, err_msg = validator.validate_row(raw_data, row_num)
                 if not is_valid:
                     total_errors += 1
@@ -192,7 +188,6 @@ class ImportService:
                         "data": cleaned_data,
                     })
 
-                # Process batch when threshold reached
                 if len(current_batch) >= BATCH_SIZE:
                     batch_res = strategy.process_batch(current_batch, job)
                     total_success += batch_res["success_count"]
@@ -200,14 +195,12 @@ class ImportService:
                     error_records.extend(batch_res["errors"])
                     current_batch = []
 
-                    # Periodic progress update
                     processed = total_success + total_errors
                     job.processed_rows = processed
                     job.success_count = total_success
                     job.error_count = total_errors
                     job.save(update_fields=["processed_rows", "success_count", "error_count"])
 
-            # Flush remaining batch
             if current_batch:
                 batch_res = strategy.process_batch(current_batch, job)
                 total_success += batch_res["success_count"]
@@ -216,11 +209,10 @@ class ImportService:
 
             strategy.finalize(job)
 
-            # Update final state
             job.processed_rows = total_success + total_errors
             job.success_count = total_success
             job.error_count = total_errors
-            job.error_log = error_records[:500]  # Cap stored errors to avoid huge JSON payloads
+            job.error_log = error_records[:500]
             job.completed_at = timezone.now()
 
             if total_errors == 0:

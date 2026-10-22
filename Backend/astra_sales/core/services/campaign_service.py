@@ -3,6 +3,7 @@ from typing import List, Optional, Dict, Any
 from django.utils import timezone
 from django.db import transaction
 
+from celery import current_app
 from core.models.email_campaign import EmailCampaign
 from core.models.email_log import EmailLog
 from core.models.mail import Mail
@@ -10,7 +11,7 @@ from core.services.email_service import EmailService
 
 logger = logging.getLogger(__name__)
 
-CHUNK_SIZE = 500  # Stream queryset in batches of 500 recipients
+CHUNK_SIZE = 500
 
 
 class CampaignService:
@@ -126,7 +127,6 @@ class CampaignService:
         Asynchronously trigger a campaign.
         Enqueues `dispatch_campaign_task` to Celery without blocking the API call.
         """
-        from core.tasks.mail_tasks import dispatch_campaign_task
 
         campaign = EmailCampaign.objects.get(pk=campaign_id)
         if campaign.status == EmailCampaign.Status.PROCESSING:
@@ -137,8 +137,7 @@ class CampaignService:
         campaign.batch_id = EmailService.generate_batch_id()
         campaign.save(update_fields=["status", "started_at", "batch_id", "updated_at"])
 
-        # Asynchronously dispatch in background
-        dispatch_campaign_task.delay(campaign_id=campaign.id)
+        current_app.send_task("core.tasks.mail_tasks.dispatch_campaign_task", kwargs={"campaign_id": campaign.id})
         logger.info(f"Dispatched campaign_id={campaign_id} task asynchronously with batch_id={campaign.batch_id}")
         return campaign.batch_id
 
@@ -151,7 +150,6 @@ class CampaignService:
         3. Enqueues parallel Celery sub-tasks (`send_email_batch_task`) for each chunk.
         4. Updates total_recipients count.
         """
-        from core.tasks.mail_tasks import send_email_batch_task
 
         campaign = EmailCampaign.objects.get(pk=campaign_id)
         batch_id = campaign.batch_id or EmailService.generate_batch_id()
@@ -169,7 +167,6 @@ class CampaignService:
         campaign.total_recipients = total_recipients
         campaign.save(update_fields=["total_recipients", "updated_at"])
 
-        # Process in chunks of 500
         dispatched_chunks = 0
         for i in range(0, total_recipients, CHUNK_SIZE):
             chunk = recipient_emails[i : i + CHUNK_SIZE]
@@ -188,7 +185,6 @@ class CampaignService:
 
             EmailLog.objects.bulk_create(log_records, batch_size=CHUNK_SIZE)
 
-            # In MySQL, bulk_create does not set PKs on objects in-memory. Fetch IDs from database.
             log_ids = list(
                 EmailLog.objects.filter(
                     campaign=campaign,
@@ -198,8 +194,7 @@ class CampaignService:
                 ).values_list("id", flat=True)
             )
 
-            # Dispatch sub-task asynchronously to worker queue
-            send_email_batch_task.delay(log_ids=log_ids, batch_id=batch_id)
+            current_app.send_task("core.tasks.mail_tasks.send_email_batch_task", kwargs={"log_ids": log_ids, "batch_id": batch_id})
             dispatched_chunks += 1
 
         logger.info(f"Campaign id={campaign_id} dispatched {dispatched_chunks} chunk tasks for {total_recipients} recipients.")

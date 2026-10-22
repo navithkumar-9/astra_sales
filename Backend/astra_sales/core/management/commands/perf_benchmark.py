@@ -25,6 +25,7 @@ from core.models.division import Division
 from core.models.fg import FG
 from core.models.rfq import RFQ
 from core.serializers.enquiry import EnquiryReadSerializer
+from django.db import connection as conn
 
 User = get_user_model()
 
@@ -90,7 +91,6 @@ class Command(BaseCommand):
         if options["profile_serializer"]:
             self._profile_serializer()
 
-        # Simulate Enquiries page load (7 parallel requests)
         self.stdout.write(self.style.MIGRATE_HEADING("\n=== ENQUIRIES PAGE LOAD (7 requests) ==="))
         page_endpoints = [
             ("enquiries list", lambda: self._bench_enquiries_list(factory, user, {"page_size": "10"})),
@@ -173,7 +173,6 @@ class Command(BaseCommand):
 
     def _run_explain(self):
         self.stdout.write(self.style.MIGRATE_HEADING("\n=== EXPLAIN ANALYSIS ==="))
-        from django.db import connection as conn
         queries = [
             ("enquiries list ORDER BY created_at", "SELECT * FROM enquiries ORDER BY created_at DESC LIMIT 10"),
             ("enquiries search icontains", "SELECT * FROM enquiries WHERE project_number LIKE '%TISPL%' OR project_name LIKE '%TISPL%' LIMIT 10"),
@@ -193,7 +192,6 @@ class Command(BaseCommand):
         qs = Enquiry.objects.all().order_by("-created_at")[:10]
         enquiries = list(qs)
 
-        # Time without optimization (raw queryset, no prefetch)
         raw_qs = list(Enquiry.objects.all().order_by("-created_at")[:10])
         reset_queries()
         t0 = time.perf_counter()
@@ -203,7 +201,6 @@ class Command(BaseCommand):
 
         self.stdout.write(f"  EnquiryReadSerializer (10 rows, NO prefetch): {unopt_ms:.2f}ms, {unopt_q} queries, {len(data)} results")
 
-        # Time WITH optimization
         opt_qs = list(
             Enquiry.objects
             .select_related('customer', 'sbu', 'division', 'rfq_type', 'fg_type', 'sales_rep')
@@ -218,7 +215,6 @@ class Command(BaseCommand):
 
         self.stdout.write(f"  EnquiryReadSerializer (10 rows, WITH prefetch): {opt_ms:.2f}ms, {opt_q} queries, {len(opt_data)} results")
 
-        # Profile with cProfile
         pr = cProfile.Profile()
         pr.enable()
         EnquiryReadSerializer(enquiries, many=True).data

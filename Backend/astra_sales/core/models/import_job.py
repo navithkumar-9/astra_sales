@@ -46,14 +46,13 @@ class ImportJob(TimeStampedModel):
     )
     file_name = models.CharField(max_length=255)
     file_path = models.CharField(max_length=512)
-    file_format = models.CharField(max_length=10, default='csv')  # 'csv' or 'xlsx'
+    file_format = models.CharField(max_length=10, default='csv')
 
     total_rows = models.IntegerField(default=0)
     processed_rows = models.IntegerField(default=0)
     success_count = models.IntegerField(default=0)
     error_count = models.IntegerField(default=0)
 
-    # Stores structured error details: [{"row": 5, "error": "Invalid date format", "data": {...}}]
     error_log = models.JSONField(default=list, blank=True)
 
     started_at = models.DateTimeField(null=True, blank=True)

@@ -94,8 +94,6 @@ class EnquiryImportStrategy(BaseImportStrategy):
         if not batch:
             return {"success_count": 0, "error_count": 0, "errors": []}
 
-        # 1. Determine next batch of project numbers atomically
-        # Lock latest enquiry row to serialize sequence generation
         last_enquiry = (
             Enquiry.objects.select_for_update()
             .order_by("-id")
@@ -107,12 +105,11 @@ class EnquiryImportStrategy(BaseImportStrategy):
             if matches:
                 current_max_seq = int(matches[-1])
 
-        # Check total count and default 4000 as fallback floor
         total_enquiries = Enquiry.objects.count()
         current_seq = max(current_max_seq, total_enquiries, 4000)
 
         enquiries_to_create = []
-        line_items_data = []  # list of (enquiry_index, fg_data)
+        line_items_data = []
 
         is_sales_rep_upload = job.user.role == RoleChoices.SALES_REP
 
@@ -121,28 +118,21 @@ class EnquiryImportStrategy(BaseImportStrategy):
             row = item["data"]
 
             try:
-                # Resolve Customer (Required)
                 customer = self._get_or_create_customer(row.get("customer_name") or "Unknown Customer")
 
-                # Resolve SBU
                 sbu = self._get_or_create_sbu(row.get("sbu_name") or "GENERAL SBU")
 
-                # Resolve Division
                 division = self._get_or_create_division(row.get("division_name") or "GENERAL DIVISION")
 
-                # Resolve RFQ Type
                 rfq_type = self._get_or_create_rfq(row.get("rfq_type_name") or "FIRM")
 
-                # Resolve FG Type
                 fg_type = self._get_or_create_fg(row.get("fg_type_name") or "GENERAL FG")
 
-                # Required Dates & Times
                 rfq_date = row.get("rfq_date") or timezone.now().date()
                 rfq_due_date = row.get("rfq_due_date") or (rfq_date + timedelta(days=7))
                 rfq_due_time = time(17, 0)
                 rfq_assign_date = rfq_date
 
-                # Resolve Sales Rep
                 if is_sales_rep_upload:
                     sales_rep = job.user
                 else:
@@ -152,7 +142,6 @@ class EnquiryImportStrategy(BaseImportStrategy):
                     else:
                         sales_rep = job.user
 
-                # Resolve Project Number - user-supplied or auto-generated
                 user_project_number = row.get("project_number")
                 if user_project_number and str(user_project_number).strip():
                     project_number = str(user_project_number).strip()
@@ -188,19 +177,15 @@ class EnquiryImportStrategy(BaseImportStrategy):
                     rfq_due_time=rfq_due_time,
                     rfq_assign_date=rfq_assign_date,
                     sales_rep=sales_rep,
-                    # Engineering Estimation Details
                     ed_of_engg=row.get("ed_of_engg"),
                     actual_date_of_engg=row.get("actual_date_of_engg"),
                     engg_remarks=row.get("engg_remarks") or "",
-                    # Costing Estimation Details
                     ed_of_costing=row.get("ed_of_costing"),
                     actual_date_of_costing=row.get("actual_date_of_costing"),
                     costing_remarks=row.get("costing_remarks") or "",
-                    # Sales Estimation Details
                     ed_of_sales=row.get("ed_of_sales"),
                     actual_date_of_sales=row.get("actual_date_of_sales"),
                     sales_remarks=row.get("sales_remarks") or "",
-                    # Quote & PO Tracking
                     quote_date=row.get("quote_date"),
                     quote_value=row.get("quote_value"),
                     open_l1_date=row.get("open_l1_date"),
@@ -214,7 +199,6 @@ class EnquiryImportStrategy(BaseImportStrategy):
                 enquiry_index = len(enquiries_to_create)
                 enquiries_to_create.append(enq)
 
-                # Line item
                 if row.get("fg_part_no") or row.get("fg_desc"):
                     line_items_data.append((
                         enquiry_index,
@@ -233,15 +217,11 @@ class EnquiryImportStrategy(BaseImportStrategy):
                     "data": row,
                 })
 
-        # 2. Bulk insert enquiries
         if enquiries_to_create:
             Enquiry.objects.bulk_create(enquiries_to_create)
             success_count += len(enquiries_to_create)
 
-            # 3. Bulk insert line items
             if line_items_data:
-                # On MySQL and backends without RETURNING support, bulk_create does not
-                # populate PKs on returned model instances. We resolve the IDs by unique project_number.
                 project_numbers = [e.project_number for e in enquiries_to_create]
                 enquiry_id_map = dict(
                     Enquiry.objects.filter(project_number__in=project_numbers).values_list("project_number", "id")

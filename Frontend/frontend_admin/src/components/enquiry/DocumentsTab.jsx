@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import React from 'react';
 
 const DocumentsTab = ({ enq, canEdit, rfqFile, setRfqFile, poFile, setPoFile, currentStatus }) => {
@@ -30,7 +29,6 @@ const DocumentsTab = ({ enq, canEdit, rfqFile, setRfqFile, poFile, setPoFile, cu
             )}
 
             <div className="row g-4">
-                {/* RFQ Document Section */}
                 <div className="col-md-6">
                     <div className="card shadow-sm border-0 bg-light h-100">
                         <div className="card-body">
@@ -81,7 +79,6 @@ const DocumentsTab = ({ enq, canEdit, rfqFile, setRfqFile, poFile, setPoFile, cu
                     </div>
                 </div>
 
-                {/* PO Document Section */}
                 <div className="col-md-6">
                     <div className="card shadow-sm border-0 bg-light h-100">
                         <div className="card-body">

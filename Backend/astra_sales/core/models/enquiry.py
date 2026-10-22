@@ -7,6 +7,8 @@ from core.models.division import Division
 from core.models.fg import FG
 from core.models.rfq import RFQ
 from core.models.customer import Customer
+from datetime import datetime
+from django.core.exceptions import ValidationError as DjangoValidationError
 
 class Enquiry(TimeStampedModel):
     project_number = models.CharField(max_length=50, unique=True)
@@ -23,18 +25,17 @@ class Enquiry(TimeStampedModel):
     fg_type = models.ForeignKey(FG, on_delete=models.PROTECT, related_name='enquiries')
     sales_rep = models.ForeignKey(User, on_delete=models.PROTECT, related_name='assigned_enquiries')
 
-    # Estimation tracking fields
-    ed_of_engg = models.DateField(null=True, blank=True) # Expected Date of Engineering
-    actual_date_of_engg = models.DateField(null=True, blank=True) # Actual Date of Engineering
-    engg_remarks = models.TextField(blank=True, default='') # Engineering Remarks
+    ed_of_engg = models.DateField(null=True, blank=True)
+    actual_date_of_engg = models.DateField(null=True, blank=True)
+    engg_remarks = models.TextField(blank=True, default='')
     
-    ed_of_costing = models.DateField(null=True, blank=True) # Expected Date of Costing
-    actual_date_of_costing = models.DateField(null=True, blank=True) # Actual Date of Costing
-    costing_remarks = models.TextField(blank=True, default='') # Costing Remarks
+    ed_of_costing = models.DateField(null=True, blank=True)
+    actual_date_of_costing = models.DateField(null=True, blank=True)
+    costing_remarks = models.TextField(blank=True, default='')
     
-    ed_of_sales = models.DateField(null=True, blank=True) # Expected Date of Sales
-    actual_date_of_sales = models.DateField(null=True, blank=True) # Actual Date of Sales
-    sales_remarks = models.TextField(blank=True, default='') # Sales Remarks
+    ed_of_sales = models.DateField(null=True, blank=True)
+    actual_date_of_sales = models.DateField(null=True, blank=True)
+    sales_remarks = models.TextField(blank=True, default='')
     
     class StatusChoices(models.TextChoices):
         PENDING_ENGG = 'Pending with Engg', 'Pending with Engineering'
@@ -60,7 +61,6 @@ class Enquiry(TimeStampedModel):
     clarification_from_cs = models.TextField(blank=True, default='')
     remarks = models.TextField(blank=True, default='')
 
-    # Quote tracking fields
     quote_date = models.DateField(null=True, blank=True)
     quote_value = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
     open_l1_value = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
@@ -70,11 +70,9 @@ class Enquiry(TimeStampedModel):
     po_receipt_date = models.DateField(null=True, blank=True)
     po_value = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
     
-    # Document tracking fields
     rfq_document = models.FileField(upload_to='documents/rfq/', null=True, blank=True)
     po_document = models.FileField(upload_to='documents/po/', null=True, blank=True)
 
-    # Aging calculations
     enquiry_aging = models.IntegerField(null=True, blank=True, db_index=True)
     quote_submission_aging = models.IntegerField(null=True, blank=True, db_index=True)
 
@@ -100,11 +98,9 @@ class Enquiry(TimeStampedModel):
 
     def _parse_date(self, date_val):
         if isinstance(date_val, str):
-            from datetime import datetime
             try:
                 return datetime.strptime(date_val, '%Y-%m-%d').date()
             except ValueError:
-                # Fallback if time is included or different format
                 try:
                     return datetime.fromisoformat(date_val).date()
                 except ValueError:
@@ -120,27 +116,23 @@ class Enquiry(TimeStampedModel):
         return max(delta.days, 0)
 
     def save(self, *args, **kwargs):
-        from django.core.exceptions import ValidationError as DjangoValidationError
 
         q_date = self._parse_date(self.quote_date)
         r_date = self._parse_date(self.rfq_date)
         a_date = self._parse_date(self.actual_date_of_sales)
 
-        # Calculate Enquiry Aging
         if q_date and r_date:
             delta = q_date - r_date
             self.enquiry_aging = max(delta.days, 0)
         else:
             self.enquiry_aging = None
 
-        # Calculate Quote Submission Aging
         if a_date and q_date:
             delta = a_date - q_date
             self.quote_submission_aging = max(delta.days, 0)
         else:
             self.quote_submission_aging = None
 
-        # Restrict RFQ & PO documents to status='Won'
         if self.status != 'Won':
             update_fields = kwargs.get('update_fields')
             doc_fields_in_update = (

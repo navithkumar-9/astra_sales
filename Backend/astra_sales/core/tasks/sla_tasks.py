@@ -3,6 +3,7 @@ from django.utils import timezone
 from core.models.enquiry import Enquiry
 from core.models.activity import Activity
 from core.services.cache_service import CacheService
+from datetime import timedelta
 
 @shared_task
 def check_sla_violations():
@@ -10,12 +11,10 @@ def check_sla_violations():
     Nightly task to detect enquiries that have been stuck for too long without progress.
     Logs an SLA warning to the activity timeline.
     """
-    from datetime import timedelta
     active_statuses = ['Pending with Engg', 'Pending with Costing', 'Pending with Sales', 'Sales to Quote']
     today_start = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
     cutoff_date = timezone.now().date() - timedelta(days=5)
     
-    # 1 query to find all enquiry IDs already warned today
     warned_enquiry_ids = set(
         Activity.objects.filter(
             activity_type='SYSTEM',
@@ -24,7 +23,6 @@ def check_sla_violations():
         ).values_list('enquiry_id', flat=True)
     )
 
-    # 1 query to fetch candidate enquiries violating SLA that haven't been warned today
     violating_enquiries = (
         Enquiry.objects.filter(
             status__in=active_statuses,

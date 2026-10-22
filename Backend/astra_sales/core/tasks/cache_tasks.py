@@ -6,6 +6,8 @@ from core.services.dashboard_service import DashboardService
 from core.models.enquiry import Enquiry
 from core.serializers.enquiry import EnquiryListSerializer
 
+ENQUIRY_SELECT_RELATED = ("customer", "sbu", "division", "rfq_type", "fg_type", "sales_rep")
+
 logger = logging.getLogger(__name__)
 
 @shared_task
@@ -21,14 +23,11 @@ def refresh_dashboard_cache():
 def refresh_enquiries_cache():
     """Background task to invalidate and refresh common enquiries list caches."""
     try:
-        # Step 1: Invalidate existing list caches
         CacheService.invalidate_all_enquiries()
 
-        # Step 2: Pre-populate the Kanban board list (page_size=1000)
         qd_kanban = QueryDict('page_size=1000')
         key_kanban = CacheService.make_enquiries_key(qd_kanban)
         
-        from core.views.enquiry_views import ENQUIRY_SELECT_RELATED
         qs = Enquiry.objects.select_related(*ENQUIRY_SELECT_RELATED).prefetch_related(
             'fg_details'
         ).order_by('-created_at')

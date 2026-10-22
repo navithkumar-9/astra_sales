@@ -49,19 +49,16 @@ class EmailLog(TimeStampedModel):
         help_text="Unique identifier for a batch of emails triggered together.",
     )
 
-    # Timing details
     queued_at = models.DateTimeField(auto_now_add=True, db_index=True)
     started_at = models.DateTimeField(null=True, blank=True)
     sent_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
 
-    # Execution telemetry
     provider_message_id = models.CharField(max_length=255, blank=True, default="", db_index=True)
     worker_id = models.CharField(max_length=100, blank=True, default="")
     processing_duration_ms = models.PositiveIntegerField(null=True, blank=True, help_text="Duration in milliseconds")
     ip_address = models.GenericIPAddressField(null=True, blank=True)
 
-    # Retry and Failure details
     retry_count = models.PositiveIntegerField(default=0)
     is_transient_failure = models.BooleanField(default=False)
     failure_reason = models.TextField(blank=True, default="")

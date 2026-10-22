@@ -3,6 +3,7 @@ from rest_framework.views import APIView
 from rest_framework.permissions import AllowAny
 from core.services.auth_service import AuthService
 from core.response import success_response, error_response
+from rest_framework_simplejwt.tokens import RefreshToken, TokenError
 
 class LoginView(APIView):
     permission_classes = [AllowAny]
@@ -33,7 +34,6 @@ class LoginView(APIView):
 
 class LogoutView(APIView):
     def post(self, request):
-        from rest_framework_simplejwt.tokens import RefreshToken, TokenError
         refresh_token = request.data.get("refresh") or request.data.get("refresh_token")
         if refresh_token:
             try:

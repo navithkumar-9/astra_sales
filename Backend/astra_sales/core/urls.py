@@ -2,8 +2,6 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView
 from core.metrics import register_collectors
-register_collectors()
-
 from core.views.auth_views import LoginView, LogoutView
 from core.views.user_views import UserListView, UserDetailView, ProfileView
 from core.views.master_data_views import (
@@ -25,13 +23,15 @@ from core.views.import_views import (
     ImportStatusView,
     ImportErrorsDownloadView,
 )
-
 from core.views.email_views import (
     EmailTemplateViewSet,
     EmailCampaignViewSet,
     EmailLogViewSet,
     EmailAnalyticsView,
 )
+from core.views.dashboard_views import DashboardStatsView, SalesRepPerformanceView
+
+register_collectors()
 
 router = DefaultRouter()
 router.register('sbus', SBUViewSet, basename='sbu')
@@ -46,8 +46,6 @@ router.register('activities', ActivityViewSet, basename='activity')
 router.register('email-templates', EmailTemplateViewSet, basename='email-template')
 router.register('email-campaigns', EmailCampaignViewSet, basename='email-campaign')
 router.register('email-logs', EmailLogViewSet, basename='email-log')
-
-from core.views.dashboard_views import DashboardStatsView, SalesRepPerformanceView
 
 urlpatterns = [
     path('login/', LoginView.as_view(), name='login'),

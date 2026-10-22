@@ -6,6 +6,8 @@ from core.models.enquiry import Enquiry
 from core.metrics import record_user_operation
 from core.policies import UserAuthorizationPolicy
 from core.services.enquiry_service import refresh_enquiry_caches_after_commit
+from django.db.models import Q
+from django.core.exceptions import PermissionDenied
 
 
 class UserHasEnquiriesError(Exception):
@@ -71,7 +73,6 @@ class UserService:
             )
 
         if search:
-            from django.db.models import Q
 
             queryset = queryset.filter(
                 Q(username__icontains=search) | Q(name__icontains=search)
@@ -176,10 +177,8 @@ class UserService:
         target_user = cls._get_user(user_id)
         if requestor.role not in (RoleChoices.SUPERADMIN, RoleChoices.ADMIN):
             if target_user.pk != requestor.pk and target_user.role != RoleChoices.SALES_REP:
-                from django.core.exceptions import PermissionDenied
                 raise PermissionDenied("You do not have permission to view this user.")
         elif requestor.role == RoleChoices.ADMIN and target_user.role == RoleChoices.SUPERADMIN:
-            from django.core.exceptions import PermissionDenied
             raise PermissionDenied("Admin cannot view Superadmin details.")
         return target_user
 

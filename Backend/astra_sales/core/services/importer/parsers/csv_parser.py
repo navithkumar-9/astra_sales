@@ -9,9 +9,7 @@ def normalize_header(header: str) -> str:
     """Converts 'Project Name ($)', 'Project-Name', 'project_name' -> 'project_name'"""
     if not header:
         return ""
-    # Strip BOM, whitespace, quotes, parentheses content
     s = header.strip().lstrip("\ufeff")
-    # Replace whitespace and punctuation with underscore
     s = re.sub(r"[^\w\s]", "", s)
     s = re.sub(r"\s+", "_", s).lower()
     return s
@@ -37,11 +35,9 @@ class CSVParser(BaseParser):
     """
 
     def _open_file(self, file_path: str):
-        # Detect encoding
         for encoding in ["utf-8-sig", "utf-8", "latin-1"]:
             try:
                 f = open(file_path, "r", encoding=encoding, newline="")
-                # Try reading a chunk to verify encoding
                 f.read(1024)
                 f.seek(0)
                 return f
@@ -73,20 +69,16 @@ class CSVParser(BaseParser):
 
             for raw_row in reader:
                 row_idx += 1
-                # Skip empty lines
                 if not any(cell.strip() for cell in raw_row if isinstance(cell, str)):
                     continue
 
                 if headers is None:
-                    # First non-empty row is header
                     headers = [normalize_header(h) for h in raw_row]
                     continue
 
-                # Check if this row is an instruction hint row
                 if is_instruction_or_hint_row(raw_row):
                     continue
 
-                # Build dictionary
                 row_data = {}
                 for idx, val in enumerate(raw_row):
                     if idx < len(headers):

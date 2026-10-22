@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars, react-hooks/exhaustive-deps, react-hooks/rules-of-hooks */
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import API from '../api/axios';
@@ -71,7 +70,6 @@ const CreateMember = () => {
     const canManage = isSuperAdmin || isAdmin;
 
     const handleRoleSelect = (roleKey) => {
-        // Sales Reps default to VIEW access; Admins and RFQ Trackers default to EDIT access
         const defaultAccess = roleKey === 'SALES_REP' ? 'VIEW' : 'EDIT';
         setForm(prev => ({
             ...prev,
@@ -79,7 +77,6 @@ const CreateMember = () => {
             access_level: defaultAccess,
         }));
     };
-
 
     useEffect(() => {
         if (!canManage) {
@@ -120,7 +117,6 @@ const CreateMember = () => {
 
     return (
         <div className="page container-fluid px-4 py-4">
-            {/* Header Section */}
             <div className="page-header d-flex justify-content-between align-items-center mb-4" style={{ background: 'linear-gradient(135deg, #ffffff 0%, #f8f5ff 100%)', padding: '1.5rem 2rem', borderRadius: '16px', boxShadow: '0 4px 20px rgba(154, 85, 255, 0.08)', border: '1px solid rgba(154, 85, 255, 0.12)' }}>
                 <div>
                     <div className="d-flex align-items-center gap-2 mb-1">
@@ -146,9 +142,7 @@ const CreateMember = () => {
                 </button>
             </div>
 
-            {/* Main Content Grid */}
             <div className="row g-4">
-                {/* Left Column: Form Card */}
                 <div className="col-lg-7">
                     <div className="card border-0 shadow-sm" style={{ borderRadius: '16px', background: '#ffffff', overflow: 'hidden' }}>
                         <div className="card-header border-0 bg-transparent pt-4 px-4 pb-2 d-flex align-items-center justify-content-between">
@@ -165,7 +159,6 @@ const CreateMember = () => {
 
                         <div className="card-body p-4">
                             <form onSubmit={handleSubmit}>
-                                {/* Account Credentials Section */}
                                 <div className="mb-4">
                                     <div className="text-secondary small font-weight-bold text-uppercase mb-3" style={{ letterSpacing: '0.6px', fontSize: '0.75rem' }}>
                                         1. Personal & Sign-in Credentials
@@ -204,7 +197,6 @@ const CreateMember = () => {
                                     </div>
                                 </div>
 
-                                {/* Role Selection Section */}
                                 <div className="mb-4">
                                     <div className="text-secondary small font-weight-bold text-uppercase mb-3" style={{ letterSpacing: '0.6px', fontSize: '0.75rem' }}>
                                         2. Assign System Role
@@ -249,7 +241,6 @@ const CreateMember = () => {
                                     </div>
                                 </div>
 
-                                {/* Access Level Section */}
                                 <div className="mb-4">
                                     <div className="d-flex justify-content-between align-items-center mb-3">
                                         <div className="text-secondary small font-weight-bold text-uppercase" style={{ letterSpacing: '0.6px', fontSize: '0.75rem' }}>
@@ -260,7 +251,6 @@ const CreateMember = () => {
                                         </span>
                                     </div>
                                     <div className="row g-3">
-                                        {/* Edit Access Card */}
                                         <div className="col-md-6">
                                             <div
                                                 className="p-3 cursor-pointer h-100"
@@ -286,7 +276,6 @@ const CreateMember = () => {
                                                 </p>
                                             </div>
                                         </div>
-                                        {/* View Access Card */}
                                         <div className="col-md-6">
                                             <div
                                                 className="p-3 cursor-pointer h-100"
@@ -315,7 +304,6 @@ const CreateMember = () => {
                                     </div>
                                 </div>
 
-                                {/* Security Section */}
                                 <div className="mb-4">
                                     <div className="text-secondary small font-weight-bold text-uppercase mb-3" style={{ letterSpacing: '0.6px', fontSize: '0.75rem' }}>
                                         4. Password Security
@@ -350,7 +338,6 @@ const CreateMember = () => {
                                     </div>
                                 </div>
 
-                                {/* Action Buttons */}
                                 <div className="d-flex gap-3 justify-content-end pt-3 border-top">
                                     <button
                                         type="button"
@@ -376,7 +363,6 @@ const CreateMember = () => {
                     </div>
                 </div>
 
-                {/* Right Column: Role Overview & Permissions */}
                 <div className="col-lg-5">
                     <div
                         className="card border-0 shadow-sm h-100"
