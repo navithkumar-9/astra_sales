@@ -8,6 +8,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.decorators import action
+from core.response import success_response
 
 from core.permissions import IsAdminOrReadOnly
 from core.models.user import RoleChoices
@@ -44,6 +45,16 @@ class BaseModelViewSet(viewsets.ModelViewSet):
     ordering = ["-created_at"]
     ordering_fields = ["id", "created_at", "updated_at"]
 
+    def list(self, request, *args, **kwargs):
+        queryset = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
+
+        serializer = self.get_serializer(queryset, many=True)
+        return success_response(data=serializer.data, message="List retrieved successfully.")
+
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
         try:
@@ -72,37 +83,42 @@ class BaseModelViewSet(viewsets.ModelViewSet):
 
 
 class SBUViewSet(BaseModelViewSet):
-    queryset = SBU.objects.all()
+    queryset = SBU.objects.all().order_by("name")
     serializer_class = SBUSerializer
     search_fields = ["name"]
+    ordering = ["name"]
     ordering_fields = BaseModelViewSet.ordering_fields + ["name"]
 
 
 class DivisionViewSet(BaseModelViewSet):
-    queryset = Division.objects.all()
+    queryset = Division.objects.all().order_by("name")
     serializer_class = DivisionSerializer
     search_fields = ["name"]
+    ordering = ["name"]
     ordering_fields = BaseModelViewSet.ordering_fields + ["name"]
 
 
 class FGViewSet(BaseModelViewSet):
-    queryset = FG.objects.all()
+    queryset = FG.objects.all().order_by("fg_type")
     serializer_class = FGSerializer
     search_fields = ["fg_type"]
+    ordering = ["fg_type"]
     ordering_fields = BaseModelViewSet.ordering_fields + ["fg_type"]
 
 
 class RFQViewSet(BaseModelViewSet):
-    queryset = RFQ.objects.all()
+    queryset = RFQ.objects.all().order_by("name")
     serializer_class = RFQSerializer
     search_fields = ["name"]
+    ordering = ["name"]
     ordering_fields = BaseModelViewSet.ordering_fields + ["name"]
 
 
 class CustomerViewSet(BaseModelViewSet):
-    queryset = Customer.objects.all()
+    queryset = Customer.objects.all().order_by("name")
     serializer_class = CustomerSerializer
     search_fields = ["name"]
+    ordering = ["name"]
     ordering_fields = BaseModelViewSet.ordering_fields + ["name"]
 
 
@@ -119,12 +135,6 @@ class MailViewSet(BaseModelViewSet):
 
     @action(detail=False, methods=["post"], url_path="mail-all")
     def mail_all(self, request):
-        """
-        Triggers an asynchronous task to send CRM pipeline report to all registered email addresses.
-        Only accessible by SUPERADMIN, ADMIN, or RFQ_TRACKER.
-        Includes 60-second cooldown to prevent duplicate sends (Bug #6 fix).
-        """
-
         if request.user.role not in (
             RoleChoices.SUPERADMIN,
             RoleChoices.ADMIN,

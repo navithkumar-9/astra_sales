@@ -34,13 +34,13 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFin
         const fetchLookups = async () => {
             try {
                 const [custRes, sbuRes, divRes] = await Promise.all([
-                    masterDataService.getCustomers({ page_size: 500 }),
-                    masterDataService.getSBUs({ page_size: 200 }),
-                    masterDataService.getDivisions({ page_size: 200 })
+                    masterDataService.getCustomers({ all: 'true' }),
+                    masterDataService.getSBUs({ all: 'true' }),
+                    masterDataService.getDivisions({ all: 'true' })
                 ]);
-                setCustomers(custRes.results || custRes || []);
-                setSbus(sbuRes.results || sbuRes || []);
-                setDivisions(divRes.results || divRes || []);
+                setCustomers(Array.isArray(custRes) ? custRes : (custRes?.results || []));
+                setSbus(Array.isArray(sbuRes) ? sbuRes : (sbuRes?.results || []));
+                setDivisions(Array.isArray(divRes) ? divRes : (divRes?.results || []));
                 
                 const repRes = await userService.getSalesReps();
                 setSalesReps(repRes.results || repRes || []);

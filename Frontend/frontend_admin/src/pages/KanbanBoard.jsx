@@ -136,8 +136,8 @@ const KanbanBoard = () => {
 
     const fetchEnquiries = useCallback(async () => {
         try {
-            const res = await enquiryService.getAll({ page_size: 1000, is_pipeline: true, ...filters });
-            setEnquiries(res.results || res || []);
+            const res = await enquiryService.getAll({ all: 'true', is_pipeline: true, ...filters });
+            setEnquiries(Array.isArray(res) ? res : (res?.results || []));
         } catch (err) {
             showToast('Failed to load enquiries for Kanban Board.', 'error');
         } finally {
@@ -214,8 +214,8 @@ const KanbanBoard = () => {
 
     const handleModalRefresh = useCallback(async () => {
         try {
-            const res = await enquiryService.getAll({ page_size: 1000, is_pipeline: true, ...filters });
-            const latestEnquiries = res.results || res || [];
+            const res = await enquiryService.getAll({ all: 'true', is_pipeline: true, ...filters });
+            const latestEnquiries = Array.isArray(res) ? res : (res?.results || []);
             setEnquiries(latestEnquiries);
             
             if (selectedEnq) {

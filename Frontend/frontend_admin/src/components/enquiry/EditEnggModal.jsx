@@ -52,7 +52,7 @@ const EditEnggModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, view
     const fetchSalesReps = async () => {
         try {
             const list = await userService.getSalesReps();
-            setSalesReps(list.results || list || []);
+            setSalesReps(Array.isArray(list) ? list : (list?.results || []));
         } catch (err) {
             console.error(err);
         }

@@ -1,9 +1,3 @@
-"""
-Financial Year Service (SOLID - Single Responsibility Principle).
-Handles Indian Financial Year (April 1 to March 31) calculations,
-boundary lookups, and queryset filtering for Astra Sales.
-"""
-
 from datetime import date
 from django.utils import timezone
 from django.db.models import Min, Max
@@ -11,18 +5,9 @@ from core.models.enquiry import Enquiry
 
 
 class FinancialYearService:
-    """
-    Service responsible for all Financial Year business logic.
-    Follows Indian FY conventions: April 1 to March 31.
-    """
 
     @classmethod
     def get_current_fy_code(cls, as_of_date=None) -> str:
-        """
-        Return the FY code string for a given date or current system date.
-        Example: 2026-09-29 -> '2026-27'
-                 2026-02-15 -> '2025-26'
-        """
         if as_of_date is None:
             as_of_date = timezone.now().date()
 
@@ -38,10 +23,6 @@ class FinancialYearService:
 
     @classmethod
     def get_fy_date_range(cls, fy_code: str):
-        """
-        Given a FY code (e.g., '2026-27' or '2026-2027'),
-        return (start_date, end_date) as datetime.date objects.
-        """
         if not fy_code or fy_code.lower() == "all":
             return None, None
 
@@ -70,10 +51,6 @@ class FinancialYearService:
 
     @classmethod
     def get_available_financial_years(cls):
-        """
-        Inspect available enquiry dates in database and return structured FY options.
-        """
-
         current_fy = cls.get_current_fy_code()
 
         date_bounds = Enquiry.objects.aggregate(
@@ -114,10 +91,6 @@ class FinancialYearService:
 
     @classmethod
     def apply_fy_filter(cls, queryset, fy_code: str, date_field: str = "rfq_date"):
-        """
-        Filter queryset by financial year.
-        If fy_code == 'all', returns queryset unmodified.
-        """
         if not fy_code or fy_code.lower() == "all":
             return queryset
 

@@ -68,7 +68,7 @@ const PendingEngg = () => {
     const fetchSalesReps = async () => {
         try {
             const list = await userService.getSalesReps();
-            setSalesReps(list.results || list || []);
+            setSalesReps(Array.isArray(list) ? list : (list?.results || []));
         } catch (err) {
             showToast('Failed to load Sales Representatives.', 'error');
         }

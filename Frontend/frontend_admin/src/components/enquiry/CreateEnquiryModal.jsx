@@ -67,20 +67,21 @@ const CreateEnquiryModal = ({ show, onClose, onSuccess }) => {
 
     const fetchDropdowns = async () => {
         try {
+            masterDataService.invalidate();
             const [custRes, sbuRes, divRes, rfqRes, fgRes, salesRes] = await Promise.all([
-                masterDataService.getCustomers({ page_size: 100 }),
-                masterDataService.getSBUs({ page_size: 100 }),
-                masterDataService.getDivisions({ page_size: 100 }),
-                masterDataService.getRFQs({ page_size: 100 }),
-                masterDataService.getFGs({ page_size: 100 }),
+                masterDataService.getCustomers({ all: 'true' }),
+                masterDataService.getSBUs({ all: 'true' }),
+                masterDataService.getDivisions({ all: 'true' }),
+                masterDataService.getRFQs({ all: 'true' }),
+                masterDataService.getFGs({ all: 'true' }),
                 userService.getSalesReps()
             ]);
-            setCustomers(custRes.results || custRes);
-            setSbus(sbuRes.results || sbuRes);
-            setDivisions(divRes.results || divRes);
-            setRfqTypes(rfqRes.results || rfqRes);
-            setFgTypes(fgRes.results || fgRes);
-            setSalesReps(salesRes.results || salesRes);
+            setCustomers(Array.isArray(custRes) ? custRes : (custRes?.results || []));
+            setSbus(Array.isArray(sbuRes) ? sbuRes : (sbuRes?.results || []));
+            setDivisions(Array.isArray(divRes) ? divRes : (divRes?.results || []));
+            setRfqTypes(Array.isArray(rfqRes) ? rfqRes : (rfqRes?.results || []));
+            setFgTypes(Array.isArray(fgRes) ? fgRes : (fgRes?.results || []));
+            setSalesReps(Array.isArray(salesRes) ? salesRes : (salesRes?.results || []));
         } catch (err) {
             showToast('Failed to load lookup configurations.', 'error');
         }

@@ -54,7 +54,7 @@ const Settings = () => {
     const fetchItems = async () => {
         try {
             const res = await API.get(
-                `${currentTab.endpoint}?page=${page}&page_size=${pageSize}&search=${encodeURIComponent(search)}`
+                `${currentTab.endpoint}?page=${page}&page_size=${pageSize}&search=${encodeURIComponent(search)}&ordering=-created_at`
             );
             const responseData = res.data.success ? res.data.data : res.data;
             if (responseData && responseData.results) {

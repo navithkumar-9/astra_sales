@@ -131,18 +131,19 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
 
     const fetchMasterData = async () => {
         try {
+            masterDataService.invalidate();
             const [salesRes, custRes, sbuRes, divRes, rfqRes] = await Promise.all([
                 userService.getSalesReps(),
-                masterDataService.getCustomers({ page_size: 100 }),
-                masterDataService.getSBUs({ page_size: 100 }),
-                masterDataService.getDivisions({ page_size: 100 }),
-                masterDataService.getRFQs({ page_size: 100 }),
+                masterDataService.getCustomers({ all: 'true' }),
+                masterDataService.getSBUs({ all: 'true' }),
+                masterDataService.getDivisions({ all: 'true' }),
+                masterDataService.getRFQs({ all: 'true' }),
             ]);
-            setSalesReps(salesRes.results || salesRes || []);
-            setCustomers(custRes.results || custRes || []);
-            setSbus(sbuRes.results || sbuRes || []);
-            setDivisions(divRes.results || divRes || []);
-            setRfqTypes(rfqRes.results || rfqRes || []);
+            setSalesReps(Array.isArray(salesRes) ? salesRes : (salesRes?.results || []));
+            setCustomers(Array.isArray(custRes) ? custRes : (custRes?.results || []));
+            setSbus(Array.isArray(sbuRes) ? sbuRes : (sbuRes?.results || []));
+            setDivisions(Array.isArray(divRes) ? divRes : (divRes?.results || []));
+            setRfqTypes(Array.isArray(rfqRes) ? rfqRes : (rfqRes?.results || []));
         } catch (err) {
             console.error(err);
         }

@@ -28,7 +28,7 @@ export const rfqService = createMasterDataService('/rfqs/');
 export const fgService = createMasterDataService('/fgs/');
 
 const cache = {};
-const CACHE_DURATION = 5 * 60 * 1000;
+const CACHE_DURATION = 60 * 1000;
 
 const makeCacheKey = (key, params = {}) => {
     const queryParams = new URLSearchParams();
@@ -41,7 +41,7 @@ const makeCacheKey = (key, params = {}) => {
     return queryString ? `${key}?${queryString}` : key;
 };
 
-const fetchWithCache = async (key, fetchFn, params) => {
+const fetchWithCache = async (key, fetchFn, params = { all: 'true' }) => {
     const cacheKey = makeCacheKey(key, params);
     const now = Date.now();
     if (cache[cacheKey] && (now - cache[cacheKey].timestamp < CACHE_DURATION)) {
@@ -56,11 +56,11 @@ const fetchWithCache = async (key, fetchFn, params) => {
 };
 
 export const masterDataService = {
-    getCustomers: (params) => fetchWithCache('customers', customerService.getAll, params),
-    getSBUs: (params) => fetchWithCache('sbus', sbuService.getAll, params),
-    getDivisions: (params) => fetchWithCache('divisions', divisionService.getAll, params),
-    getRFQs: (params) => fetchWithCache('rfqs', rfqService.getAll, params),
-    getFGs: (params) => fetchWithCache('fgs', fgService.getAll, params),
+    getCustomers: (params = { all: 'true' }) => fetchWithCache('customers', customerService.getAll, params),
+    getSBUs: (params = { all: 'true' }) => fetchWithCache('sbus', sbuService.getAll, params),
+    getDivisions: (params = { all: 'true' }) => fetchWithCache('divisions', divisionService.getAll, params),
+    getRFQs: (params = { all: 'true' }) => fetchWithCache('rfqs', rfqService.getAll, params),
+    getFGs: (params = { all: 'true' }) => fetchWithCache('fgs', fgService.getAll, params),
     invalidate: (key) => {
         if (key) {
             Object.keys(cache)

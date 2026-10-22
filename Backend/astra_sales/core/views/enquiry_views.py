@@ -177,7 +177,7 @@ class EnquiryViewSet(BaseModelViewSet):
                 status="Quote Submitted", quote_date__lte=date_90_days_ago
             )
 
-        return queryset
+        return queryset.distinct()
 
     def get_serializer_class(self):
         if self.action == "list":
@@ -211,9 +211,9 @@ class EnquiryViewSet(BaseModelViewSet):
             return response
 
         serializer = self.get_serializer(queryset, many=True)
-        response_data = serializer.data
-        CacheService.set_enquiries(cache_key, response_data)
-        return Response(response_data)
+        response = success_response(data=serializer.data, message="Enquiries retrieved successfully.")
+        CacheService.set_enquiries(cache_key, response.data)
+        return response
 
     @action(detail=False, methods=["get"], url_path="next-project-number")
     def next_project_number(self, request):
@@ -230,11 +230,6 @@ class EnquiryViewSet(BaseModelViewSet):
 
     @action(detail=False, methods=["get"], url_path="counts")
     def counts(self, request):
-        """
-        Lightweight status count endpoint for navigation sidebar badges.
-        Executes a single fast aggregation query instead of full dashboard statistics.
-        """
-
         qs = Enquiry.objects.all()
         if request.user.role == RoleChoices.SALES_REP:
             qs = qs.filter(sales_rep=request.user)

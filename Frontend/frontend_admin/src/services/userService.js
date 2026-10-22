@@ -9,7 +9,7 @@ export const userService = {
     },
     
     getSalesReps: async () => {
-        const res = await API.get('/users/?role=SALES_REP&page_size=100');
+        const res = await API.get('/users/?role=SALES_REP&all=true');
         return res.data.success ? res.data.data : res.data;
     }
 };
