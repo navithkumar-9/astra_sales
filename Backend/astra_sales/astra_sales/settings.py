@@ -145,6 +145,7 @@ if "//redis:" in _redis_url:
     except Exception:
         _redis_url = _redis_url.replace("//redis:", "//127.0.0.1:")
 REDIS_URL = _redis_url
+os.environ["REDIS_URL"] = _redis_url
 CACHES = {
     "default": {
         "BACKEND": "django_prometheus.cache.backends.redis.RedisCache",
@@ -198,8 +199,16 @@ if "@rabbitmq:" in _celery_broker:
     try:
         socket.gethostbyname("rabbitmq")
     except Exception:
-        _celery_broker = _celery_broker.replace("@rabbitmq:", "@127.0.0.1:")
+        _s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        _s.settimeout(0.5)
+        try:
+            _s.connect(("127.0.0.1", 5672))
+            _s.close()
+            _celery_broker = _celery_broker.replace("@rabbitmq:", "@127.0.0.1:")
+        except Exception:
+            _celery_broker = "redis://127.0.0.1:6379/0"
 CELERY_BROKER_URL = _celery_broker
+os.environ["CELERY_BROKER_URL"] = _celery_broker
 
 _celery_backend = os.getenv("CELERY_RESULT_BACKEND", "redis://localhost:6379/0")
 if "//redis:" in _celery_backend:
@@ -208,6 +217,7 @@ if "//redis:" in _celery_backend:
     except Exception:
         _celery_backend = _celery_backend.replace("//redis:", "//127.0.0.1:")
 CELERY_RESULT_BACKEND = _celery_backend
+os.environ["CELERY_RESULT_BACKEND"] = _celery_backend
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"

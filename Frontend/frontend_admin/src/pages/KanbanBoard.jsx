@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { enquiryService } from '../services/enquiryService';
 import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
@@ -18,6 +18,100 @@ const PIPELINE_STAGES = [
     { id: 'Quote Submitted', label: 'Quote Submitted', color: '#10b981', bgLight: '#ecfdf5' }
 ];
 
+const AVATAR_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#f97316', '#06b6d4'];
+
+const getAvatarBg = (username) => {
+    const hash = [...(username || 'U')].reduce((acc, char) => acc + char.charCodeAt(0), 0);
+    return AVATAR_COLORS[hash % AVATAR_COLORS.length];
+};
+
+const formatDate = (dateStr, options) => {
+    if (!dateStr) return '';
+    try {
+        return new Date(dateStr).toLocaleDateString(undefined, options);
+    } catch {
+        return dateStr;
+    }
+};
+
+const KanbanCard = React.memo(({ enq, stageColor, onCardClick }) => {
+    const days = enq.rfq_aging || 0;
+    const ageColor = days > 60 ? '#ef4444' : days > 30 ? '#f59e0b' : '#10b981';
+
+    const avatarBg = useMemo(() => getAvatarBg(enq.sales_rep?.username), [enq.sales_rep?.username]);
+
+    const updatedFormatted = useMemo(() => {
+        return formatDate(enq.updated_at, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }, [enq.updated_at]);
+
+    const dueFormatted = useMemo(() => {
+        return formatDate(enq.rfq_due_date, { month: 'short', day: 'numeric' });
+    }, [enq.rfq_due_date]);
+
+    return (
+        <div 
+            className="kanban-card card shadow-sm border-0 mb-3" 
+            style={{ 
+                borderLeft: `4px solid ${stageColor}`, 
+            }}
+            onClick={() => onCardClick(enq)}
+        >
+            <div className="card-body p-3">
+                <div className="d-flex justify-content-between align-items-start mb-2">
+                    <h6 className="font-weight-bold mb-0 text-dark" style={{ fontSize: '0.85rem' }}>{enq.project_number}</h6>
+                    <span className="badge text-white" style={{ fontSize: '0.65rem', backgroundColor: ageColor, padding: '0.25em 0.5em', borderRadius: '4px' }}>
+                        {days} Days Old
+                    </span>
+                </div>
+                
+                <div className="text-secondary small mb-2 font-weight-medium text-truncate" title={enq.customer?.name} style={{ fontSize: '0.75rem' }}>
+                    🏢 {enq.customer?.name || 'Unknown Customer'}
+                </div>
+
+                <div className="d-flex flex-wrap align-items-center gap-1 mb-2">
+                    <StatusBadge status={enq.status} />
+                    <span className="badge text-white ms-1" style={{ fontSize: '0.65rem', backgroundColor: '#6366f1', fontWeight: '500' }}>
+                        {enq.sbu?.name || 'SBU'}
+                    </span>
+                    <span className="badge bg-light text-dark border" style={{ fontSize: '0.65rem', fontWeight: '500' }}>
+                        {enq.rfq_type?.name || 'RFQ'}
+                    </span>
+                </div>
+
+                <div className="text-muted small mb-2" style={{ fontSize: '0.65rem' }}>
+                    🕒 Updated: {updatedFormatted}
+                </div>
+
+                <div className="d-flex justify-content-between align-items-center pt-2 border-top">
+                    <div className="d-flex align-items-center gap-1 text-muted" style={{ fontSize: '0.7rem' }}>
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                            <circle cx="12" cy="12" r="10" />
+                            <polyline points="12 6 12 12 16 14" />
+                        </svg>
+                        Due: {dueFormatted}
+                    </div>
+                    
+                    <div className="avatar-circle shadow-sm" style={{
+                        width: '24px',
+                        height: '24px',
+                        borderRadius: '50%',
+                        backgroundColor: avatarBg,
+                        color: '#ffffff',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: '0.65rem',
+                        fontWeight: 'bold',
+                        letterSpacing: '0.5px'
+                    }} title={`Assigned Rep: ${enq.sales_rep?.username}`}>
+                        {enq.sales_rep?.username?.charAt(0).toUpperCase() || 'U'}
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+});
+
 const KanbanBoard = () => {
     const { showToast } = useToast();
     const { user } = useAuth();
@@ -31,6 +125,8 @@ const KanbanBoard = () => {
     const [showModalType, setShowModalType] = useState(null);
     const [viewOnly, setViewOnly] = useState(true);
 
+    const detailCacheRef = useRef(new Map());
+
     const userRole = user?.role;
     const isViewOnlyUser = user?.access_level === 'VIEW';
     const isAdminUser = ['SUPERADMIN', 'ADMIN'].includes(userRole) && !isViewOnlyUser;
@@ -38,15 +134,7 @@ const KanbanBoard = () => {
     const canEditCosting = !isViewOnlyUser && (isAdminUser || hasPermission(userRole, PERMISSIONS.CAN_EDIT_COSTING));
     const canEditSales = !isViewOnlyUser && (isAdminUser || hasPermission(userRole, PERMISSIONS.CAN_EDIT_SALES));
 
-    useEffect(() => {
-        setLoading(true);
-        const timer = setTimeout(() => {
-            fetchEnquiries();
-        }, 300);
-        return () => clearTimeout(timer);
-    }, [filters]);
-
-    const fetchEnquiries = async () => {
+    const fetchEnquiries = useCallback(async () => {
         try {
             const res = await enquiryService.getAll({ page_size: 1000, is_pipeline: true, ...filters });
             setEnquiries(res.results || res || []);
@@ -55,17 +143,34 @@ const KanbanBoard = () => {
         } finally {
             setLoading(false);
         }
-    };
+    }, [filters, showToast]);
 
-    const getEnquiriesByStage = (stageId) => {
-        return enquiries.filter(enq => enq.status === stageId);
-    };
+    useEffect(() => {
+        setLoading(true);
+        const timer = setTimeout(() => {
+            fetchEnquiries();
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [fetchEnquiries]);
 
-    const calculateDaysInStage = (enq) => {
-        return enq.rfq_aging || 0;
-    };
+    const stageEnquiriesMap = useMemo(() => {
+        const map = {
+            'Pending with Engg': [],
+            'Pending with Costing': [],
+            'Pending with Sales': [],
+            'Sales to Quote': [],
+            'Quote Submitted': []
+        };
+        for (let i = 0; i < enquiries.length; i++) {
+            const enq = enquiries[i];
+            if (map[enq.status]) {
+                map[enq.status].push(enq);
+            }
+        }
+        return map;
+    }, [enquiries]);
 
-    const handleCardClick = async (enq) => {
+    const handleCardClick = useCallback(async (enq) => {
         setSelectedEnq(enq);
         
         if (enq.status === 'Pending with Engg') {
@@ -82,55 +187,48 @@ const KanbanBoard = () => {
             setViewOnly(true);
         }
 
+        if (detailCacheRef.current.has(enq.id)) {
+            setSelectedEnq(detailCacheRef.current.get(enq.id));
+            return;
+        }
+
         try {
             const detail = await enquiryService.getById(enq.id);
+            detailCacheRef.current.set(enq.id, detail);
             setSelectedEnq(detail);
         } catch (err) {
             console.error('Failed to fetch detailed enquiry info.', err);
         }
-    };
+    }, [canEditEngg, canEditCosting, canEditSales]);
 
-    const handleModalClose = () => {
+    const handleModalClose = useCallback(() => {
         setShowModalType(null);
         setSelectedEnq(null);
-    };
+    }, []);
 
-    const handleModalSuccess = () => {
+    const handleModalSuccess = useCallback(() => {
+        detailCacheRef.current.clear();
         handleModalClose();
         fetchEnquiries();
-    };
+    }, [handleModalClose, fetchEnquiries]);
 
-    const handleModalRefresh = async () => {
+    const handleModalRefresh = useCallback(async () => {
         try {
-            const res = await enquiryService.getAll({ page_size: 1000, ...filters });
+            const res = await enquiryService.getAll({ page_size: 1000, is_pipeline: true, ...filters });
             const latestEnquiries = res.results || res || [];
             setEnquiries(latestEnquiries);
             
             if (selectedEnq) {
                 const updatedEnq = await enquiryService.getById(selectedEnq.id);
                 if (updatedEnq) {
+                    detailCacheRef.current.set(selectedEnq.id, updatedEnq);
                     setSelectedEnq(updatedEnq);
                 }
             }
         } catch (err) {
             showToast('Failed to refresh enquiry data.', 'error');
         }
-    };
-
-    const getAvatarBg = (username) => {
-        const hash = [...(username || 'U')].reduce((acc, char) => acc + char.charCodeAt(0), 0);
-        const colors = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#f97316', '#06b6d4'];
-        return colors[hash % colors.length];
-    };
-
-    const getPriority = (enq) => {
-        const days = enq.rfq_aging || 0;
-        const isOverdue = new Date(enq.rfq_due_date) < new Date();
-        if (isOverdue) return 'urgent';
-        if (days > 45) return 'high';
-        if (days > 15) return 'medium';
-        return 'low';
-    };
+    }, [filters, selectedEnq, showToast]);
 
     return (
         <div className="page container-fluid px-4 py-4 h-100 d-flex flex-column bg-light" style={{ overflow: 'hidden', height: 'calc(100vh - 70px)' }}>
@@ -159,7 +257,11 @@ const KanbanBoard = () => {
             ) : (
                 <div className="kanban-board-container flex-grow-1" style={{ display: 'flex', gap: '1.25rem', overflowX: 'auto', paddingBottom: '1rem', alignItems: 'stretch' }}>
                     {PIPELINE_STAGES.map(stage => {
-                        const stageEnquiries = getEnquiriesByStage(stage.id);
+                        const stageEnquiries = stageEnquiriesMap[stage.id] || [];
+                        const limit = visibleLimits[stage.id] || 30;
+                        const displayedEnquiries = stageEnquiries.slice(0, limit);
+                        const hasMore = stageEnquiries.length > limit;
+
                         return (
                             <div key={stage.id} className="kanban-column d-flex flex-column" style={{ 
                                 minWidth: '310px', 
@@ -190,108 +292,26 @@ const KanbanBoard = () => {
                                             No Enquiries
                                         </div>
                                     ) : (
-                                        (() => {
-                                            const limit = visibleLimits[stage.id] || 30;
-                                            const displayedEnquiries = stageEnquiries.slice(0, limit);
-                                            const hasMore = stageEnquiries.length > limit;
-
-                                            return (
-                                                <>
-                                                    {displayedEnquiries.map(enq => {
-                                                        const days = calculateDaysInStage(enq);
-                                                        const ageColor = days > 60 ? '#ef4444' : days > 30 ? '#f59e0b' : '#10b981';
-                                                        const isOverdue = new Date(enq.rfq_due_date) < new Date() && !['Won', 'Lost', 'Regretted'].includes(enq.status);
-                                                        const priority = getPriority(enq);
-                                                        
-                                                        return (
-                                                            <div 
-                                                                key={enq.id} 
-                                                                className="kanban-card card shadow-sm border-0 mb-3" 
-                                                                style={{ 
-                                                                    borderRadius: '12px', 
-                                                                    borderLeft: `4px solid ${stage.color}`, 
-                                                                    cursor: 'pointer', 
-                                                                    transition: 'transform 0.2s ease, box-shadow 0.2s ease',
-                                                                    backgroundColor: '#ffffff'
-                                                                }}
-                                                                onClick={() => handleCardClick(enq)}
-                                                                onMouseOver={(e) => { 
-                                                                    e.currentTarget.style.transform = 'translateY(-3px)'; 
-                                                                    e.currentTarget.style.boxShadow = '0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -2px rgba(0,0,0,0.05)'; 
-                                                                }}
-                                                                onMouseOut={(e) => { 
-                                                                    e.currentTarget.style.transform = 'none'; 
-                                                                    e.currentTarget.style.boxShadow = '0 1px 3px 0 rgba(0,0,0,0.1), 0 1px 2px 0 rgba(0,0,0,0.06)'; 
-                                                                }}
-                                                            >
-                                                                <div className="card-body p-3">
-                                                                    <div className="d-flex justify-content-between align-items-start mb-2">
-                                                                        <h6 className="font-weight-bold mb-0 text-dark" style={{ fontSize: '0.85rem' }}>{enq.project_number}</h6>
-                                                                        <span className="badge text-white" style={{ fontSize: '0.65rem', backgroundColor: ageColor, padding: '0.25em 0.5em', borderRadius: '4px' }}>
-                                                                            {days} Days Old
-                                                                        </span>
-                                                                    </div>
-                                                                    
-                                                                    <div className="text-secondary small mb-2 font-weight-medium text-truncate" title={enq.customer?.name} style={{ fontSize: '0.75rem' }}>
-                                                                        🏢 {enq.customer?.name || 'Unknown Customer'}
-                                                                    </div>
-
-                                                                    <div className="d-flex flex-wrap align-items-center gap-1 mb-2">
-                                                                        <StatusBadge status={enq.status} />
-                                                                        <span className="badge text-white ms-1" style={{ fontSize: '0.65rem', backgroundColor: '#6366f1', fontWeight: '500' }}>
-                                                                            {enq.sbu?.name || 'SBU'}
-                                                                        </span>
-                                                                        <span className="badge bg-light text-dark border" style={{ fontSize: '0.65rem', fontWeight: '500' }}>
-                                                                            {enq.rfq_type?.name || 'RFQ'}
-                                                                        </span>
-                                                                    </div>
-
-                                                                    <div className="text-muted small mb-2" style={{ fontSize: '0.65rem' }}>
-                                                                        🕒 Updated: {new Date(enq.updated_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                                                                    </div>
-
-                                                                    <div className="d-flex justify-content-between align-items-center pt-2 border-top">
-                                                                        <div className="d-flex align-items-center gap-1 text-muted" style={{ fontSize: '0.7rem' }}>
-                                                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                                                                <circle cx="12" cy="12" r="10" />
-                                                                                <polyline points="12 6 12 12 16 14" />
-                                                                            </svg>
-                                                                            Due: {new Date(enq.rfq_due_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-                                                                        </div>
-                                                                        
-                                                                        <div className="avatar-circle shadow-sm" style={{
-                                                                            width: '24px',
-                                                                            height: '24px',
-                                                                            borderRadius: '50%',
-                                                                            backgroundColor: getAvatarBg(enq.sales_rep?.username),
-                                                                            color: '#ffffff',
-                                                                            display: 'flex',
-                                                                            alignItems: 'center',
-                                                                            justifyContent: 'center',
-                                                                            fontSize: '0.65rem',
-                                                                            fontWeight: 'bold',
-                                                                            letterSpacing: '0.5px'
-                                                                        }} title={`Assigned Rep: ${enq.sales_rep?.username}`}>
-                                                                            {enq.sales_rep?.username?.charAt(0).toUpperCase() || 'U'}
-                                                                        </div>
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-                                                        );
-                                                    })}
-                                                    {hasMore && (
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-sm btn-outline-primary w-100 mt-1 mb-3 rounded-pill shadow-xs"
-                                                            onClick={() => setVisibleLimits(prev => ({ ...prev, [stage.id]: limit + 30 }))}
-                                                            style={{ fontSize: '0.75rem', fontWeight: '600' }}
-                                                        >
-                                                            Load More (+{Math.min(30, stageEnquiries.length - limit)} of {stageEnquiries.length - limit} remaining)
-                                                        </button>
-                                                    )}
-                                                </>
-                                            );
-                                        })()
+                                        <>
+                                            {displayedEnquiries.map(enq => (
+                                                <KanbanCard 
+                                                    key={enq.id} 
+                                                    enq={enq} 
+                                                    stageColor={stage.color} 
+                                                    onCardClick={handleCardClick} 
+                                                />
+                                            ))}
+                                            {hasMore && (
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-sm btn-outline-primary w-100 mt-1 mb-3 rounded-pill shadow-xs"
+                                                    onClick={() => setVisibleLimits(prev => ({ ...prev, [stage.id]: limit + 30 }))}
+                                                    style={{ fontSize: '0.75rem', fontWeight: '600' }}
+                                                >
+                                                    Load More (+{Math.min(30, stageEnquiries.length - limit)} of {stageEnquiries.length - limit} remaining)
+                                                </button>
+                                            )}
+                                        </>
                                     )}
                                 </div>
                             </div>

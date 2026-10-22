@@ -443,15 +443,8 @@ class Command(BaseCommand):
                         except (ValueError, TypeError):
                             qty = 0
 
-                    item_val = self._parse_decimal(r.get("totalvalue") or r.get("quotevalue"))
-                    if not item_val:
-                        item_val = self._parse_decimal(r.get("quotedvalue"))
-                    if not item_val and quote_value and len(rows) == 1:
-                        item_val = quote_value
-
-                    item_l1 = self._parse_decimal(r.get("openl1value"))
-                    if not item_l1 and open_l1_value and len(rows) == 1:
-                        item_l1 = open_l1_value
+                    item_val = self._parse_decimal(r.get("quotevalue"))
+                    item_l1 = None
 
                     if part_no != "-" or desc != "-" or qty > 0 or item_val or item_l1:
                         batch_fg_details.append(

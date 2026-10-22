@@ -686,19 +686,10 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                                                 value={detail.transcon_value}
                                                                 onChange={(e) => updateFgField(idx, 'transcon_value', e.target.value)}
                                                                 disabled={!canEdit || viewOnly}
-                                                                placeholder="0.00"
                                                             />
-                                                            {(() => {
-                                                                const val = detail.old_transcon_value;
-                                                                return (val !== '' && val !== null && val !== undefined && Number(val) > 0) ? (
-                                                                    <div className="text-muted text-center mt-1 font-weight-medium" style={{ fontSize: '0.72rem' }} title="Original Quoted Value">
-                                                                        Quoted: ₹{Number(val).toLocaleString('en-IN')}
-                                                                    </div>
-                                                                ) : null;
-                                                            })()}
                                                         </td>
                                                         <td className="text-center py-1 border-0">
-                                                             <div className="d-flex gap-1 justify-content-center">
+                                                            <div className="d-flex gap-1 justify-content-center">
                                                                 <button
                                                                     type="button"
                                                                     className="btn btn-sm btn-outline-success"
@@ -729,16 +720,7 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                                                                 value={detail.l1_value}
                                                                 onChange={(e) => updateFgField(idx, 'l1_value', e.target.value)}
                                                                 disabled={!canEdit || viewOnly}
-                                                                placeholder="0.00"
                                                             />
-                                                            {(() => {
-                                                                const val = detail.old_l1_value;
-                                                                return (val !== '' && val !== null && val !== undefined && Number(val) > 0) ? (
-                                                                    <div className="text-muted text-center mt-1 font-weight-medium" style={{ fontSize: '0.72rem' }} title="Original Open-L1 Value">
-                                                                        L1: ₹{Number(val).toLocaleString('en-IN')}
-                                                                    </div>
-                                                                ) : null;
-                                                            })()}
                                                         </td>
                                                         <td className="text-center pe-3 py-1 border-0">
                                                             <div className="d-flex gap-1 justify-content-center">

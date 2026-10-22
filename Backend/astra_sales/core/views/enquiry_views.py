@@ -73,6 +73,7 @@ class EnquiryViewSet(BaseModelViewSet):
 
         status = params.get("status", "").strip()
         is_budgetary = params.get("is_budgetary", "").strip().lower()
+        is_pipeline = params.get("is_pipeline", "").strip().lower()
 
         if is_budgetary == "true" or status == "Budgetary Quote":
             budgetary_statuses = [
@@ -98,6 +99,16 @@ class EnquiryViewSet(BaseModelViewSet):
             queryset = queryset.filter(status__in=["Regretted", "Quote Regretted"])
         elif status:
             queryset = queryset.filter(status=status)
+        elif is_pipeline == "true":
+            queryset = queryset.filter(
+                status__in=[
+                    "Pending with Engg",
+                    "Pending with Costing",
+                    "Pending with Sales",
+                    "Sales to Quote",
+                    "Quote Submitted",
+                ]
+            )
 
         rfq_no = params.get("rfq_no", "").strip()
         if rfq_no:
