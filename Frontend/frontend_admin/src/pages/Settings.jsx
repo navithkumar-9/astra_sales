@@ -162,7 +162,10 @@ const Settings = () => {
                             <ImportButton 
                                 entity={currentTab?.id}
                                 buttonText={`Import ${currentTab?.label || ''}`}
-                                onImportSuccess={fetchItems}
+                                onImportSuccess={() => {
+                                    masterDataService.invalidate(currentTab?.cacheKey);
+                                    fetchItems();
+                                }}
                             />
                         )}
                         <button 

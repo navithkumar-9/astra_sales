@@ -25,13 +25,6 @@ BATCH_SIZE = 500
 
 
 class ImportService:
-    """
-    Orchestrates the asynchronous import pipeline.
-    Adheres to SOLID principles:
-    - Factory Pattern to instantiate appropriate Parsers, Validators, and Strategies.
-    - O(1) Memory Streaming via chunked generator iteration.
-    - Real-time progress updates.
-    """
 
     ENTITY_MAPPING = {
         "enquiry": "enquiries",
@@ -59,7 +52,6 @@ class ImportService:
 
     @classmethod
     def assert_user_permission(cls, user: User, entity_type: str) -> None:
-        """Enforces role-based access control for import operations."""
         entity_type = cls.normalize_entity_type(entity_type)
         if not user or not user.is_authenticated:
             raise PermissionDenied("Authentication required to perform imports.")
@@ -105,9 +97,6 @@ class ImportService:
 
     @classmethod
     def create_import_job(cls, user: User, file_obj, entity_type: str) -> ImportJob:
-        """
-        Validates permissions, stores uploaded file, pre-counts rows, and creates an ImportJob.
-        """
         entity_type = cls.normalize_entity_type(entity_type)
         cls.assert_user_permission(user, entity_type)
 
@@ -145,14 +134,6 @@ class ImportService:
 
     @classmethod
     def execute_import_job(cls, job_id: int) -> ImportJob:
-        """
-        Core worker execution loop:
-        - Streams rows from file
-        - Validates rows
-        - Batches into chunks of BATCH_SIZE
-        - Persists batches atomically
-        - Reports incremental progress
-        """
         job = ImportJob.objects.get(id=job_id)
         job.status = "PROCESSING"
         job.started_at = timezone.now()
@@ -165,6 +146,7 @@ class ImportService:
         total_success = 0
         total_errors = 0
         error_records = []
+        rows_processed_count = 0
 
         try:
             strategy.prepare(job)
@@ -173,6 +155,7 @@ class ImportService:
             for item in parser.parse(job.file_path):
                 row_num = item["row_number"]
                 raw_data = item["data"]
+                rows_processed_count += 1
 
                 is_valid, cleaned_data, err_msg = validator.validate_row(raw_data, row_num)
                 if not is_valid:
@@ -195,11 +178,11 @@ class ImportService:
                     error_records.extend(batch_res["errors"])
                     current_batch = []
 
-                    processed = total_success + total_errors
-                    job.processed_rows = processed
+                    job.processed_rows = rows_processed_count
+                    job.total_rows = max(job.total_rows, rows_processed_count)
                     job.success_count = total_success
                     job.error_count = total_errors
-                    job.save(update_fields=["processed_rows", "success_count", "error_count"])
+                    job.save(update_fields=["processed_rows", "total_rows", "success_count", "error_count"])
 
             if current_batch:
                 batch_res = strategy.process_batch(current_batch, job)
@@ -209,7 +192,8 @@ class ImportService:
 
             strategy.finalize(job)
 
-            job.processed_rows = total_success + total_errors
+            job.processed_rows = rows_processed_count
+            job.total_rows = max(job.total_rows, rows_processed_count)
             job.success_count = total_success
             job.error_count = total_errors
             job.error_log = error_records[:500]
@@ -223,7 +207,7 @@ class ImportService:
                 job.status = "FAILED"
 
             job.save(update_fields=[
-                "status", "processed_rows", "success_count", "error_count", "error_log", "completed_at"
+                "status", "processed_rows", "total_rows", "success_count", "error_count", "error_log", "completed_at"
             ])
 
         except Exception as exc:

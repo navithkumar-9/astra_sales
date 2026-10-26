@@ -1,5 +1,8 @@
 import csv
 import io
+import logging
+import threading
+from django.conf import settings
 from django.http import HttpResponse
 from rest_framework import permissions, status
 from rest_framework.views import APIView
@@ -9,16 +12,11 @@ from core.models.user import RoleChoices
 from core.serializers.import_serializers import ImportJobSerializer
 from core.services.importer.import_service import ImportService
 from core.services.importer.templates.template_generator import TemplateGenerator
-from core.tasks.import_tasks import run_import_task
+from core.tasks.import_tasks import run_import_task, execute_import_job_task
 from core.response import success_response, error_response
-import logging
 
 
 class TemplateDownloadView(APIView):
-    """
-    Downloads sample template spreadsheets for non-technical users.
-    Supports CSV and Excel (.xlsx) formats with human-readable headers and hints.
-    """
     permission_classes = [permissions.IsAuthenticated]
 
     def perform_content_negotiation(self, request, force=False):
@@ -70,9 +68,6 @@ class TemplateDownloadView(APIView):
 
 
 class ImportUploadView(APIView):
-    """
-    Uploads CSV or Excel spreadsheet and dispatches asynchronous background worker task.
-    """
     permission_classes = [permissions.IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser]
 
@@ -93,18 +88,17 @@ class ImportUploadView(APIView):
                 entity_type=entity_type,
             )
 
-            try:
+            if getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False):
                 run_import_task.delay(job.id)
-            except Exception as task_err:
-                logger = logging.getLogger(__name__)
-                logger.critical(f"Failed to enqueue import task for job #{job.id}: {task_err}")
-                job.status = "FAILED"
-                job.error_log = [{"row": 0, "error": f"Import queue service unavailable: {str(task_err)}"}]
-                job.save(update_fields=["status", "error_log"])
-                return error_response(
-                    message="Task queue is temporarily unavailable. Please try again shortly.",
-                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                )
+            else:
+                updated = ImportJob.objects.filter(pk=job.pk, status="PENDING").update(status="PROCESSING")
+                if updated:
+                    job.status = "PROCESSING"
+                    threading.Thread(
+                        target=execute_import_job_task,
+                        args=(job.id,),
+                        daemon=False,
+                    ).start()
 
             serializer = ImportJobSerializer(job)
             return success_response(
@@ -121,9 +115,6 @@ class ImportUploadView(APIView):
 
 
 class ImportStatusView(APIView):
-    """
-    Polls real-time progress and summary of an import job.
-    """
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
@@ -135,6 +126,16 @@ class ImportStatusView(APIView):
                     status_code=status.HTTP_403_FORBIDDEN,
                 )
 
+            if job.status == "PENDING" and not getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False):
+                updated = ImportJob.objects.filter(pk=job.pk, status="PENDING").update(status="PROCESSING")
+                if updated:
+                    job.status = "PROCESSING"
+                    threading.Thread(
+                        target=execute_import_job_task,
+                        args=(job.id,),
+                        daemon=False,
+                    ).start()
+
             serializer = ImportJobSerializer(job)
             return success_response(data=serializer.data)
         except ImportJob.DoesNotExist:
@@ -145,9 +146,6 @@ class ImportStatusView(APIView):
 
 
 class ImportErrorsDownloadView(APIView):
-    """
-    Streams CSV containing all failed rows and their specific validation errors for easy fixing.
-    """
     permission_classes = [permissions.IsAuthenticated]
 
     def perform_content_negotiation(self, request, force=False):

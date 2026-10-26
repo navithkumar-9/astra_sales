@@ -7,6 +7,7 @@ from core.models.fg import FG
 from core.models.rfq import RFQ
 from core.models.import_job import ImportJob
 from core.services.importer.contracts.base_import_strategy import BaseImportStrategy
+from core.services.enquiry_service import refresh_enquiry_caches_after_commit
 
 
 ENTITY_MODEL_MAP = {
@@ -19,14 +20,6 @@ ENTITY_MODEL_MAP = {
 
 
 class MasterDataImportStrategy(BaseImportStrategy):
-    """
-    Batch importer for Master Data Types:
-    - Customer
-    - SBU
-    - Division
-    - FG (Finished Goods)
-    - RFQ Type
-    """
 
     def __init__(self, entity_type: str):
         self.entity_type = entity_type
@@ -71,4 +64,4 @@ class MasterDataImportStrategy(BaseImportStrategy):
         }
 
     def finalize(self, job: ImportJob) -> None:
-        pass
+        refresh_enquiry_caches_after_commit()
