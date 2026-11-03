@@ -91,6 +91,23 @@ class DashboardService:
             )
             .order_by('customer__name')
         )
+        cust_enq_rows = (
+            base_enquiries
+            .values('id', 'sales_rep_id', 'customer_id', 'project_number', 'project_name', 'status', 'quote_value', 'rfq_date')
+            .order_by('-created_at')
+        )
+        enquiries_by_rep_cust = {}
+        for row in cust_enq_rows:
+            key = (row['sales_rep_id'], row['customer_id'])
+            enquiries_by_rep_cust.setdefault(key, []).append({
+                'id': row['id'],
+                'projectNumber': row['project_number'] or '',
+                'projectName': row['project_name'] or '',
+                'status': row['status'] or '',
+                'quoteValue': float(row['quote_value']) if row['quote_value'] is not None else 0.0,
+                'rfqDate': row['rfq_date'].strftime('%Y-%m-%d') if row['rfq_date'] else None,
+            })
+
         customers_by_rep = {}
         for row in cust_value_rows:
             rep_id = row['sales_rep_id']
@@ -112,6 +129,7 @@ class DashboardService:
                     'lost': row['total_lost_value'] or 0,
                     'openL1': row['total_open_l1_value'] or 0,
                 },
+                'enquiries': enquiries_by_rep_cust.get(key, []),
             }
             customers_by_rep.setdefault(rep_id, []).append(c_data)
 
