@@ -87,6 +87,11 @@ class EmailService:
             stats = DashboardService.calculate_stats(financial_year=financial_year)
 
         kpis = stats.get("kpis", {})
+        if not kpis.get("quoted90Days"):
+            quoted_total = kpis.get("quotedTotal", 0)
+            quoted_active = kpis.get("quotedActive", kpis.get("totalQuotedRecords", 0))
+            quoted_90 = kpis.get("quoted90Count", kpis.get("quotedOver90", 0))
+            kpis["quoted90Days"] = f"{quoted_total}/{quoted_active}/{quoted_90}"
 
         pending_statuses = ['Pending with Engg', 'Pending with Costing', 'Pending with Sales', 'Sales to Quote']
         enquiries = Enquiry.objects.filter(status__in=pending_statuses).order_by("-created_at").select_related(

@@ -108,6 +108,8 @@ class EmailReportingTestCase(TestCase):
         self.assertIn("Total Enquiry", body)
         self.assertIn("Overall Pending", body)
         self.assertIn("Won", body)
+        self.assertIn("Quoted &amp; &gt;= 90 Days", body)
+        self.assertIn("Total / Active / &gt;90 Days", body)
         
         self.assertIn(self.open_enquiry.project_number, body)
         self.assertIn("Pending with Engg", body)

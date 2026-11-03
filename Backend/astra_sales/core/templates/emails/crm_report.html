@@ -45,6 +45,12 @@
             .kpi-val-currency {
                 font-size: 9.5px !important;
             }
+            .kpi-value-triplet {
+                font-size: 10px !important;
+            }
+            .kpi-sub {
+                font-size: 6px !important;
+            }
         }
     </style>
 </head>
@@ -91,9 +97,10 @@
                                         <div class="kpi-title" style="font-size: 9.5px; font-weight: bold; color: #ffffff; text-transform: uppercase; margin-bottom: 3px; line-height: 1.1; letter-spacing: 0.2px; opacity: 0.95;">Overall Pending</div>
                                         <div class="kpi-value" style="font-size: 16px; font-weight: 700; color: #ffffff;">{{ kpis.overallPendingCount|default:"0" }}</div>
                                     </td>
-                                    <td align="center" valign="middle" style="background-color: #07cdae; background: linear-gradient(135deg, #84d9d2 0%, #07cdae 100%); padding: 10px 4px; border-radius: 6px; width: 16.66%;">
-                                        <div class="kpi-title" style="font-size: 9.5px; font-weight: bold; color: #ffffff; text-transform: uppercase; margin-bottom: 3px; line-height: 1.1; letter-spacing: 0.2px; opacity: 0.95;">Quoted</div>
-                                        <div class="kpi-value" style="font-size: 16px; font-weight: 700; color: #ffffff;">{{ kpis.totalQuotedRecords|default:"0" }}</div>
+                                    <td align="center" valign="middle" style="background-color: #07cdae; background: linear-gradient(135deg, #84d9d2 0%, #07cdae 100%); padding: 8px 3px; border-radius: 6px; width: 16.66%;">
+                                        <div class="kpi-title" style="font-size: 8.5px; font-weight: bold; color: #ffffff; text-transform: uppercase; margin-bottom: 2px; line-height: 1.1; letter-spacing: 0.1px; opacity: 0.95;">Quoted &amp; &gt;= 90 Days</div>
+                                        <div class="kpi-value kpi-value-triplet" style="font-size: 13.5px; font-weight: 700; color: #ffffff; white-space: nowrap; letter-spacing: -0.3px;">{{ kpis.quoted90Days|default:"0/0/0" }}</div>
+                                        <div class="kpi-sub" style="font-size: 7px; font-weight: 600; color: #ffffff; opacity: 0.95; margin-top: 2px; line-height: 1.1; white-space: nowrap; letter-spacing: 0.1px;">Total / Active / &gt;90 Days</div>
                                     </td>
                                     <td align="center" valign="middle" style="background-color: #fe7096; background: linear-gradient(135deg, #ffbf96 0%, #fe7096 100%); padding: 10px 4px; border-radius: 6px; width: 16.66%;">
                                         <div class="kpi-title" style="font-size: 9.5px; font-weight: bold; color: #ffffff; text-transform: uppercase; margin-bottom: 3px; line-height: 1.1; letter-spacing: 0.2px; opacity: 0.95;">Open-L1</div>
