@@ -9,6 +9,7 @@ const SalesRepPerformance = () => {
     const { showToast } = useToast();
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
+    const [showFormulas, setShowFormulas] = useState(true);
     const [performanceData, setPerformanceData] = useState({
         summary: {
             totalEnquiries: 0,
@@ -63,18 +64,11 @@ const SalesRepPerformance = () => {
         fetchPerformanceData();
     }, [selectedFy]);
 
-    const toggleRowView = (repId, mode = 'customer') => {
-        setExpandedReps(prev => {
-            if (prev[repId] === mode) {
-                const next = { ...prev };
-                delete next[repId];
-                return next;
-            }
-            return {
-                ...prev,
-                [repId]: mode
-            };
-        });
+    const toggleRow = (repId) => {
+        setExpandedReps(prev => ({
+            ...prev,
+            [repId]: !prev[repId]
+        }));
     };
 
     const formatCurrency = (value) => {
@@ -111,6 +105,23 @@ const SalesRepPerformance = () => {
                     </p>
                 </div>
                 <div className="d-flex gap-2 align-items-center flex-wrap">
+                    <button 
+                        type="button"
+                        className={`btn btn-sm ${showFormulas ? 'btn-primary text-white' : 'btn-outline-primary bg-white'} border shadow-sm rounded-pill px-3 py-1.5 d-inline-flex align-items-center gap-2`}
+                        onClick={() => setShowFormulas(!showFormulas)}
+                        style={{
+                            fontWeight: '600',
+                            fontSize: '0.82rem'
+                        }}
+                        title="Toggle Valuation Calculation Formulas"
+                    >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                        </svg>
+                        {showFormulas ? 'Hide Formulas' : 'Valuation Formulas'}
+                    </button>
+
                     <select
                         className="form-select form-select-sm border shadow-sm rounded-pill px-3 py-1 bg-white text-dark font-weight-bold"
                         style={{ width: 'auto', minWidth: '180px', cursor: 'pointer', fontSize: '0.85rem' }}
@@ -148,30 +159,145 @@ const SalesRepPerformance = () => {
                 </div>
             </div>
 
-            <div className="alert alert-light border shadow-xs d-flex align-items-center justify-content-between p-3 mb-4 rounded-3" style={{ backgroundColor: '#ffffff', borderColor: '#e2e8f0' }}>
-                <div className="d-flex align-items-center gap-3">
-                    <div className="p-2 rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center" style={{ width: '36px', height: '36px', flexShrink: 0 }}>
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                            <circle cx="12" cy="12" r="10" />
-                            <line x1="12" y1="16" x2="12" y2="12" />
-                            <line x1="12" y1="8" x2="12.01" y2="8" />
-                        </svg>
-                    </div>
-                    <div>
-                        <div className="font-weight-bold text-dark" style={{ fontSize: '0.86rem' }}>
-                            Quick Guide for Sales Analytics
+            {showFormulas && (
+                <div className="card border shadow-xs mb-4 rounded-3 overflow-hidden" style={{ backgroundColor: '#ffffff', borderColor: '#e2e8f0' }}>
+                    <div className="card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div className="d-flex align-items-center gap-2.5">
+                            <div className="p-2 rounded bg-primary-subtle text-primary d-flex align-items-center justify-content-center">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                                </svg>
+                            </div>
+                            <div>
+                                <h5 className="font-weight-bold text-dark mb-0" style={{ fontSize: '0.96rem' }}>
+                                    Representative Valuation Summary — Calculation Formulas & Rules
+                                </h5>
+                                <p className="text-muted small mb-0" style={{ fontSize: '0.74rem' }}>
+                                    Standardized logic applied across all sales representatives to compute individual valuations and performance conversion rates.
+                                </p>
+                            </div>
                         </div>
-                        <div className="text-muted small" style={{ fontSize: '0.78rem' }}>
-                            Click <strong className="text-primary">"Group by Customer"</strong> on any representative row to inspect customer-level enquiry distributions, status counts, and valuations (Quoted, Budgetary, PO Won, Lost, and Open-L1).
+                        <span className="badge bg-light text-secondary border px-3 py-1.5 rounded-pill" style={{ fontSize: '0.74rem', fontWeight: '600' }}>
+                            Business Logic Guide
+                        </span>
+                    </div>
+
+                    <div className="card-body p-4">
+                        <div className="row row-cols-1 row-cols-md-2 row-cols-xl-5 g-3">
+                            <div className="col">
+                                <div className="p-3 rounded-3 border h-100 d-flex flex-column justify-content-between" style={{ backgroundColor: '#f8fafc', borderTop: '3px solid #3b82f6' }}>
+                                    <div>
+                                        <div className="d-flex align-items-center justify-content-between mb-2">
+                                            <span className="font-weight-bold text-dark" style={{ fontSize: '0.82rem' }}>Total Quoted Value</span>
+                                            <span className="badge bg-primary-subtle text-primary rounded-pill" style={{ fontSize: '0.67rem' }}>Primary</span>
+                                        </div>
+                                        <div className="p-2 rounded bg-white border font-monospace small mb-2 text-primary font-weight-bold" style={{ fontSize: '0.75rem' }}>
+                                            ∑ quote_value
+                                        </div>
+                                        <p className="text-secondary small mb-2" style={{ fontSize: '0.72rem', lineHeight: '1.4' }}>
+                                            Total cumulative quotation amount submitted across all active RFQ enquiries assigned to the representative.
+                                        </p>
+                                    </div>
+                                    <div className="pt-2 border-top text-muted small" style={{ fontSize: '0.68rem' }}>
+                                        <strong>Condition:</strong> All assigned enquiries with submitted quote
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="col">
+                                <div className="p-3 rounded-3 border h-100 d-flex flex-column justify-content-between" style={{ backgroundColor: '#f8fafc', borderTop: '3px solid #8b5cf6' }}>
+                                    <div>
+                                        <div className="d-flex align-items-center justify-content-between mb-2">
+                                            <span className="font-weight-bold text-dark" style={{ fontSize: '0.82rem' }}>Budgetary Value</span>
+                                            <span className="badge rounded-pill" style={{ backgroundColor: '#f3e8ff', color: '#7c3aed', fontSize: '0.67rem' }}>Estimates</span>
+                                        </div>
+                                        <div className="p-2 rounded bg-white border font-monospace small mb-2 font-weight-bold" style={{ color: '#7c3aed', fontSize: '0.75rem' }}>
+                                            ∑ quote_value (Budgetary)
+                                        </div>
+                                        <p className="text-secondary small mb-2" style={{ fontSize: '0.72rem', lineHeight: '1.4' }}>
+                                            Value of preliminary bids and non-binding budgetary estimates shared with clients for feasibility planning.
+                                        </p>
+                                    </div>
+                                    <div className="pt-2 border-top text-muted small" style={{ fontSize: '0.68rem' }}>
+                                        <strong>Condition:</strong> rfq_type is 'Budget' OR status = 'Budgetary Quote'
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="col">
+                                <div className="p-3 rounded-3 border h-100 d-flex flex-column justify-content-between" style={{ backgroundColor: '#f8fafc', borderTop: '3px solid #10b981' }}>
+                                    <div>
+                                        <div className="d-flex align-items-center justify-content-between mb-2">
+                                            <span className="font-weight-bold text-dark" style={{ fontSize: '0.82rem' }}>PO Value (Won)</span>
+                                            <span className="badge bg-success-subtle text-success rounded-pill" style={{ fontSize: '0.67rem' }}>Revenue</span>
+                                        </div>
+                                        <div className="p-2 rounded bg-white border font-monospace small mb-2 text-success font-weight-bold" style={{ fontSize: '0.75rem' }}>
+                                            ∑ po_value (Won)
+                                        </div>
+                                        <p className="text-secondary small mb-2" style={{ fontSize: '0.72rem', lineHeight: '1.4' }}>
+                                            Total confirmed purchase order value received from customers for successfully won orders.
+                                        </p>
+                                    </div>
+                                    <div className="pt-2 border-top text-muted small" style={{ fontSize: '0.68rem' }}>
+                                        <strong>Condition:</strong> status = 'Won' / 'PO Received'
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="col">
+                                <div className="p-3 rounded-3 border h-100 d-flex flex-column justify-content-between" style={{ backgroundColor: '#f8fafc', borderTop: '3px solid #ef4444' }}>
+                                    <div>
+                                        <div className="d-flex align-items-center justify-content-between mb-2">
+                                            <span className="font-weight-bold text-dark" style={{ fontSize: '0.82rem' }}>Lost Value</span>
+                                            <span className="badge bg-danger-subtle text-danger rounded-pill" style={{ fontSize: '0.67rem' }}>Lost Deals</span>
+                                        </div>
+                                        <div className="p-2 rounded bg-white border font-monospace small mb-2 text-danger font-weight-bold" style={{ fontSize: '0.75rem' }}>
+                                            ∑ lost_value (Lost)
+                                        </div>
+                                        <p className="text-secondary small mb-2" style={{ fontSize: '0.72rem', lineHeight: '1.4' }}>
+                                            Quoted value of RFQs that were lost to competitors, dropped, or cancelled during negotiation.
+                                        </p>
+                                    </div>
+                                    <div className="pt-2 border-top text-muted small" style={{ fontSize: '0.68rem' }}>
+                                        <strong>Condition:</strong> status = 'Lost'
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="col">
+                                <div className="p-3 rounded-3 border h-100 d-flex flex-column justify-content-between" style={{ backgroundColor: '#f8fafc', borderTop: '3px solid #f59e0b' }}>
+                                    <div>
+                                        <div className="d-flex align-items-center justify-content-between mb-2">
+                                            <span className="font-weight-bold text-dark" style={{ fontSize: '0.82rem' }}>Open - L1 Value</span>
+                                            <span className="badge bg-warning-subtle text-warning rounded-pill" style={{ fontSize: '0.67rem' }}>Pipeline</span>
+                                        </div>
+                                        <div className="p-2 rounded bg-white border font-monospace small mb-2 text-warning font-weight-bold" style={{ fontSize: '0.75rem' }}>
+                                            ∑ open_l1_value
+                                        </div>
+                                        <p className="text-secondary small mb-2" style={{ fontSize: '0.72rem', lineHeight: '1.4' }}>
+                                            Opportunities evaluated as Lowest Compliant Bidder (L1), currently awaiting final client PO.
+                                        </p>
+                                    </div>
+                                    <div className="pt-2 border-top text-muted small" style={{ fontSize: '0.68rem' }}>
+                                        <strong>Condition:</strong> status = 'Open - L1'
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="mt-3 pt-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2 text-muted small" style={{ fontSize: '0.74rem' }}>
+                            <div className="d-flex align-items-center gap-2">
+                                <span className="badge bg-dark text-white rounded-pill px-2.5 py-1">Win Rate Formula</span>
+                                <span>Win Rate (%) = [Won Count / (Won Count + Lost Count + Regretted Count)] × 100</span>
+                            </div>
+                            <div className="text-secondary">
+                                Note: Customer-level breakdown below uses the exact same formula rules grouped per customer account.
+                            </div>
                         </div>
                     </div>
                 </div>
-                <div className="d-flex align-items-center gap-2">
-                    <span className="badge bg-light text-secondary border px-2.5 py-1.5" style={{ fontSize: '0.72rem' }}>
-                        Selected Period: {selectedFy === 'all' ? 'All Years' : selectedFy}
-                    </span>
-                </div>
-            </div>
+            )}
 
             {loading && performanceData.results.length === 0 ? (
                 <div className="d-flex flex-column align-items-center justify-content-center" style={{ minHeight: '50vh' }}>
@@ -338,7 +464,7 @@ const SalesRepPerformance = () => {
                                         <th className="py-3 text-info font-weight-semibold text-center" style={{ fontSize: '0.8rem', textTransform: 'uppercase' }}>Quoted</th>
                                         <th className="py-3 text-secondary font-weight-semibold text-center" style={{ fontSize: '0.8rem', textTransform: 'uppercase' }}>Pending</th>
                                         <th className="py-3 text-secondary font-weight-semibold" style={{ fontSize: '0.8rem', textTransform: 'uppercase', width: '160px' }}>Win Rate</th>
-                                        <th className="pe-4 py-3 text-secondary font-weight-semibold text-end" style={{ fontSize: '0.8rem', textTransform: 'uppercase', minWidth: '220px' }}>Customer & Pipeline Actions</th>
+                                        <th className="pe-4 py-3 text-secondary font-weight-semibold text-end" style={{ fontSize: '0.8rem', textTransform: 'uppercase', minWidth: '220px' }}>Customer & Valuation Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -350,10 +476,7 @@ const SalesRepPerformance = () => {
                                         </tr>
                                     ) : (
                                         filteredResults.map((rep, index) => {
-                                            const activeMode = expandedReps[rep.id];
-                                            const isExpanded = !!activeMode;
-                                            const isCustomerMode = activeMode === 'customer';
-                                            const isOverviewMode = activeMode === 'overview';
+                                            const isExpanded = !!expandedReps[rep.id];
                                             const customerCount = rep.customers?.length || 0;
 
                                             return (
@@ -420,28 +543,28 @@ const SalesRepPerformance = () => {
                                                             <div className="d-flex align-items-center justify-content-end gap-2">
                                                                 <button
                                                                     type="button"
-                                                                    className={`btn btn-sm ${isCustomerMode ? 'btn-primary text-white shadow-xs' : 'btn-outline-primary'} rounded-pill px-2.5 py-1.5 d-inline-flex align-items-center gap-1.5`}
-                                                                    onClick={() => toggleRowView(rep.id, 'customer')}
+                                                                    className={`btn btn-sm ${isExpanded ? 'btn-primary text-white shadow-xs' : 'btn-outline-primary'} rounded-pill px-3 py-1.5 d-inline-flex align-items-center gap-1.5`}
+                                                                    onClick={() => toggleRow(rep.id)}
                                                                     title="View enquiries grouped by customer for this sales rep"
-                                                                    style={{ fontSize: '0.76rem', fontWeight: '600', transition: 'all 0.2s ease', whiteSpace: 'nowrap' }}
+                                                                    style={{ fontSize: '0.78rem', fontWeight: '600', transition: 'all 0.2s ease', whiteSpace: 'nowrap' }}
                                                                 >
-                                                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                                                                         <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
                                                                         <circle cx="9" cy="7" r="4" />
                                                                         <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
                                                                         <path d="M16 3.13a4 4 0 0 1 0 7.75" />
                                                                     </svg>
                                                                     <span>Group by Customer</span>
-                                                                    <span className={`badge rounded-pill ${isCustomerMode ? 'bg-white text-primary' : 'bg-primary text-white'}`} style={{ fontSize: '0.67rem', padding: '0.2rem 0.45rem' }}>
+                                                                    <span className={`badge rounded-pill ${isExpanded ? 'bg-white text-primary' : 'bg-primary text-white'}`} style={{ fontSize: '0.68rem', padding: '0.2rem 0.45rem' }}>
                                                                         {customerCount}
                                                                     </span>
                                                                 </button>
 
                                                                 <button 
-                                                                    className={`btn btn-sm rounded-circle p-2 d-inline-flex align-items-center justify-content-center border-0 shadow-none ${isOverviewMode ? 'bg-dark text-white' : 'bg-light text-secondary'}`}
-                                                                    onClick={() => toggleRowView(rep.id, 'overview')}
+                                                                    className={`btn btn-sm rounded-circle p-2 d-inline-flex align-items-center justify-content-center border-0 shadow-none ${isExpanded ? 'bg-primary text-white' : 'bg-light text-secondary'}`}
+                                                                    onClick={() => toggleRow(rep.id)}
                                                                     style={{ width: '32px', height: '32px', transition: 'all 0.2s ease' }}
-                                                                    title={isExpanded ? 'Hide Details' : 'View Valuation Summary & Pipeline'}
+                                                                    title={isExpanded ? 'Hide Customer Details' : 'View Customer Breakdown'}
                                                                 >
                                                                     <svg 
                                                                         width="15" 
@@ -463,224 +586,166 @@ const SalesRepPerformance = () => {
                                                         <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
                                                             <td colSpan="11" className="px-4 pb-4 pt-1">
                                                                 <div className="bg-white p-4 border shadow-sm" style={{ borderRadius: '12px' }}>
-                                                                    <div className="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom flex-wrap gap-3">
-                                                                        <div className="d-flex align-items-center gap-3">
-                                                                            <div
-                                                                                className="d-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary font-weight-bold shadow-xs"
-                                                                                style={{ width: '42px', height: '42px', fontSize: '1.05rem' }}
-                                                                            >
-                                                                                {rep.name ? rep.name.charAt(0).toUpperCase() : 'U'}
-                                                                            </div>
-                                                                            <div>
-                                                                                <div className="font-weight-bold text-dark d-flex align-items-center gap-2" style={{ fontSize: '1rem' }}>
-                                                                                    <span>{rep.name}</span>
-                                                                                    <span className="badge bg-secondary-subtle text-secondary rounded-pill" style={{ fontSize: '0.72rem' }}>
-                                                                                        @{rep.username}
-                                                                                    </span>
-                                                                                    <span className={`badge rounded-pill ${rep.isActive ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}`} style={{ fontSize: '0.7rem' }}>
-                                                                                        {rep.isActive ? 'Active Rep' : 'Inactive'}
+                                                                    {/* Representative Valuation Summary */}
+                                                                    <div className="mb-4 p-3.5 rounded-3 border" style={{ backgroundColor: '#ffffff', borderColor: '#e2e8f0' }}>
+                                                                        <div className="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                                                                            <div className="d-flex align-items-center gap-2">
+                                                                                <div className="p-1.5 rounded bg-primary-subtle text-primary d-flex align-items-center justify-content-center">
+                                                                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                                                                        <line x1="12" y1="1" x2="12" y2="23" />
+                                                                                        <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+                                                                                    </svg>
+                                                                                </div>
+                                                                                <div>
+                                                                                    <h6 className="font-weight-bold text-dark mb-0" style={{ fontSize: '0.9rem' }}>
+                                                                                        Representative Valuation Summary ({rep.name})
+                                                                                    </h6>
+                                                                                    <span className="text-muted small" style={{ fontSize: '0.73rem' }}>
+                                                                                        Overall financial pipeline and outcome valuations for all enquiries managed by {rep.name}
                                                                                     </span>
                                                                                 </div>
-                                                                                <div className="text-muted small mt-0.5" style={{ fontSize: '0.76rem' }}>
-                                                                                    Total Enquiries: <strong className="text-dark">{rep.totalEnquiries}</strong> | Accounts: <strong className="text-dark">{customerCount} Customers</strong> | Win Rate: <strong className="text-success">{rep.winRate}%</strong>
+                                                                            </div>
+                                                                            <div className="d-flex align-items-center gap-2">
+                                                                                <span className="badge bg-light text-secondary border px-2.5 py-1" style={{ fontSize: '0.72rem' }}>
+                                                                                    Total Enquiries: <strong className="text-dark">{rep.totalEnquiries}</strong>
+                                                                                </span>
+                                                                                <span className="badge bg-light text-secondary border px-2.5 py-1" style={{ fontSize: '0.72rem' }}>
+                                                                                    Accounts: <strong className="text-dark">{customerCount} Customers</strong>
+                                                                                </span>
+                                                                            </div>
+                                                                        </div>
+
+                                                                        <div className="row row-cols-1 row-cols-sm-2 row-cols-lg-5 g-2.5 mb-3">
+                                                                            <div className="col">
+                                                                                <div className="p-3 rounded-3 border h-100 position-relative" style={{ backgroundColor: '#f8fafc', borderLeft: '4px solid #3b82f6', borderColor: '#e2e8f0' }}>
+                                                                                    <div className="d-flex align-items-center justify-content-between mb-1.5">
+                                                                                        <span className="text-secondary small font-weight-semibold text-uppercase" style={{ fontSize: '0.69rem', letterSpacing: '0.5px' }}>
+                                                                                            Total Quoted Value
+                                                                                        </span>
+                                                                                        <span className="badge bg-primary-subtle text-primary rounded-pill" style={{ fontSize: '0.65rem' }}>
+                                                                                            100% Pipeline
+                                                                                        </span>
+                                                                                    </div>
+                                                                                    <div className="font-weight-bold text-primary mb-1" style={{ fontSize: '1.18rem', letterSpacing: '-0.3px' }}>
+                                                                                        {formatCurrency(rep.values?.quoted || 0)}
+                                                                                    </div>
+                                                                                    <div className="text-muted small" style={{ fontSize: '0.7rem' }}>
+                                                                                        ∑ quote_value across all RFQs
+                                                                                    </div>
+                                                                                </div>
+                                                                            </div>
+
+                                                                            <div className="col">
+                                                                                <div className="p-3 rounded-3 border h-100 position-relative" style={{ backgroundColor: '#f8fafc', borderLeft: '4px solid #8b5cf6', borderColor: '#e2e8f0' }}>
+                                                                                    <div className="d-flex align-items-center justify-content-between mb-1.5">
+                                                                                        <span className="text-secondary small font-weight-semibold text-uppercase" style={{ fontSize: '0.69rem', letterSpacing: '0.5px' }}>
+                                                                                            Budgetary Value
+                                                                                        </span>
+                                                                                        <span className="badge rounded-pill" style={{ backgroundColor: '#f3e8ff', color: '#7c3aed', fontSize: '0.65rem' }}>
+                                                                                            {calcPercent(rep.values?.budgetary, rep.values?.quoted)}% of Quoted
+                                                                                        </span>
+                                                                                    </div>
+                                                                                    <div className="font-weight-bold mb-1" style={{ fontSize: '1.18rem', color: '#7c3aed', letterSpacing: '-0.3px' }}>
+                                                                                        {formatCurrency(rep.values?.budgetary || 0)}
+                                                                                    </div>
+                                                                                    <div className="text-muted small" style={{ fontSize: '0.7rem' }}>
+                                                                                        Budgetary quotes & estimates
+                                                                                    </div>
+                                                                                </div>
+                                                                            </div>
+
+                                                                            <div className="col">
+                                                                                <div className="p-3 rounded-3 border h-100 position-relative" style={{ backgroundColor: '#f8fafc', borderLeft: '4px solid #10b981', borderColor: '#e2e8f0' }}>
+                                                                                    <div className="d-flex align-items-center justify-content-between mb-1.5">
+                                                                                        <span className="text-secondary small font-weight-semibold text-uppercase" style={{ fontSize: '0.69rem', letterSpacing: '0.5px' }}>
+                                                                                            PO Value (Won)
+                                                                                        </span>
+                                                                                        <span className="badge bg-success-subtle text-success rounded-pill" style={{ fontSize: '0.65rem' }}>
+                                                                                            {calcPercent(rep.values?.po, rep.values?.quoted)}% Conversion
+                                                                                        </span>
+                                                                                    </div>
+                                                                                    <div className="font-weight-bold text-success mb-1" style={{ fontSize: '1.18rem', letterSpacing: '-0.3px' }}>
+                                                                                        {formatCurrency(rep.values?.po || 0)}
+                                                                                    </div>
+                                                                                    <div className="text-muted small" style={{ fontSize: '0.7rem' }}>
+                                                                                        ∑ po_value of Won orders
+                                                                                    </div>
+                                                                                </div>
+                                                                            </div>
+
+                                                                            <div className="col">
+                                                                                <div className="p-3 rounded-3 border h-100 position-relative" style={{ backgroundColor: '#f8fafc', borderLeft: '4px solid #ef4444', borderColor: '#e2e8f0' }}>
+                                                                                    <div className="d-flex align-items-center justify-content-between mb-1.5">
+                                                                                        <span className="text-secondary small font-weight-semibold text-uppercase" style={{ fontSize: '0.69rem', letterSpacing: '0.5px' }}>
+                                                                                            Lost Value
+                                                                                        </span>
+                                                                                        <span className="badge bg-danger-subtle text-danger rounded-pill" style={{ fontSize: '0.65rem' }}>
+                                                                                            {calcPercent(rep.values?.lost, rep.values?.quoted)}% of Quoted
+                                                                                        </span>
+                                                                                    </div>
+                                                                                    <div className="font-weight-bold text-danger mb-1" style={{ fontSize: '1.18rem', letterSpacing: '-0.3px' }}>
+                                                                                        {formatCurrency(rep.values?.lost || 0)}
+                                                                                    </div>
+                                                                                    <div className="text-muted small" style={{ fontSize: '0.7rem' }}>
+                                                                                        ∑ lost_value of Lost RFQs
+                                                                                    </div>
+                                                                                </div>
+                                                                            </div>
+
+                                                                            <div className="col">
+                                                                                <div className="p-3 rounded-3 border h-100 position-relative" style={{ backgroundColor: '#f8fafc', borderLeft: '4px solid #f59e0b', borderColor: '#e2e8f0' }}>
+                                                                                    <div className="d-flex align-items-center justify-content-between mb-1.5">
+                                                                                        <span className="text-secondary small font-weight-semibold text-uppercase" style={{ fontSize: '0.69rem', letterSpacing: '0.5px' }}>
+                                                                                            Open - L1 Value
+                                                                                        </span>
+                                                                                        <span className="badge bg-warning-subtle text-warning rounded-pill" style={{ fontSize: '0.65rem' }}>
+                                                                                            {calcPercent(rep.values?.openL1, rep.values?.quoted)}% In-Progress
+                                                                                        </span>
+                                                                                    </div>
+                                                                                    <div className="font-weight-bold text-warning mb-1" style={{ fontSize: '1.18rem', letterSpacing: '-0.3px' }}>
+                                                                                        {formatCurrency(rep.values?.openL1 || 0)}
+                                                                                    </div>
+                                                                                    <div className="text-muted small" style={{ fontSize: '0.7rem' }}>
+                                                                                        ∑ open_l1_value awaiting PO
+                                                                                    </div>
                                                                                 </div>
                                                                             </div>
                                                                         </div>
 
-                                                                        <div className="btn-group p-1 bg-light rounded-pill border shadow-xs" role="group">
-                                                                            <button
-                                                                                type="button"
-                                                                                className={`btn btn-sm rounded-pill px-3 py-1.5 d-inline-flex align-items-center gap-1.5 ${activeMode === 'customer' ? 'btn-primary text-white shadow-xs' : 'btn-light text-secondary border-0'}`}
-                                                                                style={{ fontSize: '0.78rem', fontWeight: '600' }}
-                                                                                onClick={() => setExpandedReps(prev => ({ ...prev, [rep.id]: 'customer' }))}
-                                                                            >
-                                                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                                                                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                                                                                    <circle cx="9" cy="7" r="4" />
-                                                                                    <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                                                                                    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                                                                                </svg>
-                                                                                Group by Customer Enquiries ({customerCount})
-                                                                            </button>
-                                                                            <button
-                                                                                type="button"
-                                                                                className={`btn btn-sm rounded-pill px-3 py-1.5 d-inline-flex align-items-center gap-1.5 ${activeMode === 'overview' ? 'btn-primary text-white shadow-xs' : 'btn-light text-secondary border-0'}`}
-                                                                                style={{ fontSize: '0.78rem', fontWeight: '600' }}
-                                                                                onClick={() => setExpandedReps(prev => ({ ...prev, [rep.id]: 'overview' }))}
-                                                                            >
-                                                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                                                                    <rect x="3" y="3" width="7" height="9" />
-                                                                                    <rect x="14" y="3" width="7" height="5" />
-                                                                                    <rect x="14" y="12" width="7" height="9" />
-                                                                                    <rect x="3" y="16" width="7" height="5" />
-                                                                                </svg>
-                                                                                Valuations & Pipeline Overview
-                                                                            </button>
+                                                                        <div className="pt-2">
+                                                                            <div className="d-flex justify-content-between align-items-center mb-1 text-muted small" style={{ fontSize: '0.71rem' }}>
+                                                                                <span>Valuation Composition (Won vs Open L1 vs Lost against Total Quoted)</span>
+                                                                                <span>Total Quoted: <strong>{formatCurrency(rep.values?.quoted || 0)}</strong></span>
+                                                                            </div>
+                                                                            <div className="progress" style={{ height: '7px', borderRadius: '10px', backgroundColor: '#e2e8f0' }}>
+                                                                                <div
+                                                                                    className="progress-bar bg-success"
+                                                                                    role="progressbar"
+                                                                                    style={{ width: `${calcPercent(rep.values?.po, rep.values?.quoted)}%` }}
+                                                                                    title={`Won: ${formatCurrency(rep.values?.po || 0)} (${calcPercent(rep.values?.po, rep.values?.quoted)}%)`}
+                                                                                />
+                                                                                <div
+                                                                                    className="progress-bar bg-warning"
+                                                                                    role="progressbar"
+                                                                                    style={{ width: `${calcPercent(rep.values?.openL1, rep.values?.quoted)}%` }}
+                                                                                    title={`Open L1: ${formatCurrency(rep.values?.openL1 || 0)} (${calcPercent(rep.values?.openL1, rep.values?.quoted)}%)`}
+                                                                                />
+                                                                                <div
+                                                                                    className="progress-bar bg-danger"
+                                                                                    role="progressbar"
+                                                                                    style={{ width: `${calcPercent(rep.values?.lost, rep.values?.quoted)}%` }}
+                                                                                    title={`Lost: ${formatCurrency(rep.values?.lost || 0)} (${calcPercent(rep.values?.lost, rep.values?.quoted)}%)`}
+                                                                                />
+                                                                            </div>
                                                                         </div>
                                                                     </div>
 
-                                                                    {activeMode === 'customer' ? (
-                                                                        <div>
-                                                                            <div className="mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                                                                <div>
-                                                                                    <h6 className="font-weight-bold text-dark mb-1 d-flex align-items-center gap-2" style={{ fontSize: '0.9rem' }}>
-                                                                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-primary">
-                                                                                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                                                                                            <circle cx="9" cy="7" r="4" />
-                                                                                            <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                                                                                            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                                                                                        </svg>
-                                                                                        Enquiries Grouped by Customer ({rep.name})
-                                                                                    </h6>
-                                                                                    <p className="text-muted mb-0 small" style={{ fontSize: '0.75rem' }}>
-                                                                                        Inspect customer status distributions, valuations, and specific enquiry details. Click "Enquiries" on any row to expand individual RFQs.
-                                                                                    </p>
-                                                                                </div>
-                                                                            </div>
-
-                                                                            <SalesRepCustomerTable
-                                                                                customers={rep.customers || []}
-                                                                                formatCurrency={formatCurrency}
-                                                                                navigate={navigate}
-                                                                            />
-                                                                        </div>
-                                                                    ) : (
-                                                                        <div className="d-flex flex-column gap-4">
-                                                                            <div>
-                                                                                <div className="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                                                                                    <h6 className="font-weight-bold text-dark mb-0 d-flex align-items-center gap-2" style={{ fontSize: '0.88rem' }}>
-                                                                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-success">
-                                                                                            <line x1="12" y1="1" x2="12" y2="23" />
-                                                                                            <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-                                                                                        </svg>
-                                                                                        Representative Valuation Summary
-                                                                                    </h6>
-                                                                                    <span className="badge bg-light text-secondary border px-2.5 py-1" style={{ fontSize: '0.72rem' }}>
-                                                                                        Total Enquiries: {rep.totalEnquiries}
-                                                                                    </span>
-                                                                                </div>
-
-                                                                                <div className="row row-cols-1 row-cols-sm-2 row-cols-lg-5 g-2.5">
-                                                                                    <div className="col">
-                                                                                        <div className="p-3 rounded-3 border h-100" style={{ backgroundColor: '#eff6ff', borderColor: '#dbeafe' }}>
-                                                                                            <div className="text-secondary small font-weight-medium mb-0.5" style={{ fontSize: '0.72rem' }}>
-                                                                                                Total Quoted Value
-                                                                                            </div>
-                                                                                            <div className="font-weight-bold text-primary mb-1" style={{ fontSize: '1.05rem' }}>
-                                                                                                {formatCurrency(rep.values?.quoted || 0)}
-                                                                                            </div>
-                                                                                            <div className="text-muted small" style={{ fontSize: '0.68rem' }}>
-                                                                                                Submitted customer quotes
-                                                                                            </div>
-                                                                                        </div>
-                                                                                    </div>
-
-                                                                                    <div className="col">
-                                                                                        <div className="p-3 rounded-3 border h-100" style={{ backgroundColor: '#f5f3ff', borderColor: '#ede9fe' }}>
-                                                                                            <div className="text-secondary small font-weight-medium mb-0.5" style={{ fontSize: '0.72rem' }}>
-                                                                                                Budgetary Value
-                                                                                            </div>
-                                                                                            <div className="font-weight-bold mb-1" style={{ fontSize: '1.05rem', color: '#7c3aed' }}>
-                                                                                                {formatCurrency(rep.values?.budgetary || 0)}
-                                                                                            </div>
-                                                                                            <div className="text-muted small" style={{ fontSize: '0.68rem' }}>
-                                                                                                Preliminary budgetary bids
-                                                                                            </div>
-                                                                                        </div>
-                                                                                    </div>
-
-                                                                                    <div className="col">
-                                                                                        <div className="p-3 rounded-3 border h-100" style={{ backgroundColor: '#ecfdf5', borderColor: '#d1fae5' }}>
-                                                                                            <div className="text-secondary small font-weight-medium mb-0.5" style={{ fontSize: '0.72rem' }}>
-                                                                                                PO Value (Won)
-                                                                                            </div>
-                                                                                            <div className="font-weight-bold text-success mb-1" style={{ fontSize: '1.05rem' }}>
-                                                                                                {formatCurrency(rep.values?.po || 0)}
-                                                                                            </div>
-                                                                                            <div className="text-muted small" style={{ fontSize: '0.68rem' }}>
-                                                                                                Confirmed purchase orders
-                                                                                            </div>
-                                                                                        </div>
-                                                                                    </div>
-
-                                                                                    <div className="col">
-                                                                                        <div className="p-3 rounded-3 border h-100" style={{ backgroundColor: '#fff1f2', borderColor: '#ffe4e6' }}>
-                                                                                            <div className="text-secondary small font-weight-medium mb-0.5" style={{ fontSize: '0.72rem' }}>
-                                                                                                Lost Value
-                                                                                            </div>
-                                                                                            <div className="font-weight-bold text-danger mb-1" style={{ fontSize: '1.05rem' }}>
-                                                                                                {formatCurrency(rep.values?.lost || 0)}
-                                                                                            </div>
-                                                                                            <div className="text-muted small" style={{ fontSize: '0.68rem' }}>
-                                                                                                Lost or cancelled deals
-                                                                                            </div>
-                                                                                        </div>
-                                                                                    </div>
-
-                                                                                    <div className="col">
-                                                                                        <div className="p-3 rounded-3 border h-100" style={{ backgroundColor: '#fffbeb', borderColor: '#fef3c7' }}>
-                                                                                            <div className="text-secondary small font-weight-medium mb-0.5" style={{ fontSize: '0.72rem' }}>
-                                                                                                Open - L1 Value
-                                                                                            </div>
-                                                                                            <div className="font-weight-bold text-warning mb-1" style={{ fontSize: '1.05rem' }}>
-                                                                                                {formatCurrency(rep.values?.openL1 || 0)}
-                                                                                            </div>
-                                                                                            <div className="text-muted small" style={{ fontSize: '0.68rem' }}>
-                                                                                                L1 bidder awaiting final PO
-                                                                                            </div>
-                                                                                        </div>
-                                                                                    </div>
-                                                                                </div>
-                                                                            </div>
-
-                                                                            <div>
-                                                                                <div className="mb-2.5 d-flex align-items-center justify-content-between">
-                                                                                    <h6 className="font-weight-bold text-dark mb-0 d-flex align-items-center gap-2" style={{ fontSize: '0.86rem' }}>
-                                                                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-secondary">
-                                                                                            <rect x="3" y="3" width="7" height="9" />
-                                                                                            <rect x="14" y="3" width="7" height="5" />
-                                                                                            <rect x="14" y="12" width="7" height="9" />
-                                                                                            <rect x="3" y="16" width="7" height="5" />
-                                                                                        </svg>
-                                                                                        Pipeline Status Distribution Across All Accounts
-                                                                                    </h6>
-                                                                                </div>
-                                                                                <div className="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-2.5">
-                                                                                    {Object.entries(rep.statuses || {}).map(([statusName, statusCount]) => {
-                                                                                        const percentage = rep.totalEnquiries ? Math.round((statusCount / rep.totalEnquiries) * 100) : 0;
-                                                                                        const badgeStyle = getStatusBadgeStyle(statusName);
-                                                                                        return (
-                                                                                            <div key={statusName} className="col">
-                                                                                                <div
-                                                                                                    className="p-2.5 rounded-3 border h-100 d-flex flex-column justify-content-between"
-                                                                                                    style={{ backgroundColor: statusCount > 0 ? '#ffffff' : '#f8fafc', borderColor: statusCount > 0 ? badgeStyle.border : '#e2e8f0' }}
-                                                                                                >
-                                                                                                    <div className="d-flex align-items-center justify-content-between gap-1 mb-1">
-                                                                                                        <span className="text-secondary small font-weight-medium truncate" style={{ fontSize: '0.73rem' }} title={statusName}>
-                                                                                                            {statusName}
-                                                                                                        </span>
-                                                                                                        {statusCount > 0 && (
-                                                                                                            <span className="badge rounded-pill" style={{ backgroundColor: badgeStyle.bg, color: badgeStyle.text, fontSize: '0.65rem' }}>
-                                                                                                                {percentage}%
-                                                                                                            </span>
-                                                                                                        )}
-                                                                                                    </div>
-                                                                                                    <div className="d-flex align-items-baseline gap-2">
-                                                                                                        <span className="font-weight-bold text-dark" style={{ fontSize: '1.15rem' }}>
-                                                                                                            {statusCount}
-                                                                                                        </span>
-                                                                                                        <span className="text-muted small" style={{ fontSize: '0.68rem' }}>
-                                                                                                            enquiries
-                                                                                                        </span>
-                                                                                                    </div>
-                                                                                                </div>
-                                                                                            </div>
-                                                                                        );
-                                                                                    })}
-                                                                                </div>
-                                                                            </div>
-                                                                        </div>
-                                                                    )}
+                                                                    {/* Customer-Grouped Table */}
+                                                                    <SalesRepCustomerTable
+                                                                        customers={rep.customers || []}
+                                                                        formatCurrency={formatCurrency}
+                                                                        navigate={navigate}
+                                                                    />
                                                                 </div>
                                                             </td>
                                                         </tr>
@@ -751,15 +816,24 @@ const SalesRepCustomerTable = ({ customers = [], formatCurrency, navigate }) => 
     return (
         <div className="d-flex flex-column gap-3">
             <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <div className="d-flex align-items-center gap-2">
-                    <span className="font-weight-bold text-dark" style={{ fontSize: '0.86rem' }}>
-                        Customer Accounts
-                    </span>
-                    <span className="badge bg-secondary-subtle text-secondary rounded-pill px-2.5 py-1" style={{ fontSize: '0.72rem' }}>
-                        {filteredCustomers.length} {filteredCustomers.length === 1 ? 'Account' : 'Accounts'}
-                    </span>
+                <div>
+                    <h6 className="font-weight-bold text-dark mb-1 d-flex align-items-center gap-2" style={{ fontSize: '0.9rem' }}>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-primary">
+                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                            <circle cx="9" cy="7" r="4" />
+                            <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                        </svg>
+                        Individual Customer Valuations & Enquiries
+                    </h6>
+                    <p className="text-muted mb-0 small" style={{ fontSize: '0.75rem' }}>
+                        Values shown in the table below are computed specifically for each customer account. Click "Enquiries" to expand specific RFQs.
+                    </p>
                 </div>
                 <div className="d-flex align-items-center gap-2">
+                    <span className="badge bg-secondary-subtle text-secondary rounded-pill px-2.5 py-1" style={{ fontSize: '0.72rem' }}>
+                        {filteredCustomers.length} {filteredCustomers.length === 1 ? 'Customer' : 'Customers'}
+                    </span>
                     <div className="input-group input-group-sm" style={{ width: '250px' }}>
                         <span className="input-group-text bg-light border-end-0">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -805,12 +879,12 @@ const SalesRepCustomerTable = ({ customers = [], formatCurrency, navigate }) => 
                             <th className="py-2.5 text-secondary font-weight-semibold" style={{ minWidth: '170px' }}>Customer Name</th>
                             <th className="py-2.5 text-secondary font-weight-semibold text-center" style={{ width: '85px' }}>Total RFQs</th>
                             <th className="py-2.5 text-secondary font-weight-semibold" style={{ minWidth: '220px' }}>Status Breakdown</th>
-                            <th className="py-2.5 text-primary font-weight-semibold text-end" style={{ minWidth: '105px' }}>Quoted Value</th>
-                            <th className="py-2.5 font-weight-semibold text-end" style={{ minWidth: '105px', color: '#7c3aed' }}>Budgetary Value</th>
+                            <th className="py-2.5 text-primary font-weight-semibold text-end" style={{ minWidth: '110px' }}>Quoted Value</th>
+                            <th className="py-2.5 font-weight-semibold text-end" style={{ minWidth: '110px', color: '#7c3aed' }}>Budgetary Value</th>
                             <th className="py-2.5 text-success font-weight-semibold text-end" style={{ minWidth: '100px' }}>PO Value</th>
                             <th className="py-2.5 text-danger font-weight-semibold text-end" style={{ minWidth: '100px' }}>Lost Value</th>
-                            <th className="py-2.5 text-warning font-weight-semibold text-end" style={{ minWidth: '105px' }}>Open - L1 Value</th>
-                            <th className="pe-3 py-2.5 text-secondary font-weight-semibold text-end" style={{ width: '130px' }}>RFQs Detail</th>
+                            <th className="py-2.5 text-warning font-weight-semibold text-end" style={{ minWidth: '110px' }}>Open - L1 Value</th>
+                            <th className="pe-3 py-2.5 text-secondary font-weight-semibold text-end" style={{ width: '130px' }}>Customer RFQs</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -896,7 +970,7 @@ const SalesRepCustomerTable = ({ customers = [], formatCurrency, navigate }) => 
                                                     className={`btn btn-sm ${isCustExpanded ? 'btn-primary text-white shadow-xs' : 'btn-outline-secondary'} rounded-pill px-2.5 py-1 d-inline-flex align-items-center gap-1`}
                                                     style={{ fontSize: '0.72rem', fontWeight: '600', whiteSpace: 'nowrap' }}
                                                     onClick={() => toggleCustomerEnquiries(c.customerId)}
-                                                    title={isCustExpanded ? 'Hide Enquiries' : 'View enquiries for this customer'}
+                                                    title={isCustExpanded ? 'Hide Customer Details' : 'View customer valuation details and RFQs'}
                                                 >
                                                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                                                         <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
@@ -914,13 +988,13 @@ const SalesRepCustomerTable = ({ customers = [], formatCurrency, navigate }) => 
                                             <tr style={{ backgroundColor: '#f8fafc' }}>
                                                 <td colSpan="10" className="p-3">
                                                     <div className="bg-white p-3 rounded-3 border shadow-xs">
-                                                        <div className="d-flex justify-content-between align-items-center mb-2.5 flex-wrap gap-2">
+                                                        <div className="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                                                             <div className="d-flex align-items-center gap-2">
-                                                                <span className="badge bg-primary-subtle text-primary font-weight-bold px-2.5 py-1" style={{ fontSize: '0.74rem' }}>
+                                                                <span className="badge bg-primary-subtle text-primary font-weight-bold px-2.5 py-1" style={{ fontSize: '0.76rem' }}>
                                                                     {c.customerName}
                                                                 </span>
                                                                 <span className="text-secondary small font-weight-medium" style={{ fontSize: '0.76rem' }}>
-                                                                    Showing {c.enquiries?.length || 0} Individual Enquiries
+                                                                    Specific Valuations & Enquiries for this Customer
                                                                 </span>
                                                             </div>
                                                             {navigate && (
@@ -937,6 +1011,49 @@ const SalesRepCustomerTable = ({ customers = [], formatCurrency, navigate }) => 
                                                                     </svg>
                                                                 </button>
                                                             )}
+                                                        </div>
+
+                                                        <div className="row row-cols-2 row-cols-sm-3 row-cols-md-5 g-2 mb-3">
+                                                            <div className="col">
+                                                                <div className="p-2.5 rounded border" style={{ backgroundColor: '#eff6ff', borderColor: '#dbeafe' }}>
+                                                                    <div className="text-secondary small" style={{ fontSize: '0.68rem' }}>Quoted Value</div>
+                                                                    <div className="font-weight-bold text-primary" style={{ fontSize: '0.92rem' }}>
+                                                                        {formatCurrency(c.values?.quoted)}
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                            <div className="col">
+                                                                <div className="p-2.5 rounded border" style={{ backgroundColor: '#f5f3ff', borderColor: '#ede9fe' }}>
+                                                                    <div className="text-secondary small" style={{ fontSize: '0.68rem' }}>Budgetary Value</div>
+                                                                    <div className="font-weight-bold" style={{ fontSize: '0.92rem', color: '#7c3aed' }}>
+                                                                        {formatCurrency(c.values?.budgetary)}
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                            <div className="col">
+                                                                <div className="p-2.5 rounded border" style={{ backgroundColor: '#ecfdf5', borderColor: '#d1fae5' }}>
+                                                                    <div className="text-secondary small" style={{ fontSize: '0.68rem' }}>PO Value (Won)</div>
+                                                                    <div className="font-weight-bold text-success" style={{ fontSize: '0.92rem' }}>
+                                                                        {formatCurrency(c.values?.po)}
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                            <div className="col">
+                                                                <div className="p-2.5 rounded border" style={{ backgroundColor: '#fff1f2', borderColor: '#ffe4e6' }}>
+                                                                    <div className="text-secondary small" style={{ fontSize: '0.68rem' }}>Lost Value</div>
+                                                                    <div className="font-weight-bold text-danger" style={{ fontSize: '0.92rem' }}>
+                                                                        {formatCurrency(c.values?.lost)}
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                            <div className="col">
+                                                                <div className="p-2.5 rounded border" style={{ backgroundColor: '#fffbeb', borderColor: '#fef3c7' }}>
+                                                                    <div className="text-secondary small" style={{ fontSize: '0.68rem' }}>Open - L1 Value</div>
+                                                                    <div className="font-weight-bold text-warning" style={{ fontSize: '0.92rem' }}>
+                                                                        {formatCurrency(c.values?.openL1)}
+                                                                    </div>
+                                                                </div>
+                                                            </div>
                                                         </div>
 
                                                         {!c.enquiries || c.enquiries.length === 0 ? (
@@ -1073,6 +1190,11 @@ const SalesRepCustomerTable = ({ customers = [], formatCurrency, navigate }) => 
             )}
         </div>
     );
+};
+
+const calcPercent = (part, total) => {
+    if (!total || !part) return 0;
+    return Math.round((part / total) * 100);
 };
 
 const roundPercent = (part, total) => {
