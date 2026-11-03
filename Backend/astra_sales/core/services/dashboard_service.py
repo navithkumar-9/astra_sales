@@ -143,6 +143,11 @@ class DashboardService:
             'holdCount': 0,
             'quoteSubmittedCount': 0,
             'pendingCount': 0,
+            'totalQuotedValue': 0,
+            'totalBudgetaryValue': 0,
+            'totalPoValue': 0,
+            'totalLostValue': 0,
+            'totalOpenL1Value': 0,
         }
 
         for rep in reps:
@@ -175,6 +180,11 @@ class DashboardService:
             totals['holdCount'] += hold_count
             totals['quoteSubmittedCount'] += quote_submitted_count
             totals['pendingCount'] += pending_count
+            totals['totalQuotedValue'] += float(values.get('total_quote_value') or 0)
+            totals['totalBudgetaryValue'] += float(values.get('total_budgetary_value') or 0)
+            totals['totalPoValue'] += float(values.get('total_po_value') or 0)
+            totals['totalLostValue'] += float(values.get('total_lost_value') or 0)
+            totals['totalOpenL1Value'] += float(values.get('total_open_l1_value') or 0)
 
             rows.append({
                 'id': rep.id,
@@ -200,6 +210,12 @@ class DashboardService:
                 },
                 'customers': customers_by_rep.get(rep.id, []),
             })
+
+        totals['totalQuotedValue'] = round(totals['totalQuotedValue'], 2)
+        totals['totalBudgetaryValue'] = round(totals['totalBudgetaryValue'], 2)
+        totals['totalPoValue'] = round(totals['totalPoValue'], 2)
+        totals['totalLostValue'] = round(totals['totalLostValue'], 2)
+        totals['totalOpenL1Value'] = round(totals['totalOpenL1Value'], 2)
 
         return {
             'summary': totals,
