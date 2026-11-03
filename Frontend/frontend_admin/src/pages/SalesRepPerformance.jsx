@@ -4,6 +4,16 @@ import API from '../api/axios';
 import { useToast } from '../context/ToastContext';
 import { getCurrentFinancialYear } from '../utils/financialYear';
 
+const calcPercent = (part, total) => {
+    if (!total || !part) return 0;
+    return Math.round((part / total) * 100);
+};
+
+const roundPercent = (part, total) => {
+    if (!total) return 0;
+    return Math.round((part / total) * 100);
+};
+
 const SalesRepPerformance = () => {
     const navigate = useNavigate();
     const { showToast } = useToast();
@@ -1414,14 +1424,5 @@ const SalesRepCustomerTable = ({ customers = [], formatCurrency, navigate }) => 
     );
 };
 
-const calcPercent = (part, total) => {
-    if (!total || !part) return 0;
-    return Math.round((part / total) * 100);
-};
-
-const roundPercent = (part, total) => {
-    if (!total) return 0;
-    return Math.round((part / total) * 100);
-};
 
 export default SalesRepPerformance;

@@ -214,9 +214,9 @@ const EditEnggModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, view
                                     <div className="enq-time-block shadow-sm border-0" style={{ background: 'linear-gradient(to right, #84d9d2, #07cdae)', color: '#fff', padding: '1.25rem' }}>
                                         <div className="enq-time-block-label" style={{ opacity: 0.85 }}>RFQ Date</div>
                                         <div className="enq-time-block-value">
-                                            {new Date(enq.rfq_date).toLocaleDateString(undefined, {
+                                            {enq.rfq_date ? new Date(enq.rfq_date).toLocaleDateString(undefined, {
                                                 month: 'short', day: 'numeric', year: '2-digit'
-                                            })}
+                                            }) : '-'}
                                         </div>
                                     </div>
                                 </div>
@@ -224,9 +224,9 @@ const EditEnggModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, view
                                     <div className="enq-time-block shadow-sm border-0" style={{ background: 'linear-gradient(to right, #ffbf96, #fe7096)', color: '#fff', padding: '1.25rem' }}>
                                         <div className="enq-time-block-label" style={{ opacity: 0.85 }}>RFQ Due Date</div>
                                         <div className="enq-time-block-value" style={{ fontSize: '0.9rem' }}>
-                                            {new Date(enq.rfq_due_date).toLocaleDateString(undefined, {
+                                            {enq.rfq_due_date ? `${new Date(enq.rfq_due_date).toLocaleDateString(undefined, {
                                                 month: 'short', day: 'numeric', year: '2-digit'
-                                            })}, {enq.rfq_due_time?.substring(0, 5) || ''}
+                                            })}${enq.rfq_due_time ? `, ${enq.rfq_due_time.substring(0, 5)}` : ''}` : '-'}
                                         </div>
                                     </div>
                                 </div>

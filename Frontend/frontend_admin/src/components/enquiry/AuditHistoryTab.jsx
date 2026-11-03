@@ -32,9 +32,9 @@ const AuditHistoryTab = ({ auditLogs }) => {
                         {auditLogs.map((log) => (
                             <tr key={log.id}>
                                 <td className="ps-3 py-2 text-muted small">
-                                    {new Date(log.created_at).toLocaleString(undefined, {
+                                    {log.created_at ? new Date(log.created_at).toLocaleString(undefined, {
                                         month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit'
-                                    })}
+                                    }) : '-'}
                                 </td>
                                 <td className="py-2 font-weight-medium">
                                     {log.user ? (log.user.name || log.user.username) : 'System'}

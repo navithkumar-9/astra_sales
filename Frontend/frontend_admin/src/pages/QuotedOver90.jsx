@@ -363,7 +363,7 @@ const QuotedOver90 = () => {
                                 </td>
                                 <td className="py-3 align-middle text-secondary font-weight-medium">{enq.project_name || 'N/A'}</td>
                                 <td className="py-3 align-middle text-dark font-weight-bold">
-                                    {enq.quote_value ? `₹${parseFloat(enq.quote_value).toLocaleString('en-IN')}` : 'N/A'}
+                                    {enq.quote_value && !isNaN(Number(enq.quote_value)) ? `₹${parseFloat(enq.quote_value).toLocaleString('en-IN')}` : 'N/A'}
                                 </td>
                                 <td className="py-3 align-middle text-secondary">
                                     {enq.sales_rep?.username || 'N/A'}

@@ -397,11 +397,11 @@ const TeamList = () => {
                                                 </span>
                                             </td>
                                             <td className="text-muted align-middle">
-                                                {new Date(member.date_joined).toLocaleDateString(undefined, {
+                                                {member.date_joined ? new Date(member.date_joined).toLocaleDateString(undefined, {
                                                     year: 'numeric',
                                                     month: 'short',
                                                     day: 'numeric'
-                                                })}
+                                                }) : '-'}
                                             </td>
                                             <td className="align-middle">
                                                 {allowedToManage ? (

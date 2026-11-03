@@ -146,9 +146,9 @@ const ActivityFeedTab = ({ enq, onSuccess }) => {
                                         </div>
                                         <div className="d-flex align-items-center gap-2">
                                             <div className="text-muted small mr-2">
-                                                {new Date(activity.created_at).toLocaleString(undefined, {
+                                                {activity.created_at ? new Date(activity.created_at).toLocaleString(undefined, {
                                                     month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
-                                                })}
+                                                }) : '-'}
                                             </div>
                                             {canModify(activity) && editingId !== activity.id && (
                                                 <div className="d-flex gap-1">

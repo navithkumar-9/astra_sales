@@ -261,11 +261,11 @@ const Settings = () => {
                                                 </div>
                                             </td>
                                             <td className="text-muted align-middle">
-                                                {new Date(item.created_at).toLocaleDateString(undefined, {
+                                                {item.created_at ? new Date(item.created_at).toLocaleDateString(undefined, {
                                                     year: 'numeric',
                                                     month: 'short',
                                                     day: 'numeric'
-                                                })}
+                                                }) : '-'}
                                             </td>
                                             {canManage && (
                                                 <td className="text-end align-middle">
