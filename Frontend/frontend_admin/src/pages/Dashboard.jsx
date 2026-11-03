@@ -201,7 +201,8 @@ const Dashboard = () => {
                 showToast('A report was recently sent. Please wait before trying again.', 'warning');
                 setMailCooldown(30);
             } else {
-                showToast('Failed to dispatch email report.', 'error');
+                const errorMsg = err.response?.data?.error || err.response?.data?.message || 'Failed to dispatch email report.';
+                showToast(errorMsg, 'error');
             }
             console.error(err);
         } finally {

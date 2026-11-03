@@ -1,7 +1,7 @@
 from .sla_tasks import check_sla_violations
 from .cache_tasks import refresh_all_caches, refresh_dashboard_cache, refresh_enquiries_cache
 from .export_tasks import run_export_task
-from .mail_tasks import send_mail_all_task
+from .mail_tasks import send_mail_all_task, execute_send_mail_all_task
 
 __all__ = [
     'check_sla_violations',
@@ -9,7 +9,8 @@ __all__ = [
     'refresh_dashboard_cache',
     'refresh_enquiries_cache',
     'run_export_task',
-    'send_mail_all_task'
+    'send_mail_all_task',
+    'execute_send_mail_all_task',
 ]
 
 

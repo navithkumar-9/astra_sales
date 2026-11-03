@@ -1,13 +1,15 @@
 import logging
 import os
 from typing import List, Optional
-from celery import shared_task
 from smtplib import SMTPException
+from celery import shared_task
+from django.utils import timezone
+from django.db import close_old_connections
+from django.core.cache import cache
 
 from core.services.email_service import EmailService
 from core.services.campaign_service import CampaignService
 from core.services.report_service import ReportService
-from django.utils import timezone
 from core.models.email_log import EmailLog
 from core.models.email_campaign import EmailCampaign
 from core.models.user import User
@@ -130,25 +132,9 @@ def dispatch_campaign_task(self, campaign_id: int):
         raise
 
 
-@shared_task(
-    name="core.tasks.mail_tasks.send_mail_all_task",
-    bind=True,
-    autoretry_for=(ConnectionError, OSError, TimeoutError),
-    retry_backoff=30,
-    retry_backoff_max=300,
-    retry_jitter=True,
-    max_retries=3,
-    soft_time_limit=600,
-    time_limit=660,
-    acks_late=True,
-    reject_on_worker_lost=True,
-)
-def send_mail_all_task(self=None, triggered_by_id=None, financial_year=None):
-    """
-    Production-hardened Celery task to send CRM pipeline report
-    to all registered email addresses and the triggering user.
-    Supports filtering summary and open RFQs by financial year.
-    """
+def execute_send_mail_all_task(triggered_by_id=None, financial_year=None):
+    close_old_connections()
+    campaign = None
     try:
         batch_id = EmailService.generate_batch_id()
         logger.info(f"Starting mail report task. batch_id={batch_id} financial_year={financial_year}")
@@ -166,6 +152,10 @@ def send_mail_all_task(self=None, triggered_by_id=None, financial_year=None):
 
         if not recipients:
             logger.info("No registered email addresses found.")
+            try:
+                cache.delete(MAIL_COOLDOWN_CACHE_KEY)
+            except Exception:
+                pass
             return "No recipients found."
 
         report_path = None
@@ -175,7 +165,7 @@ def send_mail_all_task(self=None, triggered_by_id=None, financial_year=None):
             if report_path:
                 attachments.append(report_path)
             logger.info(f"Successfully generated RFQ report: {report_path}")
-        except Exception as e:
+        except Exception:
             logger.exception("Failed to generate RFQ report attachment. Dispatching email summary without attachment.")
 
         fy_suffix = f" (FY {financial_year})" if financial_year and str(financial_year).lower() != "all" else ""
@@ -198,4 +188,35 @@ def send_mail_all_task(self=None, triggered_by_id=None, financial_year=None):
 
     except Exception:
         logger.exception("Error executing send_mail_all_task")
+        if campaign and getattr(campaign, "id", None):
+            try:
+                EmailCampaign.objects.filter(pk=campaign.id).update(
+                    status=EmailCampaign.Status.FAILED,
+                    updated_at=timezone.now(),
+                )
+            except Exception:
+                pass
+        try:
+            cache.delete(MAIL_COOLDOWN_CACHE_KEY)
+        except Exception:
+            pass
         raise
+    finally:
+        close_old_connections()
+
+
+@shared_task(
+    name="core.tasks.mail_tasks.send_mail_all_task",
+    bind=True,
+    autoretry_for=(ConnectionError, OSError, TimeoutError),
+    retry_backoff=30,
+    retry_backoff_max=300,
+    retry_jitter=True,
+    max_retries=3,
+    soft_time_limit=600,
+    time_limit=660,
+    acks_late=True,
+    reject_on_worker_lost=True,
+)
+def send_mail_all_task(self=None, triggered_by_id=None, financial_year=None):
+    return execute_send_mail_all_task(triggered_by_id=triggered_by_id, financial_year=financial_year)

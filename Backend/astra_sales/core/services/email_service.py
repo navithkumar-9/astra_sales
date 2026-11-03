@@ -311,6 +311,14 @@ class EmailService:
                     log.retry_count += 1
                     failed_count += 1
                     logger.warning(f"Batch email send failure for {log.recipient_email} (transient={is_transient}): {e}")
+                    try:
+                        connection.close()
+                    except Exception:
+                        pass
+                    try:
+                        connection.open()
+                    except Exception:
+                        pass
 
                 logs_to_update.append(log)
 

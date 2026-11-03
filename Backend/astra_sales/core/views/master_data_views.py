@@ -32,6 +32,7 @@ from core.services.enquiry_service import refresh_enquiry_caches_after_commit
 from core.services.financial_year_service import FinancialYearService
 from core.tasks.mail_tasks import (
     send_mail_all_task,
+    execute_send_mail_all_task,
     MAIL_COOLDOWN_CACHE_KEY,
     MAIL_COOLDOWN_SECONDS,
 )
@@ -165,7 +166,7 @@ class MailViewSet(BaseModelViewSet):
             send_mail_all_task.delay(triggered_by_id=request.user.id, financial_year=financial_year)
         else:
             threading.Thread(
-                target=send_mail_all_task,
+                target=execute_send_mail_all_task,
                 kwargs={"triggered_by_id": request.user.id, "financial_year": financial_year},
                 daemon=False,
             ).start()
