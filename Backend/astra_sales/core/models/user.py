@@ -61,6 +61,7 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
     class Meta:
         indexes = [
             models.Index(fields=['role', '-date_joined'], name='user_role_joined_idx'),
+            models.Index(fields=['role', 'is_active'], name='user_role_active_idx'),
         ]
 
     @property

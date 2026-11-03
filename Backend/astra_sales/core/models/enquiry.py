@@ -88,6 +88,10 @@ class Enquiry(TimeStampedModel):
             models.Index(fields=['sales_rep', 'rfq_date'], name='enq_rep_date_idx'),
             models.Index(fields=['status', 'customer', 'rfq_date'], name='enq_stat_cust_date_idx'),
             models.Index(fields=['status', 'rfq_due_date'], name='enq_stat_duedate_idx'),
+            models.Index(fields=['status', 'rfq_date'], name='enq_status_rfq_date_idx'),
+            models.Index(fields=['sales_rep', '-created_at'], name='enq_salesrep_created_idx'),
+            models.Index(fields=['status', 'quote_date'], name='enq_stat_quote_date_idx'),
+            models.Index(fields=['customer', '-created_at'], name='enq_cust_created_idx'),
         ]
         constraints = [
             models.CheckConstraint(condition=models.Q(quote_value__gte=0), name='check_quote_value_non_negative'),
@@ -175,7 +179,7 @@ class Enquiry(TimeStampedModel):
 
 class EnquiryFGDetail(models.Model):
     enquiry = models.ForeignKey(Enquiry, on_delete=models.CASCADE, related_name='fg_details')
-    fg_part_no = models.CharField(max_length=100)
+    fg_part_no = models.CharField(max_length=100, db_index=True)
     description = models.TextField(blank=True, default='')
     qty = models.IntegerField()
     transcon_value = models.DecimalField(max_digits=15, decimal_places=2, blank=True, null=True)

@@ -131,7 +131,6 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
 
     const fetchMasterData = async () => {
         try {
-            masterDataService.invalidate();
             const [salesRes, custRes, sbuRes, divRes, rfqRes] = await Promise.all([
                 userService.getSalesReps(),
                 masterDataService.getCustomers({ all: 'true' }),

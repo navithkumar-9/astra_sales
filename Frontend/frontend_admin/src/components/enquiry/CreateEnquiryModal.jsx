@@ -67,7 +67,6 @@ const CreateEnquiryModal = ({ show, onClose, onSuccess }) => {
 
     const fetchDropdowns = async () => {
         try {
-            masterDataService.invalidate();
             const [custRes, sbuRes, divRes, rfqRes, fgRes, salesRes] = await Promise.all([
                 masterDataService.getCustomers({ all: 'true' }),
                 masterDataService.getSBUs({ all: 'true' }),

@@ -96,7 +96,6 @@ const PendingSales = () => {
 
     const fetchMasterData = async () => {
         try {
-            masterDataService.invalidate();
             const [salesRes, custRes, sbuRes, divRes] = await Promise.all([
                 userService.getSalesReps(),
                 masterDataService.getCustomers({ all: 'true' }),

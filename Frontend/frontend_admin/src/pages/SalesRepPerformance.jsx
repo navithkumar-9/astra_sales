@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import API from '../api/axios';
 import { useToast } from '../context/ToastContext';
@@ -86,13 +86,15 @@ const SalesRepPerformance = () => {
         }).format(Number.isFinite(num) ? num : 0);
     };
 
-    const filteredResults = performanceData.results.filter(rep => {
+    const filteredResults = useMemo(() => {
         const query = searchQuery.toLowerCase();
-        return (
-            rep.name.toLowerCase().includes(query) ||
-            rep.username.toLowerCase().includes(query)
-        );
-    });
+        return (performanceData.results || []).filter(rep => {
+            return (
+                (rep.name || '').toLowerCase().includes(query) ||
+                (rep.username || '').toLowerCase().includes(query)
+            );
+        });
+    }, [performanceData.results, searchQuery]);
 
     const getWinRateColor = (rate) => {
         if (rate >= 70) return '#10b981';
@@ -307,7 +309,6 @@ const SalesRepPerformance = () => {
                 </div>
             )}
 
-            {/* Overall Representative Valuation Summary (Main Page Header Summary) */}
             <div className="card border shadow-sm mb-4 rounded-3 overflow-hidden" style={{ backgroundColor: '#ffffff', borderColor: '#e2e8f0' }}>
                 <div className="card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <div className="d-flex align-items-center gap-2.5">
@@ -1004,24 +1005,31 @@ const SalesRepCustomerTable = ({ customers = [], formatCurrency, navigate }) => 
     const [expandedCustomer, setExpandedCustomer] = useState(null);
     const pageSize = 8;
 
-    const filteredCustomers = customers.filter(c =>
-        (c.customerName || '').toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    const filteredCustomers = useMemo(() => {
+        const query = searchTerm.toLowerCase();
+        return customers.filter(c =>
+            (c.customerName || '').toLowerCase().includes(query)
+        );
+    }, [customers, searchTerm]);
 
     const totalPages = Math.max(1, Math.ceil(filteredCustomers.length / pageSize));
     const activePage = Math.min(currentPage, totalPages);
     const startIndex = (activePage - 1) * pageSize;
-    const paginatedCustomers = filteredCustomers.slice(startIndex, startIndex + pageSize);
+    const paginatedCustomers = useMemo(() => {
+        return filteredCustomers.slice(startIndex, startIndex + pageSize);
+    }, [filteredCustomers, startIndex, pageSize]);
 
-    const totals = filteredCustomers.reduce((acc, c) => {
-        acc.enquiries += (c.totalEnquiries || 0);
-        acc.quoted += (c.values?.quoted || 0);
-        acc.budgetary += (c.values?.budgetary || 0);
-        acc.po += (c.values?.po || 0);
-        acc.lost += (c.values?.lost || 0);
-        acc.openL1 += (c.values?.openL1 || 0);
-        return acc;
-    }, { enquiries: 0, quoted: 0, budgetary: 0, po: 0, lost: 0, openL1: 0 });
+    const totals = useMemo(() => {
+        return filteredCustomers.reduce((acc, c) => {
+            acc.enquiries += (c.totalEnquiries || 0);
+            acc.quoted += (c.values?.quoted || 0);
+            acc.budgetary += (c.values?.budgetary || 0);
+            acc.po += (c.values?.po || 0);
+            acc.lost += (c.values?.lost || 0);
+            acc.openL1 += (c.values?.openL1 || 0);
+            return acc;
+        }, { enquiries: 0, quoted: 0, budgetary: 0, po: 0, lost: 0, openL1: 0 });
+    }, [filteredCustomers]);
 
     const toggleCustomerEnquiries = (custId) => {
         setExpandedCustomer(prev => prev === custId ? null : custId);

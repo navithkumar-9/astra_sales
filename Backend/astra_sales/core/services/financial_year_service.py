@@ -2,7 +2,7 @@ from datetime import date
 from django.utils import timezone
 from django.db.models import Min, Max
 from core.models.enquiry import Enquiry
-
+from core.services.cache_service import CacheService
 
 class FinancialYearService:
 
@@ -51,6 +51,10 @@ class FinancialYearService:
 
     @classmethod
     def get_available_financial_years(cls):
+        cached = CacheService.get_available_financial_years()
+        if cached is not None:
+            return cached
+
         current_fy = cls.get_current_fy_code()
 
         date_bounds = Enquiry.objects.aggregate(
@@ -87,6 +91,7 @@ class FinancialYearService:
                 "end_date": f"{sy + 1}-03-31",
             })
 
+        CacheService.set_available_financial_years(fy_list)
         return fy_list
 
     @classmethod

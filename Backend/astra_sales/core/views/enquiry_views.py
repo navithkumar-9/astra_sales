@@ -176,8 +176,9 @@ class EnquiryViewSet(BaseModelViewSet):
             queryset = queryset.filter(
                 status="Quote Submitted", quote_date__lte=date_90_days_ago
             )
-
-        return queryset.distinct()
+        if params.get("search") or params.get("fg_part_no"):
+            return queryset.distinct()
+        return queryset
 
     def get_serializer_class(self):
         if self.action == "list":
@@ -230,17 +231,22 @@ class EnquiryViewSet(BaseModelViewSet):
 
     @action(detail=False, methods=["get"], url_path="counts")
     def counts(self, request):
-        qs = Enquiry.objects.all()
-        if request.user.role == RoleChoices.SALES_REP:
-            qs = qs.filter(sales_rep=request.user)
-
         params = getattr(request, 'query_params', getattr(request, 'GET', {}))
         fy = params.get("financial_year", "").strip()
         if not fy and params.get("all_years", "").strip().lower() != "true":
             fy = FinancialYearService.get_current_fy_code()
+        fy_key = fy.strip() if fy and fy.lower() != "all" else "all"
 
-        if fy and fy.lower() != "all":
-            qs = FinancialYearService.apply_fy_filter(qs, fy)
+        cached_data = CacheService.get_enquiry_counts(fy_key, user=request.user)
+        if cached_data is not None:
+            return success_response(data=cached_data, message="Enquiry counts retrieved successfully.")
+
+        qs = Enquiry.objects.all()
+        if request.user.role == RoleChoices.SALES_REP:
+            qs = qs.filter(sales_rep=request.user)
+
+        if fy_key != "all":
+            qs = FinancialYearService.apply_fy_filter(qs, fy_key)
 
         budgetary_statuses = [
             'Quote Submitted', 'Open - L1', 'Won', 'Lost', 
@@ -267,4 +273,5 @@ class EnquiryViewSet(BaseModelViewSet):
             "quoteSubmittedCount": counts["quote_submitted"],
             "budgetaryQuoteCount": counts["budgetary"],
         }
+        CacheService.set_enquiry_counts(data, fy_key, user=request.user)
         return success_response(data=data, message="Enquiry counts retrieved successfully.")

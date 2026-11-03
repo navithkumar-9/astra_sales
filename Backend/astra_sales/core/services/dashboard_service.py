@@ -31,12 +31,13 @@ class DashboardService:
         elif financial_year == 'current':
             financial_year = FinancialYearService.get_current_fy_code()
 
-        base_enquiries = Enquiry.objects.filter(sales_rep__role=RoleChoices.SALES_REP)
         reps = User.objects.filter(role=RoleChoices.SALES_REP).order_by('name', 'username')
 
         if user and getattr(user, 'is_authenticated', False) and getattr(user, 'role', '') == RoleChoices.SALES_REP:
-            base_enquiries = base_enquiries.filter(sales_rep=user)
             reps = reps.filter(id=user.id)
+
+        rep_ids = list(reps.values_list('id', flat=True))
+        base_enquiries = Enquiry.objects.filter(sales_rep_id__in=rep_ids)
 
         if financial_year and financial_year.lower() != 'all':
             base_enquiries = FinancialYearService.apply_fy_filter(base_enquiries, financial_year)
