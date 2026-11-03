@@ -77,12 +77,13 @@ const SalesRepPerformance = () => {
     };
 
     const formatCurrency = (value) => {
+        const num = Number(value);
         return new Intl.NumberFormat('en-IN', {
             style: 'currency',
             currency: 'INR',
             minimumFractionDigits: 0,
             maximumFractionDigits: 0
-        }).format(value);
+        }).format(Number.isFinite(num) ? num : 0);
     };
 
     const filteredResults = performanceData.results.filter(rep => {
@@ -1109,7 +1110,7 @@ const SalesRepCustomerTable = ({ customers = [], formatCurrency, navigate }) => 
                             </tr>
                         ) : (
                             paginatedCustomers.map((c, idx) => {
-                                const activeStatuses = Object.entries(c.statuses || {}).filter(([_, count]) => count > 0);
+                                const activeStatuses = Object.entries(c.statuses || {}).filter(([, count]) => count > 0);
                                 const isCustExpanded = expandedCustomer === c.customerId;
 
                                 return (

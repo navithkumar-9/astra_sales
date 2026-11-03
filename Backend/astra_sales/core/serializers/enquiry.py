@@ -98,6 +98,9 @@ class EnquirySerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at',
         ]
+        extra_kwargs = {
+            'project_number': {'required': False},
+        }
 
     def validate(self, data):
         today = timezone.now().date()

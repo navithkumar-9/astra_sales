@@ -132,7 +132,7 @@ class ProductionHardeningTestCase(TestCase):
                 return 1
 
         mock_redis = MockAtomicRedis()
-        with patch('django_redis.get_redis_connection', return_value=mock_redis):
+        with patch('core.services.enquiry_service.get_redis_connection', return_value=mock_redis):
             with ThreadPoolExecutor(max_workers=20) as executor:
                 results = list(executor.map(
                     lambda _: EnquiryService.generate_next_project_number(),

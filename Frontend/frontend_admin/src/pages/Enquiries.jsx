@@ -195,19 +195,6 @@ const Enquiries = () => {
         }
     };
 
-    const getStatusClass = (status) => {
-        switch (status?.toLowerCase()) {
-            case 'completed':
-                return 'bg-success-subtle text-success';
-            case 'rejected':
-                return 'bg-danger-subtle text-danger';
-            case 'pending':
-                return 'bg-warning-subtle text-warning';
-            default:
-                return 'bg-primary-subtle text-primary';
-        }
-    };
-
     return (
         <div className="page container-fluid px-4 py-4">
             <div className="page-header d-flex justify-content-between align-items-center mb-4">

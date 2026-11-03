@@ -61,9 +61,9 @@ class DashboardService:
                 .annotate(
                     total_quote_value=Sum('quote_value'),
                     total_budgetary_value=Sum('quote_value', filter=budgetary_q),
-                    total_po_value=Sum('po_value'),
-                    total_open_l1_value=Sum('open_l1_value'),
-                    total_lost_value=Sum('lost_value'),
+                    total_po_value=Sum('po_value', filter=Q(status='Won')),
+                    total_open_l1_value=Sum('open_l1_value', filter=Q(status='Open - L1')),
+                    total_lost_value=Sum('lost_value', filter=Q(status='Lost')),
                 )
             )
         }
@@ -85,9 +85,9 @@ class DashboardService:
                 total_enquiries=Count('id'),
                 total_quote_value=Sum('quote_value'),
                 total_budgetary_value=Sum('quote_value', filter=budgetary_q),
-                total_po_value=Sum('po_value'),
-                total_lost_value=Sum('lost_value'),
-                total_open_l1_value=Sum('open_l1_value'),
+                total_po_value=Sum('po_value', filter=Q(status='Won')),
+                total_lost_value=Sum('lost_value', filter=Q(status='Lost')),
+                total_open_l1_value=Sum('open_l1_value', filter=Q(status='Open - L1')),
             )
             .order_by('customer__name')
         )
