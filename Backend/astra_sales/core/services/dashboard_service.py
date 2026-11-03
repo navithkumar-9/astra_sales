@@ -26,8 +26,6 @@ class DashboardService:
 
     @staticmethod
     def calculate_sales_rep_performance(financial_year=None, user=None):
-        """Return per-sales-rep enquiry counts and status distribution."""
-
         if financial_year is None or financial_year == '' or financial_year.lower() == 'all':
             financial_year = 'all'
         elif financial_year == 'current':
@@ -42,6 +40,10 @@ class DashboardService:
 
         if financial_year and financial_year.lower() != 'all':
             base_enquiries = FinancialYearService.apply_fy_filter(base_enquiries, financial_year)
+
+        budgetary_statuses = ['Quote Submitted', 'Open - L1', 'Won', 'Lost', 'Regretted', 'Quote Regretted', 'Budgetary Quote']
+        budgetary_q = Q(rfq_type__name__icontains='Budget', status__in=budgetary_statuses) | Q(status='Budgetary Quote')
+
         status_rows = (
             base_enquiries
             .values('sales_rep_id', 'status')
@@ -58,12 +60,60 @@ class DashboardService:
                 .values('sales_rep_id')
                 .annotate(
                     total_quote_value=Sum('quote_value'),
+                    total_budgetary_value=Sum('quote_value', filter=budgetary_q),
                     total_po_value=Sum('po_value'),
                     total_open_l1_value=Sum('open_l1_value'),
                     total_lost_value=Sum('lost_value'),
                 )
             )
         }
+
+        cust_status_rows = (
+            base_enquiries
+            .values('sales_rep_id', 'customer_id', 'status')
+            .annotate(count=Count('id'))
+        )
+        cust_status_by_rep_cust = {}
+        for row in cust_status_rows:
+            key = (row['sales_rep_id'], row['customer_id'])
+            cust_status_by_rep_cust.setdefault(key, {})[row['status']] = row['count']
+
+        cust_value_rows = (
+            base_enquiries
+            .values('sales_rep_id', 'customer_id', 'customer__name')
+            .annotate(
+                total_enquiries=Count('id'),
+                total_quote_value=Sum('quote_value'),
+                total_budgetary_value=Sum('quote_value', filter=budgetary_q),
+                total_po_value=Sum('po_value'),
+                total_lost_value=Sum('lost_value'),
+                total_open_l1_value=Sum('open_l1_value'),
+            )
+            .order_by('customer__name')
+        )
+        customers_by_rep = {}
+        for row in cust_value_rows:
+            rep_id = row['sales_rep_id']
+            cust_id = row['customer_id']
+            key = (rep_id, cust_id)
+            c_statuses = {
+                status: cust_status_by_rep_cust.get(key, {}).get(status, 0)
+                for status in DashboardService.SALES_REP_TRACKED_STATUSES
+            }
+            c_data = {
+                'customerId': cust_id,
+                'customerName': row['customer__name'] or f"Customer #{cust_id}",
+                'totalEnquiries': row['total_enquiries'],
+                'statuses': c_statuses,
+                'values': {
+                    'quoted': row['total_quote_value'] or 0,
+                    'budgetary': row['total_budgetary_value'] or 0,
+                    'po': row['total_po_value'] or 0,
+                    'lost': row['total_lost_value'] or 0,
+                    'openL1': row['total_open_l1_value'] or 0,
+                },
+            }
+            customers_by_rep.setdefault(rep_id, []).append(c_data)
 
         rows = []
         totals = {
@@ -125,10 +175,12 @@ class DashboardService:
                 'statuses': statuses,
                 'values': {
                     'quoted': values.get('total_quote_value') or 0,
+                    'budgetary': values.get('total_budgetary_value') or 0,
                     'po': values.get('total_po_value') or 0,
                     'openL1': values.get('total_open_l1_value') or 0,
                     'lost': values.get('total_lost_value') or 0,
                 },
+                'customers': customers_by_rep.get(rep.id, []),
             })
 
         return {
@@ -138,8 +190,6 @@ class DashboardService:
 
     @staticmethod
     def calculate_stats(financial_year=None, user=None):
-        """Calculate all dashboard KPIs and chart data from the database."""
-
         if financial_year is None or financial_year == '' or financial_year.lower() == 'all':
             financial_year = 'all'
         elif financial_year == 'current':
