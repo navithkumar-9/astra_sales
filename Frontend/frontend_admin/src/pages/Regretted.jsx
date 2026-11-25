@@ -130,7 +130,10 @@ const Regretted = () => {
                                 {(page - 1) * pageSize + idx + 1}
                             </span>
                         </td>
-                        <td className="py-3 align-middle font-weight-bold text-dark">{enq.project_number}</td>
+                        <td className="py-3 align-middle font-weight-bold text-dark">
+                            {enq.project_number}
+                            {enq.project_name ? <div className="small text-muted font-weight-normal">{enq.project_name}</div> : null}
+                        </td>
                         <td className="py-3 align-middle">{enq.rfq_date}</td>
                         <td className="py-3 align-middle font-weight-medium text-dark">{enq.rfq_no}</td>
                         <td className="py-3 align-middle font-weight-semibold text-dark">{enq.customer?.name || 'N/A'}</td>

@@ -35,7 +35,7 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
     const [rfqTypes, setRfqTypes] = useState([]);
 
     const [selectedCustomer, setSelectedCustomer] = useState('');
-    const [projectName, setProjectName] = useState('');
+    const [projectName, setProjectName] = useState(() => enq?.project_name || '');
     const [selectedSbu, setSelectedSbu] = useState('');
     const [selectedDivision, setSelectedDivision] = useState('');
     const [selectedRfqType, setSelectedRfqType] = useState('');
@@ -81,6 +81,7 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                 setActiveTab('details');
                 setRfqFile(null);
                 setPoFile(null);
+                setProjectName(enq.project_name || '');
             }
 
             if (isEnquiryUpdated) {
@@ -358,14 +359,14 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
                             <div className="row g-3 mb-4">
                                 <div className="col-12">
                                     <div className="enq-details-card bg-white border-0 shadow-sm" style={{ borderLeft: '4px solid #07cdae' }}>
-                                        <label className="enq-details-label" style={{ color: '#07cdae' }}>Project Name <span className="text-muted small font-weight-normal">(Optional)</span></label>
+                                        <label className="enq-details-label" style={{ color: '#07cdae' }}>Project Name</label>
                                         <input
                                             type="text"
                                             className="form-control border-0 shadow-none text-dark p-0 font-weight-bold"
                                             style={{ fontSize: '0.95rem' }}
                                             value={projectName}
                                             onChange={(e) => setProjectName(e.target.value)}
-                                            placeholder="Enter project name (optional)..."
+                                            placeholder="Enter project name..."
                                             disabled={!canEdit || viewOnly}
                                         />
                                     </div>

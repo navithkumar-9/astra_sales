@@ -113,11 +113,12 @@ class Enquiry(TimeStampedModel):
 
     @property
     def rfq_aging(self):
-        if self.status == self.StatusChoices.QUOTE_SUBMITTED:
-            q_date = self._parse_date(self.quote_date)
+        if str(self.status).strip().lower() in (str(self.StatusChoices.QUOTE_SUBMITTED).lower(), 'quote submitted'):
+            q_date = self._parse_date(self.quote_date) or self._parse_date(self.actual_date_of_sales)
             if q_date:
                 delta = timezone.now().date() - q_date
                 return max(delta.days, 0)
+            return 0
         r_date = self._parse_date(self.rfq_date)
         if not r_date:
             return 0

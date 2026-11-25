@@ -35,6 +35,7 @@ const PendingCosting = () => {
     const [selectedEnq, setSelectedEnq] = useState(null);
     const [submitting, setSubmitting] = useState(false);
 
+    const [projectName, setProjectName] = useState('');
     const [edOfCosting, setEdOfCosting] = useState('');
     const [actualDateOfCosting, setActualDateOfCosting] = useState('');
     const [costingRemarks, setCostingRemarks] = useState('');
@@ -92,6 +93,7 @@ const PendingCosting = () => {
 
     const handleActionClick = (enq, viewOnlyMode = false) => {
         setSelectedEnq(enq);
+        setProjectName(enq.project_name || '');
         setEdOfCosting(enq.ed_of_costing || '');
         setActualDateOfCosting(enq.actual_date_of_costing || '');
         setCostingRemarks(enq.costing_remarks || '');
@@ -118,6 +120,7 @@ const PendingCosting = () => {
 
         const payload = {
             ...selectedEnq,
+            project_name: projectName ? projectName.trim() : '',
             customer: selectedEnq.customer?.id,
             sbu: selectedEnq.sbu?.id,
             division: selectedEnq.division?.id,
@@ -188,7 +191,10 @@ const PendingCosting = () => {
                                 {(page - 1) * pageSize + idx + 1}
                             </span>
                         </td>
-                        <td className="py-3 align-middle font-weight-bold text-dark">{enq.project_number}</td>
+                        <td className="py-3 align-middle font-weight-bold text-dark">
+                            {enq.project_number}
+                            {enq.project_name ? <div className="small text-muted font-weight-normal">{enq.project_name}</div> : null}
+                        </td>
                         <td className="py-3 align-middle">{enq.rfq_date}</td>
                         <td className="py-3 align-middle font-weight-medium text-dark">{enq.rfq_no}</td>
                         <td className="py-3 align-middle font-weight-semibold text-dark">{enq.customer?.name || 'N/A'}</td>
@@ -254,7 +260,7 @@ const PendingCosting = () => {
                                         <h5 className="modal-title font-weight-bold mb-0">
                                             {canEdit && !viewOnly ? "Edit Costing Details" : "Costing Details Summary"}
                                         </h5>
-                                        <span className="small text-white-50">{selectedEnq.project_number} - {selectedEnq.project_name}</span>
+                                        <span className="small text-white-50">{selectedEnq.project_number}{(projectName || selectedEnq.project_name) ? ` — ${projectName || selectedEnq.project_name}` : ''}</span>
                                     </div>
                                 </div>
                                 <button type="button" className="enq-modal-close-icon" onClick={() => setShowModal(false)}>
@@ -266,6 +272,19 @@ const PendingCosting = () => {
                             </div>
                             <form onSubmit={handleSave} className="modal-body p-4" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
                                 <h6 className="font-weight-bold text-primary mb-3 pb-2 border-bottom">Project Information</h6>
+                                <div className="row g-3 mb-4">
+                                    <div className="col-12">
+                                        <label className="form-label font-weight-semibold">Project Name</label>
+                                        <input
+                                            type="text"
+                                            className="form-control"
+                                            value={projectName}
+                                            onChange={(e) => setProjectName(e.target.value)}
+                                            placeholder="Enter project name..."
+                                            disabled={!canEdit || viewOnly}
+                                        />
+                                    </div>
+                                </div>
                                 <div className="row g-3 mb-4">
                                     <div className="col-md-4">
                                         <div className="enq-details-card">

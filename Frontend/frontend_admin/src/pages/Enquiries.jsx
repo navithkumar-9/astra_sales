@@ -258,6 +258,7 @@ const Enquiries = () => {
                                 </td>
                                 <td className="py-3 align-middle font-weight-bold text-dark">
                                     {enq.project_number}
+                                    {enq.project_name ? <div className="small text-muted font-weight-normal">{enq.project_name}</div> : null}
                                 </td>
                                 <td className="py-3 align-middle">
                                     <div className="d-flex align-items-center gap-1 text-secondary">

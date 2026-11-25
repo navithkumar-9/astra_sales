@@ -98,16 +98,14 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
                     <div className="modal-body p-4" style={{ maxHeight: '65vh', overflowY: 'auto', backgroundColor: '#f8fafc' }}>
                         <div style={{ display: activeTab === 'details' ? 'block' : 'none' }}>
                         
-                        {selectedEnquiry.project_name && (
                             <div className="row g-3 mb-4">
                                 <div className="col-12">
                                     <div className="enq-details-card bg-white border-0 shadow-sm" style={{ borderLeft: '4px solid #07cdae' }}>
                                         <div className="enq-details-label" style={{ color: '#07cdae' }}>Project Name</div>
-                                        <div className="enq-details-value text-dark font-weight-bold">{selectedEnquiry.project_name}</div>
+                                        <div className="enq-details-value text-dark font-weight-bold">{selectedEnquiry.project_name || '-'}</div>
                                     </div>
                                 </div>
                             </div>
-                        )}
 
                         <div className="row g-3 mb-4">
                             <div className="col-md-6">

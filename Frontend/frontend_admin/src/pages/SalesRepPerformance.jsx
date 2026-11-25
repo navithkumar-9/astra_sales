@@ -3,8 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import API from '../api/axios';
 import { useToast } from '../context/ToastContext';
 import { getCurrentFinancialYear } from '../utils/financialYear';
-import { masterDataService } from '../services/masterDataService';
-import { userService } from '../services/userService';
+import FilterPanel from '../components/common/FilterPanel';
 
 const calcPercent = (part, total) => {
     if (!total || !part) return 0;
@@ -20,7 +19,6 @@ const SalesRepPerformance = () => {
     const navigate = useNavigate();
     const { showToast } = useToast();
     const [loading, setLoading] = useState(true);
-    const [searchKeyword, setSearchKeyword] = useState('');
     const [tableSearch, setTableSearch] = useState('');
     const [showFormulas, setShowFormulas] = useState(false);
     const [performanceData, setPerformanceData] = useState({
@@ -43,46 +41,45 @@ const SalesRepPerformance = () => {
     });
     
     const [expandedReps, setExpandedReps] = useState({});
-    const [financialYears, setFinancialYears] = useState([]);
-    const [selectedFy, setSelectedFy] = useState(() => getCurrentFinancialYear());
-    const [startDate, setStartDate] = useState('');
-    const [endDate, setEndDate] = useState('');
-    const [selectedRep, setSelectedRep] = useState('');
-    const [selectedCustomer, setSelectedCustomer] = useState('');
-    const [selectedSbu, setSelectedSbu] = useState('');
-    const [selectedDivision, setSelectedDivision] = useState('');
-
-    const [salesReps, setSalesReps] = useState([]);
-    const [customers, setCustomers] = useState([]);
-    const [sbus, setSbus] = useState([]);
-    const [divisions, setDivisions] = useState([]);
+    const [filters, setFilters] = useState(() => ({
+        financial_year: getCurrentFinancialYear(),
+        search: '',
+        customer: '',
+        sales_rep: '',
+        division: '',
+        sbu: '',
+        rfq_date_from: '',
+        rfq_date_to: '',
+    }));
 
     const fetchPerformanceData = async (customParams = null) => {
         try {
             setLoading(true);
             const params = {};
-            const fy = customParams?.financial_year !== undefined ? customParams.financial_year : selectedFy;
+            const activeFilters = { ...filters, ...(customParams || {}) };
+
+            const fy = activeFilters.financial_year;
             if (fy && fy !== 'all') params.financial_year = fy;
 
-            const sDate = customParams?.start_date !== undefined ? customParams.start_date : startDate;
-            if (sDate) params.start_date = sDate;
+            const sDate = activeFilters.rfq_date_from || activeFilters.start_date;
+            if (sDate) params.rfq_date_from = sDate;
 
-            const eDate = customParams?.end_date !== undefined ? customParams.end_date : endDate;
-            if (eDate) params.end_date = eDate;
+            const eDate = activeFilters.rfq_date_to || activeFilters.end_date;
+            if (eDate) params.rfq_date_to = eDate;
 
-            const rep = customParams?.sales_rep !== undefined ? customParams.sales_rep : selectedRep;
+            const rep = activeFilters.sales_rep;
             if (rep) params.sales_rep = rep;
 
-            const cust = customParams?.customer !== undefined ? customParams.customer : selectedCustomer;
+            const cust = activeFilters.customer;
             if (cust) params.customer = cust;
 
-            const sbu = customParams?.sbu !== undefined ? customParams.sbu : selectedSbu;
+            const sbu = activeFilters.sbu;
             if (sbu) params.sbu = sbu;
 
-            const div = customParams?.division !== undefined ? customParams.division : selectedDivision;
+            const div = activeFilters.division;
             if (div) params.division = div;
 
-            const search = customParams?.search !== undefined ? customParams.search : searchKeyword;
+            const search = activeFilters.search;
             if (search && search.trim()) params.search = search.trim();
 
             if (customParams?.refresh) params.refresh = 'true';
@@ -101,69 +98,9 @@ const SalesRepPerformance = () => {
         }
     };
 
-    const handleResetFilters = () => {
-        const defaultFy = getCurrentFinancialYear();
-        setSelectedFy(defaultFy);
-        setStartDate('');
-        setEndDate('');
-        setSelectedRep('');
-        setSelectedCustomer('');
-        setSelectedSbu('');
-        setSelectedDivision('');
-        setSearchKeyword('');
-        setTableSearch('');
-        fetchPerformanceData({
-            financial_year: defaultFy,
-            start_date: '',
-            end_date: '',
-            sales_rep: '',
-            customer: '',
-            sbu: '',
-            division: '',
-            search: '',
-        });
-    };
-
-    const activeFilterCount = useMemo(() => {
-        let count = 0;
-        if (selectedFy && selectedFy !== 'all') count++;
-        if (startDate) count++;
-        if (endDate) count++;
-        if (selectedRep) count++;
-        if (selectedCustomer) count++;
-        if (selectedSbu) count++;
-        if (selectedDivision) count++;
-        if (searchKeyword.trim()) count++;
-        return count;
-    }, [selectedFy, startDate, endDate, selectedRep, selectedCustomer, selectedSbu, selectedDivision, searchKeyword]);
-
-    useEffect(() => {
-        const fetchLookups = async () => {
-            try {
-                const [fyRes, repsRes, custRes, sbuRes, divRes] = await Promise.all([
-                    API.get('/financial-years/'),
-                    userService.getSalesReps(),
-                    masterDataService.getCustomers({ all: 'true' }),
-                    masterDataService.getSBUs({ all: 'true' }),
-                    masterDataService.getDivisions({ all: 'true' }),
-                ]);
-                if (fyRes.data?.success && fyRes.data?.data?.financial_years) {
-                    setFinancialYears(fyRes.data.data.financial_years);
-                }
-                setSalesReps(Array.isArray(repsRes) ? repsRes : (repsRes?.results || []));
-                setCustomers(Array.isArray(custRes) ? custRes : (custRes?.results || []));
-                setSbus(Array.isArray(sbuRes) ? sbuRes : (sbuRes?.results || []));
-                setDivisions(Array.isArray(divRes) ? divRes : (divRes?.results || []));
-            } catch (err) {
-                console.error('Failed to load filter lookups', err);
-            }
-        };
-        fetchLookups();
-    }, []);
-
     useEffect(() => {
         fetchPerformanceData();
-    }, [selectedFy]);
+    }, [filters]);
 
     const toggleRow = (repId) => {
         setExpandedReps(prev => ({
@@ -202,11 +139,11 @@ const SalesRepPerformance = () => {
     const summary = performanceData.summary || {};
 
     return (
-        <div className="page-container p-4 fade-in" style={{ backgroundColor: '#f8fafc', minHeight: '100vh' }}>
-            <div className="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom flex-wrap gap-3">
+        <div className="page container-fluid px-4 py-4">
+            <div className="page-header d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
                 <div>
-                    <h2 className="font-weight-bold text-dark mb-1" style={{ letterSpacing: '-0.5px' }}>Sales Rep Performance & Valuations</h2>
-                    <p className="text-muted mb-0 small">
+                    <h1 className="page-title h3 font-weight-bold mb-1">Sales Rep Performance & Valuations</h1>
+                    <p className="page-subtitle text-muted mb-0">
                         Track, analyze, and inspect enquiry workflow, conversion metrics, customer distributions, and valuations.
                     </p>
                 </div>
@@ -228,27 +165,12 @@ const SalesRepPerformance = () => {
                         {showFormulas ? 'Hide Formulas' : 'Valuation Formulas Guide'}
                     </button>
 
-                    <select
-                        className="form-select form-select-sm border shadow-sm rounded-pill px-3 py-1 bg-white text-dark font-weight-bold"
-                        style={{ width: 'auto', minWidth: '180px', cursor: 'pointer', fontSize: '0.85rem' }}
-                        value={selectedFy}
-                        onChange={(e) => setSelectedFy(e.target.value)}
-                        title="Filter Sales Rep Performance by Financial Year"
-                    >
-                        <option value="all">All Financial Years</option>
-                        {financialYears.map((fy) => (
-                            <option key={fy.code} value={fy.code}>
-                                {fy.label}
-                            </option>
-                        ))}
-                    </select>
-
                     <button 
-                        className="btn text-white border-0 shadow-sm rounded-pill px-3 py-2 d-inline-flex align-items-center gap-2"
-                        onClick={fetchPerformanceData}
+                        type="button"
+                        className="btn btn-gradient-primary rounded-pill px-3 py-2 d-inline-flex align-items-center gap-2 border-0 shadow-sm"
+                        onClick={() => fetchPerformanceData({ refresh: true })}
                         disabled={loading}
                         style={{
-                            background: 'linear-gradient(to right, #da8cff, #9a55ff)',
                             fontWeight: '600',
                             fontSize: '0.85rem'
                         }}
@@ -262,6 +184,17 @@ const SalesRepPerformance = () => {
                         )}
                         Sync Stats
                     </button>
+                </div>
+            </div>
+
+            <div className="row mb-4">
+                <div className="col-12">
+                    <FilterPanel
+                        filters={filters}
+                        onFilterChange={setFilters}
+                        showStatusFilter={false}
+                        showFinancialYearFilter={true}
+                    />
                 </div>
             </div>
 
@@ -405,218 +338,6 @@ const SalesRepPerformance = () => {
                 </div>
             )}
 
-            <div className="card border-0 mb-4 shadow-sm" style={{ borderRadius: '14px', backgroundColor: '#ffffff' }}>
-                <div className="p-3 px-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2" style={{ backgroundColor: '#ffffff' }}>
-                    <div className="d-flex align-items-center gap-2">
-                        <div className="p-1.5 rounded bg-primary-subtle text-primary d-flex align-items-center justify-content-center">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-                            </svg>
-                        </div>
-                        <span className="font-weight-bold text-dark" style={{ fontSize: '0.92rem' }}>
-                            Global Performance & Valuation Filters
-                        </span>
-                        {activeFilterCount > 0 && (
-                            <span className="badge rounded-pill bg-primary-subtle text-primary" style={{ fontSize: '0.72rem', fontWeight: '600' }}>
-                                {activeFilterCount} active filter{activeFilterCount > 1 ? 's' : ''}
-                            </span>
-                        )}
-                    </div>
-                    <div className="d-flex align-items-center gap-2">
-                        <button
-                            type="button"
-                            className="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1 font-weight-semibold"
-                            onClick={handleResetFilters}
-                            disabled={loading}
-                            style={{ fontSize: '0.8rem' }}
-                        >
-                            Reset Filters
-                        </button>
-                        <button
-                            type="button"
-                            className="btn btn-sm text-white rounded-pill px-3 py-1 font-weight-semibold d-inline-flex align-items-center gap-1.5"
-                            onClick={() => fetchPerformanceData()}
-                            disabled={loading}
-                            style={{
-                                background: 'linear-gradient(to right, #da8cff, #9a55ff)',
-                                fontSize: '0.8rem',
-                                border: 'none'
-                            }}
-                        >
-                            {loading ? (
-                                <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
-                            ) : (
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                    <polyline points="20 6 9 17 4 12" />
-                                </svg>
-                            )}
-                            Apply Filters
-                        </button>
-                    </div>
-                </div>
-
-                <div className="p-4" style={{ backgroundColor: '#fafbfc' }}>
-                    <div className="row g-3">
-                        <div className="col-xl-3 col-md-4 col-sm-6">
-                            <label className="form-label mb-1" style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                                Financial Year
-                            </label>
-                            <select
-                                className="form-select form-select-sm"
-                                value={selectedFy}
-                                onChange={(e) => setSelectedFy(e.target.value)}
-                                style={{ borderRadius: '8px', border: '1.5px solid #e2e8f0', fontSize: '0.85rem' }}
-                            >
-                                <option value="all">All Financial Years</option>
-                                {financialYears.map((fy) => (
-                                    <option key={fy.code} value={fy.code}>
-                                        {fy.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        <div className="col-xl-3 col-md-4 col-sm-6">
-                            <label className="form-label mb-1" style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                                RFQ Date From
-                            </label>
-                            <input
-                                type="date"
-                                className="form-control form-control-sm"
-                                value={startDate}
-                                onChange={(e) => setStartDate(e.target.value)}
-                                style={{ borderRadius: '8px', border: '1.5px solid #e2e8f0', fontSize: '0.85rem' }}
-                            />
-                        </div>
-
-                        <div className="col-xl-3 col-md-4 col-sm-6">
-                            <label className="form-label mb-1" style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                                RFQ Date To
-                            </label>
-                            <input
-                                type="date"
-                                className="form-control form-control-sm"
-                                value={endDate}
-                                onChange={(e) => setEndDate(e.target.value)}
-                                style={{ borderRadius: '8px', border: '1.5px solid #e2e8f0', fontSize: '0.85rem' }}
-                            />
-                        </div>
-
-                        <div className="col-xl-3 col-md-4 col-sm-6">
-                            <label className="form-label mb-1" style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                                Sales Representative
-                            </label>
-                            <select
-                                className="form-select form-select-sm"
-                                value={selectedRep}
-                                onChange={(e) => setSelectedRep(e.target.value)}
-                                style={{ borderRadius: '8px', border: '1.5px solid #e2e8f0', fontSize: '0.85rem' }}
-                            >
-                                <option value="">All Sales Representatives</option>
-                                {salesReps.map((r) => (
-                                    <option key={r.id} value={r.id}>
-                                        {r.name || r.username}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        <div className="col-xl-3 col-md-4 col-sm-6">
-                            <label className="form-label mb-1" style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                                Customer
-                            </label>
-                            <select
-                                className="form-select form-select-sm"
-                                value={selectedCustomer}
-                                onChange={(e) => setSelectedCustomer(e.target.value)}
-                                style={{ borderRadius: '8px', border: '1.5px solid #e2e8f0', fontSize: '0.85rem' }}
-                            >
-                                <option value="">All Customers</option>
-                                {customers.map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                        {c.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        <div className="col-xl-3 col-md-4 col-sm-6">
-                            <label className="form-label mb-1" style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                                SBU
-                            </label>
-                            <select
-                                className="form-select form-select-sm"
-                                value={selectedSbu}
-                                onChange={(e) => setSelectedSbu(e.target.value)}
-                                style={{ borderRadius: '8px', border: '1.5px solid #e2e8f0', fontSize: '0.85rem' }}
-                            >
-                                <option value="">All SBUs</option>
-                                {sbus.map((s) => (
-                                    <option key={s.id} value={s.id}>
-                                        {s.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        <div className="col-xl-3 col-md-4 col-sm-6">
-                            <label className="form-label mb-1" style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                                Division
-                            </label>
-                            <select
-                                className="form-select form-select-sm"
-                                value={selectedDivision}
-                                onChange={(e) => setSelectedDivision(e.target.value)}
-                                style={{ borderRadius: '8px', border: '1.5px solid #e2e8f0', fontSize: '0.85rem' }}
-                            >
-                                <option value="">All Divisions</option>
-                                {divisions.map((d) => (
-                                    <option key={d.id} value={d.id}>
-                                        {d.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        <div className="col-xl-3 col-md-4 col-sm-6">
-                            <label className="form-label mb-1" style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                                Global Keyword Search
-                            </label>
-                            <div className="position-relative">
-                                <input
-                                    type="text"
-                                    className="form-control form-control-sm"
-                                    value={searchKeyword}
-                                    onChange={(e) => setSearchKeyword(e.target.value)}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter') {
-                                            fetchPerformanceData();
-                                        }
-                                    }}
-                                    placeholder="Search rep, customer, project..."
-                                    style={{ borderRadius: '8px', border: '1.5px solid #e2e8f0', fontSize: '0.85rem', paddingRight: searchKeyword ? '30px' : '10px' }}
-                                />
-                                {searchKeyword && (
-                                    <button
-                                        type="button"
-                                        className="btn btn-sm position-absolute top-50 translate-middle-y end-0 border-0 text-muted p-1 me-1"
-                                        onClick={() => {
-                                            setSearchKeyword('');
-                                            fetchPerformanceData({ search: '' });
-                                        }}
-                                    >
-                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                            <line x1="18" y1="6" x2="6" y2="18" />
-                                            <line x1="6" y1="6" x2="18" y2="18" />
-                                        </svg>
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
             <div className="card border shadow-sm mb-4 rounded-3 overflow-hidden" style={{ backgroundColor: '#ffffff', borderColor: '#e2e8f0' }}>
                 <div className="card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <div className="d-flex align-items-center gap-2.5">
@@ -637,7 +358,7 @@ const SalesRepPerformance = () => {
                     </div>
                     <div className="d-flex align-items-center gap-2">
                         <span className="badge bg-light text-secondary border px-3 py-1.5 rounded-pill" style={{ fontSize: '0.74rem' }}>
-                            Period: {selectedFy === 'all' ? 'All Financial Years' : selectedFy}
+                            Period: {filters.financial_year === 'all' ? 'All Financial Years' : (filters.financial_year || getCurrentFinancialYear())}
                         </span>
                     </div>
                 </div>

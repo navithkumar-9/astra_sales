@@ -40,6 +40,7 @@ const PendingSales = () => {
     const [selectedEnq, setSelectedEnq] = useState(null);
     const [submitting, setSubmitting] = useState(false);
 
+    const [projectName, setProjectName] = useState('');
     const [selectedCustomer, setSelectedCustomer] = useState('');
     const [selectedSbu, setSelectedSbu] = useState('');
     const [selectedDivision, setSelectedDivision] = useState('');
@@ -60,7 +61,7 @@ const PendingSales = () => {
     const [salesRemarks, setSalesRemarks] = useState('');
     const [selectedSalesRep, setSelectedSalesRep] = useState('');
     const [status, setStatus] = useState('Pending with Sales');
-
+    
     const [quoteDate, setQuoteDate] = useState('');
     const [quoteValue, setQuoteValue] = useState('');
     const [openL1Value, setOpenL1Value] = useState('');
@@ -129,7 +130,7 @@ const PendingSales = () => {
 
     const handleActionClick = (enq, viewOnlyMode = false) => {
         setSelectedEnq(enq);
-        
+        setProjectName(enq.project_name || '');
         setSelectedCustomer(enq.customer?.id || '');
         setSelectedSbu(enq.sbu?.id || '');
         setSelectedDivision(enq.division?.id || '');
@@ -197,6 +198,7 @@ const PendingSales = () => {
 
         const payload = {
             ...selectedEnq,
+            project_name: projectName ? projectName.trim() : '',
             customer: parseInt(selectedCustomer) || selectedEnq.customer?.id,
             sbu: parseInt(selectedSbu) || selectedEnq.sbu?.id,
             division: parseInt(selectedDivision) || selectedEnq.division?.id,
@@ -280,7 +282,10 @@ const PendingSales = () => {
                                 {(page - 1) * pageSize + idx + 1}
                             </span>
                         </td>
-                        <td className="py-3 align-middle font-weight-bold text-dark">{enq.project_number}</td>
+                        <td className="py-3 align-middle font-weight-bold text-dark">
+                            {enq.project_number}
+                            {enq.project_name ? <div className="small text-muted font-weight-normal">{enq.project_name}</div> : null}
+                        </td>
                         <td className="py-3 align-middle font-weight-medium text-dark">{enq.rfq_no}</td>
                         <td className="py-3 align-middle text-muted">{enq.rfq_due_date || 'N/A'}</td>
                         <td className="py-3 align-middle text-muted">{enq.rfq_due_time?.substring(0, 5) || 'N/A'}</td>
@@ -346,7 +351,7 @@ const PendingSales = () => {
                                         <h5 className="modal-title font-weight-bold mb-0">
                                             {canEdit && !viewOnly ? "Edit Pending Sales Details" : "Pending Sales Summary"}
                                         </h5>
-                                        <span className="small text-white-50">{selectedEnq.project_number} - {selectedEnq.project_name}</span>
+                                        <span className="small text-white-50">{selectedEnq.project_number}{(projectName || selectedEnq.project_name) ? ` — ${projectName || selectedEnq.project_name}` : ''}</span>
                                     </div>
                                 </div>
                                 <button type="button" className="enq-modal-close-icon" onClick={() => setShowModal(false)}>
@@ -358,6 +363,19 @@ const PendingSales = () => {
                             </div>
                             <form onSubmit={handleSave} className="modal-body p-4" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
                                 <h6 className="font-weight-bold text-primary mb-3 pb-2 border-bottom">Project Information</h6>
+                                <div className="row g-3 mb-4">
+                                    <div className="col-12">
+                                        <label className="form-label font-weight-semibold">Project Name</label>
+                                        <input
+                                            type="text"
+                                            className="form-control"
+                                            value={projectName}
+                                            onChange={(e) => setProjectName(e.target.value)}
+                                            placeholder="Enter project name..."
+                                            disabled={!canEdit || viewOnly}
+                                        />
+                                    </div>
+                                </div>
                                 <div className="row g-3 mb-4">
                                     <div className="col-md-4">
                                         <label className="form-label font-weight-semibold">Customer Name</label>

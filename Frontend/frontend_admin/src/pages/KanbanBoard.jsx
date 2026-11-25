@@ -58,7 +58,7 @@ const KanbanCard = React.memo(({ enq, stageColor, onCardClick }) => {
         >
             <div className="card-body p-3">
                 <div className="d-flex justify-content-between align-items-start mb-2">
-                    <h6 className="font-weight-bold mb-0 text-dark" style={{ fontSize: '0.85rem' }}>{enq.project_number}</h6>
+                    <h6 className="font-weight-bold mb-0 text-dark" style={{ fontSize: '0.85rem' }}>{enq.project_number}{enq.project_name ? ` — ${enq.project_name}` : ''}</h6>
                     <span className="badge text-white" style={{ fontSize: '0.65rem', backgroundColor: ageColor, padding: '0.25em 0.5em', borderRadius: '4px' }}>
                         {days} Days Old
                     </span>

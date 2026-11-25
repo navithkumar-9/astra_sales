@@ -498,6 +498,16 @@ class DashboardMetricsVerificationTest(APITestCase):
         self.assertEqual(enq.rfq_aging, 7)
         enq.status = Enquiry.StatusChoices.PENDING_ENGG
         self.assertEqual(enq.rfq_aging, 25)
+        enq.status = Enquiry.StatusChoices.WON
+        self.assertEqual(enq.rfq_aging, 25)
+        enq.status = Enquiry.StatusChoices.PENDING_SALES
+        self.assertEqual(enq.rfq_aging, 25)
+        enq.status = Enquiry.StatusChoices.QUOTE_SUBMITTED
+        enq.quote_date = None
+        enq.actual_date_of_sales = self.today - timedelta(days=4)
+        self.assertEqual(enq.rfq_aging, 4)
+        enq.actual_date_of_sales = None
+        self.assertEqual(enq.rfq_aging, 0)
 
     def test_edit_project_name_via_api(self):
         enq = Enquiry.objects.create(

@@ -260,11 +260,11 @@ const CreateEnquiryModal = ({ show, onClose, onSuccess }) => {
                                 </div>
                             </div>
                             <div className="col-md-8">
-                                <label className="form-label font-weight-semibold">Project Name <span className="text-muted small font-weight-normal">(Optional)</span></label>
+                                <label className="form-label font-weight-semibold">Project Name</label>
                                 <input
                                     type="text"
                                     className={`form-control ${validationErrors.project_name ? 'is-invalid' : ''}`}
-                                    placeholder="Enter project name (optional)..."
+                                    placeholder="Enter project name..."
                                     value={projectName}
                                     onChange={(e) => {
                                         setProjectName(e.target.value);
