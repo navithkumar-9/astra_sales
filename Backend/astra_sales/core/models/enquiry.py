@@ -16,7 +16,7 @@ class Enquiry(TimeStampedModel):
     rfq_no = models.CharField(max_length=255, db_index=True)
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name='enquiries')
     sbu = models.ForeignKey(SBU, on_delete=models.PROTECT, related_name='enquiries')
-    project_name = models.CharField(max_length=255, db_index=True)
+    project_name = models.CharField(max_length=255, db_index=True, blank=True, default='')
     division = models.ForeignKey(Division, on_delete=models.PROTECT, related_name='enquiries')
     rfq_due_date = models.DateField()
     rfq_due_time = models.TimeField()
@@ -179,7 +179,9 @@ class Enquiry(TimeStampedModel):
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.project_number} - {self.project_name}"
+        if self.project_name:
+            return f"{self.project_number} - {self.project_name}"
+        return str(self.project_number)
 
 
 class EnquiryFGDetail(models.Model):

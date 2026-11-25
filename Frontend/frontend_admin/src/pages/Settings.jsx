@@ -24,6 +24,7 @@ const Settings = () => {
         { id: 'customer', label: 'Customer', endpoint: '/customers/', field: 'name', displayField: 'RFQ Customer Name', cacheKey: 'customers' },
         { id: 'mail', label: 'Notification Mail', endpoint: '/mails/', field: 'email', displayField: 'Mail Id' },
         { id: 'mail-cc', label: 'Email CC', endpoint: '/mail-ccs/', field: 'email', displayField: 'CC Mail Id' },
+        { id: 'official-holiday', label: 'Official Holidays', endpoint: '/official-holidays/', field: 'name', displayField: 'Holiday Name' },
     ], []);
 
     const [activeTab, setActiveTab] = useState('sbu');
@@ -48,6 +49,7 @@ const Settings = () => {
     const [deletingItem, setDeletingItem] = useState(null);
 
     const [formValue, setFormValue] = useState('');
+    const [formDate, setFormDate] = useState('');
 
     const currentTab = useMemo(() => tabs.find(t => t.id === activeTab), [activeTab, tabs]);
 
@@ -86,14 +88,19 @@ const Settings = () => {
 
     const handleAddClick = () => {
         setFormValue('');
+        setFormDate('');
         setIsAddOpen(true);
     };
 
     const handleAddSubmit = async (e) => {
         e.preventDefault();
         if (!formValue.trim()) return;
+        if (currentTab.id === 'official-holiday' && !formDate) return;
         try {
             const payload = { [currentTab.field]: formValue.trim() };
+            if (currentTab.id === 'official-holiday') {
+                payload.date = formDate;
+            }
             const res = await API.post(currentTab.endpoint, payload);
             if (res.status === 201 || res.data.success) {
                 showToast(`${currentTab.label} added successfully.`, 'success');
@@ -102,7 +109,7 @@ const Settings = () => {
                 fetchItems();
             }
         } catch (err) {
-            const errorMsg = err.response?.data?.error || err.response?.data?.[currentTab.field]?.[0] || `Failed to add ${currentTab.label}.`;
+            const errorMsg = err.response?.data?.error || err.response?.data?.[currentTab.field]?.[0] || err.response?.data?.date?.[0] || `Failed to add ${currentTab.label}.`;
             showToast(errorMsg, 'error');
         }
     };
@@ -110,13 +117,18 @@ const Settings = () => {
     const handleEditClick = (item) => {
         setEditingItem(item);
         setFormValue(item[currentTab.field]);
+        setFormDate(item.date || '');
     };
 
     const handleEditSubmit = async (e) => {
         e.preventDefault();
         if (!formValue.trim() || !editingItem) return;
+        if (currentTab.id === 'official-holiday' && !formDate) return;
         try {
             const payload = { [currentTab.field]: formValue.trim() };
+            if (currentTab.id === 'official-holiday') {
+                payload.date = formDate;
+            }
             const res = await API.put(`${currentTab.endpoint}${editingItem.id}/`, payload);
             if (res.status === 200 || res.data.success) {
                 showToast(`${currentTab.label} updated successfully.`, 'success');
@@ -125,7 +137,7 @@ const Settings = () => {
                 fetchItems();
             }
         } catch (err) {
-            const errorMsg = err.response?.data?.error || err.response?.data?.[currentTab.field]?.[0] || `Failed to update ${currentTab.label}.`;
+            const errorMsg = err.response?.data?.error || err.response?.data?.[currentTab.field]?.[0] || err.response?.data?.date?.[0] || `Failed to update ${currentTab.label}.`;
             showToast(errorMsg, 'error');
         }
     };
@@ -158,7 +170,7 @@ const Settings = () => {
                 </div>
                 {canManage && (
                     <div className="d-flex align-items-center gap-2">
-                        {currentTab?.id !== 'mail' && currentTab?.id !== 'mail-cc' && (
+                        {currentTab?.id !== 'mail' && currentTab?.id !== 'mail-cc' && currentTab?.id !== 'official-holiday' && (
                             <ImportButton 
                                 entity={currentTab?.id}
                                 buttonText={`Import ${currentTab?.label || ''}`}
@@ -228,7 +240,10 @@ const Settings = () => {
                         <table className="table table-hover mb-0 data-table">
                             <thead className="bg-light">
                                 <tr>
-                                    <th className="w-50 text-uppercase text-secondary font-weight-bold">{currentTab.displayField}</th>
+                                    <th className={currentTab.id === 'official-holiday' ? "w-35 text-uppercase text-secondary font-weight-bold" : "w-50 text-uppercase text-secondary font-weight-bold"}>{currentTab.displayField}</th>
+                                    {currentTab.id === 'official-holiday' && (
+                                        <th className="text-uppercase text-secondary font-weight-bold">Holiday Date</th>
+                                    )}
                                     <th className="text-uppercase text-secondary font-weight-bold">Created At</th>
                                     {canManage && <th className="text-end text-uppercase text-secondary font-weight-bold">Actions</th>}
                                 </tr>
@@ -236,7 +251,7 @@ const Settings = () => {
                             <tbody>
                                 {items.length === 0 ? (
                                     <tr>
-                                        <td colSpan={canManage ? 3 : 2} className="text-center p-5 text-muted">
+                                        <td colSpan={canManage ? (currentTab.id === 'official-holiday' ? 4 : 3) : (currentTab.id === 'official-holiday' ? 3 : 2)} className="text-center p-5 text-muted">
                                             No {currentTab.label} items configured.
                                         </td>
                                     </tr>
@@ -260,6 +275,16 @@ const Settings = () => {
                                                     <span>{item[currentTab.field] || ''}</span>
                                                 </div>
                                             </td>
+                                            {currentTab.id === 'official-holiday' && (
+                                                <td className="text-dark font-weight-medium align-middle">
+                                                    {item.date ? new Date(item.date + 'T00:00:00').toLocaleDateString(undefined, {
+                                                        weekday: 'short',
+                                                        year: 'numeric',
+                                                        month: 'short',
+                                                        day: 'numeric'
+                                                    }) : '-'}
+                                                </td>
+                                            )}
                                             <td className="text-muted align-middle">
                                                 {item.created_at ? new Date(item.created_at).toLocaleDateString(undefined, {
                                                     year: 'numeric',
@@ -331,10 +356,10 @@ const Settings = () => {
                             <button className="btn-close" onClick={() => setIsAddOpen(false)}></button>
                         </div>
                         <form onSubmit={handleAddSubmit}>
-                            <div className="mb-4">
+                            <div className="mb-3">
                                 <label className="form-label font-weight-bold text-secondary">{currentTab.displayField}</label>
                                 <input
-                                    type={currentTab.id === 'mail' ? 'email' : 'text'}
+                                    type={currentTab.id === 'mail' || currentTab.id === 'mail-cc' ? 'email' : 'text'}
                                     className="form-control"
                                     placeholder={`Enter ${currentTab.displayField.toLowerCase()}`}
                                     value={formValue}
@@ -342,6 +367,18 @@ const Settings = () => {
                                     required
                                 />
                             </div>
+                            {currentTab.id === 'official-holiday' && (
+                                <div className="mb-3">
+                                    <label className="form-label font-weight-bold text-secondary">Holiday Date</label>
+                                    <input
+                                        type="date"
+                                        className="form-control"
+                                        value={formDate}
+                                        onChange={(e) => setFormDate(e.target.value)}
+                                        required
+                                    />
+                                </div>
+                            )}
                             <div className="d-flex justify-content-end gap-2">
                                 <button type="button" className="btn-cancel-white" onClick={() => setIsAddOpen(false)}>
                                     Cancel
@@ -363,10 +400,10 @@ const Settings = () => {
                             <button className="btn-close" onClick={() => setEditingItem(null)}></button>
                         </div>
                         <form onSubmit={handleEditSubmit}>
-                            <div className="mb-4">
+                            <div className="mb-3">
                                 <label className="form-label font-weight-bold text-secondary">{currentTab.displayField}</label>
                                 <input
-                                    type={currentTab.id === 'mail' ? 'email' : 'text'}
+                                    type={currentTab.id === 'mail' || currentTab.id === 'mail-cc' ? 'email' : 'text'}
                                     className="form-control"
                                     placeholder={`Enter ${currentTab.displayField.toLowerCase()}`}
                                     value={formValue}
@@ -374,6 +411,18 @@ const Settings = () => {
                                     required
                                 />
                             </div>
+                            {currentTab.id === 'official-holiday' && (
+                                <div className="mb-3">
+                                    <label className="form-label font-weight-bold text-secondary">Holiday Date</label>
+                                    <input
+                                        type="date"
+                                        className="form-control"
+                                        value={formDate}
+                                        onChange={(e) => setFormDate(e.target.value)}
+                                        required
+                                    />
+                                </div>
+                            )}
                             <div className="d-flex justify-content-end gap-2">
                                 <button type="button" className="btn-cancel-white" onClick={() => setEditingItem(null)}>
                                     Cancel

@@ -19,6 +19,7 @@ from core.models.rfq import RFQ
 from core.models.customer import Customer
 from core.models.mail import Mail
 from core.models.mail_cc import MailCC
+from core.models.official_holiday import OfficialHoliday
 from core.serializers.master_data import (
     SBUSerializer,
     DivisionSerializer,
@@ -27,6 +28,7 @@ from core.serializers.master_data import (
     CustomerSerializer,
     MailSerializer,
     MailCCSerializer,
+    OfficialHolidaySerializer,
 )
 from core.services.enquiry_service import refresh_enquiry_caches_after_commit
 from core.services.financial_year_service import FinancialYearService
@@ -185,6 +187,14 @@ class MailCCViewSet(BaseModelViewSet):
     serializer_class = MailCCSerializer
     search_fields = ["email"]
     ordering_fields = BaseModelViewSet.ordering_fields + ["email"]
+
+
+class OfficialHolidayViewSet(BaseModelViewSet):
+    queryset = OfficialHoliday.objects.all().order_by("date")
+    serializer_class = OfficialHolidaySerializer
+    search_fields = ["name"]
+    ordering = ["date"]
+    ordering_fields = BaseModelViewSet.ordering_fields + ["name", "date"]
 
 
 class FinancialYearView(APIView):

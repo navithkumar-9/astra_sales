@@ -37,7 +37,7 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
                             </div>
                             <div>
                                 <h5 className="modal-title font-weight-bold mb-0" style={{ letterSpacing: '0.5px' }}>Enquiry Details</h5>
-                                <span className="small text-white-50" style={{ fontSize: '0.85rem' }}>{selectedEnquiry.project_number} — {selectedEnquiry.project_name}</span>
+                                <span className="small text-white-50" style={{ fontSize: '0.85rem' }}>{selectedEnquiry.project_number}{selectedEnquiry.project_name ? ` — ${selectedEnquiry.project_name}` : ''}</span>
                             </div>
                         </div>
                         <div className="d-flex align-items-center gap-2">
@@ -98,6 +98,17 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
                     <div className="modal-body p-4" style={{ maxHeight: '65vh', overflowY: 'auto', backgroundColor: '#f8fafc' }}>
                         <div style={{ display: activeTab === 'details' ? 'block' : 'none' }}>
                         
+                        {selectedEnquiry.project_name && (
+                            <div className="row g-3 mb-4">
+                                <div className="col-12">
+                                    <div className="enq-details-card bg-white border-0 shadow-sm" style={{ borderLeft: '4px solid #07cdae' }}>
+                                        <div className="enq-details-label" style={{ color: '#07cdae' }}>Project Name</div>
+                                        <div className="enq-details-value text-dark font-weight-bold">{selectedEnquiry.project_name}</div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
                         <div className="row g-3 mb-4">
                             <div className="col-md-6">
                                 <div className="enq-details-card bg-white border-0 shadow-sm" style={{ borderLeft: '4px solid #da8cff' }}>

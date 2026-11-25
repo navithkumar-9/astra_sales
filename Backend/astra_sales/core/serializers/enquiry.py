@@ -100,15 +100,12 @@ class EnquirySerializer(serializers.ModelSerializer):
         ]
         extra_kwargs = {
             'project_number': {'required': False},
+            'project_name': {'required': False, 'allow_blank': True},
         }
 
     def validate(self, data):
         if 'project_name' in data:
-            if not data['project_name'] or not str(data['project_name']).strip():
-                raise serializers.ValidationError({
-                    'project_name': "Project name cannot be empty."
-                })
-            data['project_name'] = str(data['project_name']).strip()
+            data['project_name'] = str(data['project_name']).strip() if data.get('project_name') else ''
 
         today = timezone.now().date()
         

@@ -12,6 +12,7 @@ from core.views.master_data_views import (
     CustomerViewSet,
     MailViewSet,
     MailCCViewSet,
+    OfficialHolidayViewSet,
     FinancialYearView,
 )
 from core.views.enquiry_views import EnquiryViewSet
@@ -41,6 +42,7 @@ router.register('rfqs', RFQViewSet, basename='rfq')
 router.register('customers', CustomerViewSet, basename='customer')
 router.register('mails', MailViewSet, basename='mail')
 router.register('mail-ccs', MailCCViewSet, basename='mail-cc')
+router.register('official-holidays', OfficialHolidayViewSet, basename='official-holiday')
 router.register('enquiries', EnquiryViewSet, basename='enquiry')
 router.register('activities', ActivityViewSet, basename='activity')
 router.register('email-templates', EmailTemplateViewSet, basename='email-template')

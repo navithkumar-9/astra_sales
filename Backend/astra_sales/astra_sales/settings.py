@@ -16,6 +16,7 @@ import socket
 from dotenv import load_dotenv
 from datetime import timedelta
 from kombu import Exchange, Queue
+from celery.schedules import crontab
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -221,7 +222,9 @@ os.environ["CELERY_RESULT_BACKEND"] = _celery_backend
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
-CELERY_TIMEZONE = "UTC"
+CELERY_TIMEZONE = os.getenv("CELERY_TIMEZONE", "Asia/Kolkata")
+AUTO_MAIL_REPORT_HOUR = int(os.getenv("AUTO_MAIL_REPORT_HOUR", 9))
+AUTO_MAIL_REPORT_MINUTE = int(os.getenv("AUTO_MAIL_REPORT_MINUTE", 0))
 
 CELERY_TASK_SOFT_TIME_LIMIT = 300
 CELERY_TASK_TIME_LIMIT = 360
@@ -250,6 +253,7 @@ CELERY_TASK_ROUTES = {
     "core.tasks.mail_tasks.send_email_batch_task": {"queue": "default"},
     "core.tasks.mail_tasks.dispatch_campaign_task": {"queue": "default"},
     "core.tasks.mail_tasks.send_mail_all_task": {"queue": "default"},
+    "core.tasks.mail_tasks.auto_trigger_mail_report_task": {"queue": "default"},
 }
 
 CELERY_BEAT_SCHEDULE = {
@@ -260,6 +264,14 @@ CELERY_BEAT_SCHEDULE = {
     "refresh-dashboard-stats-every-hour": {
         "task": "core.tasks.cache_tasks.refresh_dashboard_cache",
         "schedule": 3600.0,
+    },
+    "auto-trigger-business-day-mail-report": {
+        "task": "core.tasks.mail_tasks.auto_trigger_mail_report_task",
+        "schedule": crontab(
+            hour=AUTO_MAIL_REPORT_HOUR,
+            minute=AUTO_MAIL_REPORT_MINUTE,
+            day_of_week="1-6",
+        ),
     },
 }
 

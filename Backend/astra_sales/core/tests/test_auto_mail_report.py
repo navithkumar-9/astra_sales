@@ -1,0 +1,177 @@
+from datetime import date
+from django.test import TestCase
+from django.core import mail
+from rest_framework.test import APIClient
+from rest_framework import status
+from core.models.user import User, RoleChoices
+from core.models.mail import Mail
+from core.models.mail_cc import MailCC
+from core.models.official_holiday import OfficialHoliday
+from core.models.email_campaign import EmailCampaign
+from core.models.enquiry import Enquiry
+from core.models.sbu import SBU
+from core.models.division import Division
+from core.models.fg import FG
+from core.models.rfq import RFQ
+from core.models.customer import Customer
+from core.services.holiday_service import HolidayService
+from core.tasks.mail_tasks import (
+    execute_auto_trigger_mail_report,
+    auto_trigger_mail_report_task,
+)
+
+
+class HolidayServiceTestCase(TestCase):
+    def test_sunday_is_not_business_day(self):
+        sunday = date(2026, 11, 29)
+        self.assertFalse(HolidayService.is_business_day(sunday))
+        self.assertEqual(HolidayService.get_holiday_name(sunday), "Sunday")
+
+    def test_monday_to_saturday_are_business_days(self):
+        monday = date(2026, 11, 23)
+        saturday = date(2026, 11, 28)
+        self.assertTrue(HolidayService.is_business_day(monday))
+        self.assertIsNone(HolidayService.get_holiday_name(monday))
+        self.assertTrue(HolidayService.is_business_day(saturday))
+        self.assertIsNone(HolidayService.get_holiday_name(saturday))
+
+    def test_official_holiday_is_not_business_day(self):
+        holiday_date = date(2026, 11, 24)
+        OfficialHoliday.objects.create(name="Diwali", date=holiday_date)
+        self.assertFalse(HolidayService.is_business_day(holiday_date))
+        self.assertEqual(HolidayService.get_holiday_name(holiday_date), "Diwali")
+
+
+class AutoTriggerMailReportTestCase(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="adminuser",
+            password="testpassword123",
+            role=RoleChoices.SUPERADMIN,
+        )
+        self.sbu = SBU.objects.create(name="Test SBU")
+        self.division = Division.objects.create(name="Test Division")
+        self.customer = Customer.objects.create(name="Test Customer")
+        self.rfq_type = RFQ.objects.create(name="Standard RFQ")
+        self.fg_type = FG.objects.create(fg_type="Standard FG")
+        self.enquiry = Enquiry.objects.create(
+            project_number="PRJ-2026-001",
+            rfq_date=date(2026, 11, 25),
+            rfq_no="RFQ-2026-001",
+            customer=self.customer,
+            sbu=self.sbu,
+            project_name="Test Project",
+            division=self.division,
+            rfq_due_date=date(2026, 11, 30),
+            rfq_due_time="17:00:00",
+            rfq_assign_date=date(2026, 11, 25),
+            rfq_type=self.rfq_type,
+            fg_type=self.fg_type,
+            sales_rep=self.user,
+            status=Enquiry.StatusChoices.QUOTE_SUBMITTED,
+            quote_value=500000.00,
+        )
+        Mail.objects.create(email="notify@test.com")
+        MailCC.objects.create(email="cc@test.com")
+
+    def test_auto_report_skips_on_sunday(self):
+        sunday = date(2026, 11, 29)
+        result = execute_auto_trigger_mail_report(target_date=sunday)
+        self.assertTrue(result.get("skipped"))
+        self.assertEqual(result.get("reason"), "Sunday")
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_auto_report_skips_on_official_holiday(self):
+        holiday_date = date(2026, 11, 26)
+        OfficialHoliday.objects.create(name="State Holiday", date=holiday_date)
+        result = execute_auto_trigger_mail_report(target_date=holiday_date)
+        self.assertTrue(result.get("skipped"))
+        self.assertEqual(result.get("reason"), "State Holiday")
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_auto_report_executes_on_business_day_with_cc(self):
+        target_date = date(2026, 11, 25)
+        result = execute_auto_trigger_mail_report(target_date=target_date)
+        self.assertFalse(result.get("skipped"))
+        self.assertTrue(result.get("success"))
+        self.assertEqual(len(mail.outbox), 1)
+        sent_email = mail.outbox[0]
+        self.assertEqual(sent_email.to, ["notify@test.com"])
+        self.assertEqual(sent_email.cc, ["cc@test.com"])
+        self.assertTrue(len(sent_email.attachments) >= 1)
+
+        campaign = EmailCampaign.objects.get(name__startswith="Auto Business Day Report - 25-11-2026")
+        self.assertEqual(campaign.status, EmailCampaign.Status.COMPLETED)
+        self.assertEqual(campaign.total_recipients, 1)
+
+    def test_auto_report_idempotency_prevents_duplicates(self):
+        target_date = date(2026, 11, 25)
+        first_result = execute_auto_trigger_mail_report(target_date=target_date)
+        self.assertTrue(first_result.get("success"))
+        self.assertEqual(len(mail.outbox), 1)
+
+        second_result = execute_auto_trigger_mail_report(target_date=target_date)
+        self.assertTrue(second_result.get("skipped"))
+        self.assertIn("Already executed", second_result.get("reason"))
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_force_flag_bypasses_holiday_and_idempotency(self):
+        holiday_date = date(2026, 11, 26)
+        OfficialHoliday.objects.create(name="Festival", date=holiday_date)
+
+        result = execute_auto_trigger_mail_report(force=True, target_date=holiday_date)
+        self.assertTrue(result.get("success"))
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_auto_report_handles_no_recipients(self):
+        Mail.objects.all().delete()
+        target_date = date(2026, 11, 25)
+        result = execute_auto_trigger_mail_report(target_date=target_date)
+        self.assertTrue(result.get("skipped"))
+        self.assertEqual(result.get("reason"), "No notification email recipients configured in Mail model")
+        self.assertEqual(len(mail.outbox), 0)
+
+
+class OfficialHolidayAPITestCase(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.admin = User.objects.create_user(
+            username="admin",
+            password="adminpassword123",
+            role=RoleChoices.SUPERADMIN,
+        )
+        self.client.force_authenticate(user=self.admin)
+
+    def test_create_and_list_official_holiday(self):
+        response = self.client.post("/api/official-holidays/", {
+            "name": "New Year Day",
+            "date": "2027-01-01",
+        })
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(OfficialHoliday.objects.count(), 1)
+
+        list_response = self.client.get("/api/official-holidays/")
+        self.assertEqual(list_response.status_code, status.HTTP_200_OK)
+        data = list_response.data.get("data") if "data" in list_response.data else list_response.data
+        if isinstance(data, dict) and "results" in data:
+            results = data["results"]
+        else:
+            results = data
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["name"], "New Year Day")
+
+    def test_update_official_holiday(self):
+        holiday = OfficialHoliday.objects.create(name="Old Name", date=date(2027, 5, 1))
+        response = self.client.put(f"/api/official-holidays/{holiday.id}/", {
+            "name": "May Day",
+            "date": "2027-05-01",
+        })
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        holiday.refresh_from_db()
+        self.assertEqual(holiday.name, "May Day")
+
+    def test_delete_official_holiday(self):
+        holiday = OfficialHoliday.objects.create(name="To Delete", date=date(2027, 8, 15))
+        response = self.client.delete(f"/api/official-holidays/{holiday.id}/")
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(OfficialHoliday.objects.count(), 0)

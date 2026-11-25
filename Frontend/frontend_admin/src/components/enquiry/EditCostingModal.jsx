@@ -68,11 +68,6 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
 
     const handleSave = async (e) => {
         e.preventDefault();
-        if (!projectName || !projectName.trim()) {
-            showToast('Please enter a Project Name.', 'warning');
-            return;
-        }
-
         if (!selectedSalesRep) {
             showToast('Please assign a Sales Representative.', 'warning');
             return;
@@ -98,7 +93,7 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
 
         const payload = {
             ...enq,
-            project_name: projectName.trim(),
+            project_name: projectName ? projectName.trim() : '',
             customer: enq.customer?.id,
             sbu: enq.sbu?.id,
             division: enq.division?.id,
@@ -158,7 +153,7 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
                                 <h5 className="modal-title font-weight-bold mb-0" style={{ letterSpacing: '0.5px' }}>
                                     {canEdit && !viewOnly ? "Edit Costing Details" : "Costing Details Summary"}
                                 </h5>
-                                <span className="small text-white-50" style={{ fontSize: '0.85rem' }}>{enq.project_number} — {projectName || enq.project_name}</span>
+                                <span className="small text-white-50" style={{ fontSize: '0.85rem' }}>{enq.project_number}{(projectName || enq.project_name) ? ` — ${projectName || enq.project_name}` : ''}</span>
                             </div>
                         </div>
                         <button type="button" className="enq-modal-close-icon border-0" onClick={onClose} style={{ 
@@ -205,16 +200,15 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
                             <div className="row g-3 mb-4">
                                 <div className="col-12">
                                     <div className="enq-details-card bg-white border-0 shadow-sm" style={{ borderLeft: '4px solid #07cdae' }}>
-                                        <label className="enq-details-label" style={{ color: '#07cdae' }}>Project Name <span className="text-danger">*</span></label>
+                                        <label className="enq-details-label" style={{ color: '#07cdae' }}>Project Name <span className="text-muted small font-weight-normal">(Optional)</span></label>
                                         <input
                                             type="text"
                                             className="form-control border-0 shadow-none text-dark p-0 font-weight-bold"
                                             style={{ fontSize: '0.95rem' }}
                                             value={projectName}
                                             onChange={(e) => setProjectName(e.target.value)}
-                                            placeholder="Enter project name..."
+                                            placeholder="Enter project name (optional)..."
                                             disabled={!canEdit || viewOnly}
-                                            required
                                         />
                                     </div>
                                 </div>

@@ -16,6 +16,7 @@ from .notification import Notification
 from .email_template import EmailTemplate
 from .email_campaign import EmailCampaign
 from .email_log import EmailLog
+from .official_holiday import OfficialHoliday
 
 __all__ = [
     "TimeStampedModel",
@@ -37,4 +38,5 @@ __all__ = [
     "EmailTemplate",
     "EmailCampaign",
     "EmailLog",
+    "OfficialHoliday",
 ]

@@ -521,6 +521,11 @@ class DashboardMetricsVerificationTest(APITestCase):
         enq.refresh_from_db()
         self.assertEqual(enq.project_name, "Updated Reactor Name")
 
+        res_blank = self.client.patch(f"/api/enquiries/{enq.id}/", {"project_name": ""}, format="json")
+        self.assertEqual(res_blank.status_code, status.HTTP_200_OK)
+        enq.refresh_from_db()
+        self.assertEqual(enq.project_name, "")
+
     def test_sales_rep_performance_global_filters(self):
         res_rep = self.client.get(f"/api/dashboard/sales-rep-performance/?sales_rep={self.rep1.id}&financial_year=all")
         self.assertEqual(res_rep.status_code, status.HTTP_200_OK)

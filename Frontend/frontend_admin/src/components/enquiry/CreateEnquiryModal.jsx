@@ -122,7 +122,7 @@ const CreateEnquiryModal = ({ show, onClose, onSuccess }) => {
     const handleCreateSubmit = async (e) => {
         e.preventDefault();
 
-        if (!rfqNo || !selectedCustomer || !selectedSbu || !projectName || !selectedDivision || !rfqDueDate || !rfqDueTime || !selectedRfqType || !selectedFgType || !selectedSalesRep) {
+        if (!rfqNo || !selectedCustomer || !selectedSbu || !selectedDivision || !rfqDueDate || !rfqDueTime || !selectedRfqType || !selectedFgType || !selectedSalesRep) {
             showToast('Please fill in all required fields.', 'warning');
             return;
         }
@@ -141,7 +141,7 @@ const CreateEnquiryModal = ({ show, onClose, onSuccess }) => {
             rfq_no: rfqNo,
             customer: parseInt(selectedCustomer),
             sbu: parseInt(selectedSbu),
-            project_name: projectName,
+            project_name: projectName ? projectName.trim() : '',
             division: parseInt(selectedDivision),
             rfq_due_date: rfqDueDate,
             rfq_due_time: rfqDueTime,
@@ -260,17 +260,16 @@ const CreateEnquiryModal = ({ show, onClose, onSuccess }) => {
                                 </div>
                             </div>
                             <div className="col-md-8">
-                                <label className="form-label font-weight-semibold">Project Name <span className="text-danger">*</span></label>
+                                <label className="form-label font-weight-semibold">Project Name <span className="text-muted small font-weight-normal">(Optional)</span></label>
                                 <input
                                     type="text"
                                     className={`form-control ${validationErrors.project_name ? 'is-invalid' : ''}`}
-                                    placeholder="Enter project name"
+                                    placeholder="Enter project name (optional)..."
                                     value={projectName}
                                     onChange={(e) => {
                                         setProjectName(e.target.value);
                                         setValidationErrors(prev => ({ ...prev, project_name: undefined }));
                                     }}
-                                    required
                                 />
                                 {validationErrors.project_name && <div className="invalid-feedback">{validationErrors.project_name.join(', ')}</div>}
                             </div>

@@ -10,6 +10,7 @@ from django.core.cache import cache
 from core.services.email_service import EmailService
 from core.services.campaign_service import CampaignService
 from core.services.report_service import ReportService
+from core.services.holiday_service import HolidayService
 from core.models.email_log import EmailLog
 from core.models.email_campaign import EmailCampaign
 from core.models.user import User
@@ -220,3 +221,90 @@ def execute_send_mail_all_task(triggered_by_id=None, financial_year=None):
 )
 def send_mail_all_task(self=None, triggered_by_id=None, financial_year=None):
     return execute_send_mail_all_task(triggered_by_id=triggered_by_id, financial_year=financial_year)
+
+
+def execute_auto_trigger_mail_report(force=False, financial_year=None, target_date=None):
+    close_old_connections()
+    check_date = target_date or timezone.localdate()
+    if not force:
+        if not HolidayService.is_business_day(check_date):
+            holiday_name = HolidayService.get_holiday_name(check_date)
+            msg = f"Auto mail report skipped: {check_date} is not a business day ({holiday_name or 'Non-working day'})."
+            logger.info(msg)
+            return {"success": False, "skipped": True, "reason": holiday_name or "Non-working day", "message": msg}
+
+        campaign_prefix = f"Auto Business Day Report - {check_date.strftime('%d-%m-%Y')}"
+        already_sent = EmailCampaign.objects.filter(
+            name__startswith=campaign_prefix,
+            status=EmailCampaign.Status.COMPLETED
+        ).exists()
+        if already_sent:
+            msg = f"Auto mail report for {check_date} already successfully sent. Skipping duplicate run."
+            logger.info(msg)
+            return {"success": False, "skipped": True, "reason": f"Already executed for date {check_date}", "message": msg}
+
+    recipients = EmailService.get_all_recipient_emails()
+    cc_emails = EmailService.get_all_cc_emails()
+    if not recipients:
+        msg = f"No registered notification recipients in Mail settings for {check_date}. Skipping auto report."
+        logger.info(msg)
+        return {"success": False, "skipped": True, "reason": "No notification email recipients configured in Mail model", "message": msg}
+
+    report_path = None
+    attachments = []
+    try:
+        report_path = ReportService.generate_latest_rfq_report(financial_year=financial_year)
+        if report_path:
+            attachments.append(report_path)
+    except Exception:
+        logger.exception("Failed to generate RFQ report attachment for auto trigger. Dispatching email summary without attachment.")
+
+    fy_suffix = f" (FY {financial_year})" if financial_year and str(financial_year).lower() != "all" else ""
+    subject = f"RFQ Business Day Update{fy_suffix} - {check_date.strftime('%d-%m-%Y')}"
+    body = EmailService.compose_crm_report_body(financial_year=financial_year)
+
+    campaign = CampaignService.create_campaign(
+        name=f"Auto Business Day Report - {check_date.strftime('%d-%m-%Y')} {timezone.now().strftime('%H:%M')}",
+        subject=subject,
+        body_html=body,
+        created_by_id=None,
+        attachment_path=report_path or "",
+    )
+
+    try:
+        res = CampaignService.execute_campaign(campaign.id, recipient_emails=recipients, cc_emails=cc_emails)
+        msg = f"Auto business day report id={campaign.id} delivered: sent={res['sent']}, failed={res['failed']} for {len(recipients)} recipients with {len(cc_emails)} CCs."
+        logger.info(msg)
+        return {"success": True, "skipped": False, "campaign_id": campaign.id, "sent": res["sent"], "failed": res["failed"], "message": msg}
+    except Exception:
+        logger.exception(f"Error executing auto_trigger_mail_report for campaign id={campaign.id}")
+        EmailCampaign.objects.filter(pk=campaign.id).update(
+            status=EmailCampaign.Status.FAILED,
+            updated_at=timezone.now(),
+        )
+        raise
+    finally:
+        close_old_connections()
+
+
+@shared_task(
+    name="core.tasks.mail_tasks.auto_trigger_mail_report_task",
+    bind=True,
+    autoretry_for=(ConnectionError, OSError, TimeoutError, SMTPException),
+    retry_backoff=60,
+    retry_backoff_max=600,
+    retry_jitter=True,
+    max_retries=5,
+    soft_time_limit=600,
+    time_limit=660,
+    acks_late=True,
+    reject_on_worker_lost=True,
+)
+def auto_trigger_mail_report_task(self, force=False, financial_year=None, target_date=None):
+    try:
+        return execute_auto_trigger_mail_report(force=force, financial_year=financial_year, target_date=target_date)
+    except Exception as exc:
+        if EmailService.is_transient_error(exc) and self.request.retries < self.max_retries:
+            logger.warning(f"Transient error in auto_trigger_mail_report_task. Retrying ({self.request.retries + 1}/{self.max_retries})...")
+            raise self.retry(exc=exc)
+        raise
