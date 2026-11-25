@@ -25,22 +25,62 @@ class DashboardService:
     ]
 
     @staticmethod
-    def calculate_sales_rep_performance(financial_year=None, user=None):
+    def calculate_sales_rep_performance(financial_year=None, user=None, filters=None):
         if financial_year is None or financial_year == '' or financial_year.lower() == 'all':
             financial_year = 'all'
         elif financial_year == 'current':
             financial_year = FinancialYearService.get_current_fy_code()
 
+        filters = filters or {}
         reps = User.objects.filter(role=RoleChoices.SALES_REP).order_by('name', 'username')
 
         if user and getattr(user, 'is_authenticated', False) and getattr(user, 'role', '') == RoleChoices.SALES_REP:
             reps = reps.filter(id=user.id)
+
+        sales_rep_filter = filters.get('sales_rep') or filters.get('sales_rep_id')
+        if sales_rep_filter and str(sales_rep_filter).isdigit():
+            reps = reps.filter(id=int(sales_rep_filter))
 
         rep_ids = list(reps.values_list('id', flat=True))
         base_enquiries = Enquiry.objects.filter(sales_rep_id__in=rep_ids)
 
         if financial_year and financial_year.lower() != 'all':
             base_enquiries = FinancialYearService.apply_fy_filter(base_enquiries, financial_year)
+
+        start_date = filters.get('start_date') or filters.get('rfq_date_from')
+        if start_date:
+            base_enquiries = base_enquiries.filter(rfq_date__gte=start_date)
+
+        end_date = filters.get('end_date') or filters.get('rfq_date_to')
+        if end_date:
+            base_enquiries = base_enquiries.filter(rfq_date__lte=end_date)
+
+        customer_filter = filters.get('customer') or filters.get('customer_id')
+        if customer_filter and str(customer_filter).isdigit():
+            base_enquiries = base_enquiries.filter(customer_id=int(customer_filter))
+
+        sbu_filter = filters.get('sbu') or filters.get('sbu_id')
+        if sbu_filter and str(sbu_filter).isdigit():
+            base_enquiries = base_enquiries.filter(sbu_id=int(sbu_filter))
+
+        division_filter = filters.get('division') or filters.get('division_id')
+        if division_filter and str(division_filter).isdigit():
+            base_enquiries = base_enquiries.filter(division_id=int(division_filter))
+
+        search_query = filters.get('search', '').strip()
+        if search_query:
+            base_enquiries = base_enquiries.filter(
+                Q(sales_rep__name__icontains=search_query) |
+                Q(sales_rep__username__icontains=search_query) |
+                Q(customer__name__icontains=search_query) |
+                Q(project_number__icontains=search_query) |
+                Q(project_name__icontains=search_query)
+            )
+
+        has_specific_filters = bool(customer_filter or sbu_filter or division_filter or search_query or start_date or end_date)
+        if has_specific_filters and not sales_rep_filter:
+            active_rep_ids = set(base_enquiries.values_list('sales_rep_id', flat=True))
+            reps = reps.filter(id__in=active_rep_ids)
 
         budgetary_statuses = ['Quote Submitted', 'Open - L1', 'Won', 'Lost', 'Regretted', 'Quote Regretted', 'Budgetary Quote']
         budgetary_q = Q(rfq_type__name__icontains='Budget', status__in=budgetary_statuses) | Q(status='Budgetary Quote')

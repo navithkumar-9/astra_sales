@@ -59,6 +59,22 @@ class CacheService:
         return cache.get(key)
 
     @staticmethod
+    def make_sales_rep_perf_key(query_params, user=None):
+        params_dict = {}
+        for key in query_params:
+            val = query_params.getlist(key)
+            params_dict[key] = tuple(sorted(val)) if len(val) > 1 else val[0]
+        sorted_items = sorted(params_dict.items())
+        params_str = str(sorted_items)
+        params_hash = hashlib.md5(params_str.encode('utf-8')).hexdigest()
+        if user and getattr(user, 'is_authenticated', False) and getattr(user, 'role', '') == 'SALES_REP':
+            user_scope = f"rep_{user.id}"
+        else:
+            user_scope = "global"
+        ver = CacheService.get_dashboard_version()
+        return f"{CacheService.SALES_REP_PERF_CACHE_PREFIX}:v{ver}:{user_scope}:{params_hash}"
+
+    @staticmethod
     def set_sales_rep_performance(data, fy=None, user=None, timeout=86400):
         ver = CacheService.get_dashboard_version()
         if user and getattr(user, 'is_authenticated', False) and getattr(user, 'role', '') == 'SALES_REP':

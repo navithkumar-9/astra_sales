@@ -103,6 +103,13 @@ class EnquirySerializer(serializers.ModelSerializer):
         }
 
     def validate(self, data):
+        if 'project_name' in data:
+            if not data['project_name'] or not str(data['project_name']).strip():
+                raise serializers.ValidationError({
+                    'project_name': "Project name cannot be empty."
+                })
+            data['project_name'] = str(data['project_name']).strip()
+
         today = timezone.now().date()
         
         expected_date_fields = ['ed_of_engg', 'ed_of_costing', 'ed_of_sales']

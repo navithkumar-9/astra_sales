@@ -29,7 +29,7 @@ def check_sla_violations():
             rfq_date__lt=cutoff_date
         )
         .exclude(id__in=warned_enquiry_ids)
-        .only('id', 'status', 'rfq_date')
+        .only('id', 'status', 'rfq_date', 'quote_date')
     )
 
     new_activities = []

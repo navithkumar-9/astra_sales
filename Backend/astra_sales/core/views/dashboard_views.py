@@ -1,6 +1,7 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import permissions, status
+from django.core.cache import cache
 from core.models.user import RoleChoices
 from core.services.cache_service import CacheService
 from core.services.dashboard_service import DashboardService
@@ -46,11 +47,33 @@ class SalesRepPerformanceView(APIView):
 
         fy = request.query_params.get('financial_year')
         fy_key = fy.strip() if fy and fy.strip().lower() != 'all' else 'all'
-        data = CacheService.get_sales_rep_performance(fy_key, user=request.user)
-        if not data:
-            data = DashboardService.calculate_sales_rep_performance(
-                financial_year=fy_key, user=request.user
-            )
-            CacheService.set_sales_rep_performance(data, fy_key, user=request.user)
+
+        filters = {}
+        for param in ['start_date', 'end_date', 'rfq_date_from', 'rfq_date_to', 'sales_rep', 'sales_rep_id', 'customer', 'customer_id', 'sbu', 'sbu_id', 'division', 'division_id', 'search']:
+            val = request.query_params.get(param)
+            if val and str(val).strip():
+                filters[param] = str(val).strip()
+
+        force_refresh = request.query_params.get('refresh', '').lower() in ('true', '1')
+
+        if not filters:
+            if force_refresh:
+                data = None
+            else:
+                data = CacheService.get_sales_rep_performance(fy_key, user=request.user)
+
+            if not data:
+                data = DashboardService.calculate_sales_rep_performance(
+                    financial_year=fy_key, user=request.user
+                )
+                CacheService.set_sales_rep_performance(data, fy_key, user=request.user)
+        else:
+            cache_key = CacheService.make_sales_rep_perf_key(request.query_params, user=request.user)
+            data = None if force_refresh else cache.get(cache_key)
+            if not data:
+                data = DashboardService.calculate_sales_rep_performance(
+                    financial_year=fy_key, user=request.user, filters=filters
+                )
+                cache.set(cache_key, data, timeout=600)
 
         return Response({"success": True, "data": data})

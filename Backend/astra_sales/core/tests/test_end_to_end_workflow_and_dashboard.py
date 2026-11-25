@@ -474,3 +474,63 @@ class DashboardMetricsVerificationTest(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         kpis = res.data.get("data", {}).get("kpis", {})
         self.assertEqual(Decimal(str(kpis["lostValue"])), Decimal("30000.00"))
+
+    def test_rfq_aging_quote_submitted(self):
+        rfq_d = self.today - timedelta(days=25)
+        quote_d = self.today - timedelta(days=7)
+        enq = Enquiry.objects.create(
+            project_number="PRJ-AGING-TEST",
+            project_name="Aging Test",
+            status=Enquiry.StatusChoices.QUOTE_SUBMITTED,
+            rfq_date=rfq_d,
+            rfq_due_date=self.today + timedelta(days=7),
+            rfq_due_time="17:00:00",
+            rfq_assign_date=self.today,
+            rfq_no="R-AGING",
+            rfq_type=self.rfq_firm,
+            fg_type=self.fg,
+            quote_date=quote_d,
+            sales_rep=self.rep1,
+            customer=self.customer,
+            sbu=self.sbu,
+            division=self.division
+        )
+        self.assertEqual(enq.rfq_aging, 7)
+        enq.status = Enquiry.StatusChoices.PENDING_ENGG
+        self.assertEqual(enq.rfq_aging, 25)
+
+    def test_edit_project_name_via_api(self):
+        enq = Enquiry.objects.create(
+            project_number="PRJ-NAME-TEST",
+            project_name="Initial Name",
+            status=Enquiry.StatusChoices.PENDING_COSTING,
+            rfq_date=self.today,
+            rfq_due_date=self.today + timedelta(days=7),
+            rfq_due_time="17:00:00",
+            rfq_assign_date=self.today,
+            rfq_no="R-NAME",
+            rfq_type=self.rfq_firm,
+            fg_type=self.fg,
+            sales_rep=self.rep1,
+            customer=self.customer,
+            sbu=self.sbu,
+            division=self.division
+        )
+        res = self.client.patch(f"/api/enquiries/{enq.id}/", {"project_name": "Updated Reactor Name"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        enq.refresh_from_db()
+        self.assertEqual(enq.project_name, "Updated Reactor Name")
+
+    def test_sales_rep_performance_global_filters(self):
+        res_rep = self.client.get(f"/api/dashboard/sales-rep-performance/?sales_rep={self.rep1.id}&financial_year=all")
+        self.assertEqual(res_rep.status_code, status.HTTP_200_OK)
+        results = res_rep.data.get("data", {}).get("results", [])
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["id"], self.rep1.id)
+
+        res_search = self.client.get("/api/dashboard/sales-rep-performance/?search=rep_kpi_1&financial_year=all")
+        self.assertEqual(res_search.status_code, status.HTTP_200_OK)
+        search_results = res_search.data.get("data", {}).get("results", [])
+        self.assertEqual(len(search_results), 1)
+        self.assertEqual(search_results[0]["id"], self.rep1.id)
+
