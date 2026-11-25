@@ -100,7 +100,10 @@ const SalesToQuote = () => {
 
     const handleActionClick = (enq, viewOnlyMode = false) => {
         setSelectedEnq(enq);
-        setProjectName(enq.project_name || '');
+        const initialProjName = (enq.project_name && !['.', '_', 'n/a', 'na', '-', '--'].includes(enq.project_name?.trim().toLowerCase()))
+            ? enq.project_name
+            : (enq.project_number || '');
+        setProjectName(initialProjName);
         setSalesRemarks(enq.sales_remarks || '');
         setSelectedSalesRep(enq.sales_rep?.id || '');
         setStatus(enq.status || 'Sales to Quote');

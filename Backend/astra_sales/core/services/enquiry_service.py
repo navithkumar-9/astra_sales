@@ -84,6 +84,9 @@ class EnquiryService:
                         project_number = cls.generate_next_project_number()
                         validated_data['project_number'] = project_number
 
+                    if not validated_data.get('project_name'):
+                        validated_data['project_name'] = project_number
+
                     req_status = validated_data.get('status')
                     if not req_status or req_status in WorkflowEngine.PIPELINE_STATUSES:
                         validated_data['status'] = WorkflowEngine.determine_pipeline_status(validated_data)

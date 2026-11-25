@@ -36,6 +36,7 @@ class EnquiryViewSet(BaseModelViewSet):
     search_fields = ["project_number", "project_name", "rfq_no", "fg_details__fg_part_no"]
     ordering_fields = [
         "project_number",
+        "project_name",
         "rfq_date",
         "rfq_no",
         "customer__name",
@@ -68,6 +69,8 @@ class EnquiryViewSet(BaseModelViewSet):
         )
 
     def filter_queryset(self, queryset):
+        if getattr(self, "action", None) != "list":
+            return queryset
         queryset = super().filter_queryset(queryset)
         params = self.request.query_params
 

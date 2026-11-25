@@ -77,18 +77,22 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
             const isNewEnquiry = prevEnqRef.current?.id !== enq.id;
             const isEnquiryUpdated = prevEnqRef.current !== enq;
 
+            const initialProjName = (enq.project_name && !['.', '_', 'n/a', 'na', '-', '--'].includes(enq.project_name?.trim().toLowerCase()))
+                ? enq.project_name
+                : (enq.project_number || '');
+
             if (isNewEnquiry) {
                 setActiveTab('details');
                 setRfqFile(null);
                 setPoFile(null);
-                setProjectName(enq.project_name || '');
+                setProjectName(initialProjName);
             }
 
             if (isEnquiryUpdated) {
                 prevEnqRef.current = enq;
 
                 setSelectedCustomer(enq.customer?.id || '');
-                setProjectName(enq.project_name || '');
+                setProjectName(initialProjName);
                 setSelectedSbu(enq.sbu?.id || '');
                 setSelectedDivision(enq.division?.id || '');
                 setSelectedRfqType(enq.rfq_type?.id || '');

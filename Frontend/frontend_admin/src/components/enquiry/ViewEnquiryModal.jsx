@@ -37,7 +37,10 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
                             </div>
                             <div>
                                 <h5 className="modal-title font-weight-bold mb-0" style={{ letterSpacing: '0.5px' }}>Enquiry Details</h5>
-                                <span className="small text-white-50" style={{ fontSize: '0.85rem' }}>{selectedEnquiry.project_number}{selectedEnquiry.project_name ? ` — ${selectedEnquiry.project_name}` : ''}</span>
+                                <span className="small text-white-50" style={{ fontSize: '0.85rem' }}>
+                                    {selectedEnquiry.project_number}
+                                    {selectedEnquiry.project_name && selectedEnquiry.project_name !== selectedEnquiry.project_number && !['.', '_', 'n/a', 'na', '-', '--'].includes(selectedEnquiry.project_name?.trim().toLowerCase()) ? ` — ${selectedEnquiry.project_name}` : ''}
+                                </span>
                             </div>
                         </div>
                         <div className="d-flex align-items-center gap-2">
@@ -102,7 +105,11 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
                                 <div className="col-12">
                                     <div className="enq-details-card bg-white border-0 shadow-sm" style={{ borderLeft: '4px solid #07cdae' }}>
                                         <div className="enq-details-label" style={{ color: '#07cdae' }}>Project Name</div>
-                                        <div className="enq-details-value text-dark font-weight-bold">{selectedEnquiry.project_name || '-'}</div>
+                                        <div className="enq-details-value text-dark font-weight-bold">
+                                            {selectedEnquiry.project_name && !['.', '_', 'n/a', 'na', '-', '--'].includes(selectedEnquiry.project_name?.trim().toLowerCase()) 
+                                                ? selectedEnquiry.project_name 
+                                                : (selectedEnquiry.project_number || '-')}
+                                        </div>
                                     </div>
                                 </div>
                             </div>

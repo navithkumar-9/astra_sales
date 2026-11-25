@@ -35,7 +35,10 @@ const EditEnggModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, view
                 setActiveTab('details');
                 setRfqFile(null);
                 setPoFile(null);
-                setProjectName(enq.project_name || '');
+                const initialProjName = (enq.project_name && !['.', '_', 'n/a', 'na', '-', '--'].includes(enq.project_name?.trim().toLowerCase()))
+                    ? enq.project_name
+                    : (enq.project_number || '');
+                setProjectName(initialProjName);
                 setEdOfEngg(enq.ed_of_engg || '');
                 setActualDateOfEngg(enq.actual_date_of_engg || '');
                 setEnggRemarks(enq.engg_remarks || '');
@@ -44,7 +47,7 @@ const EditEnggModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, view
                 setClarificationToCs(enq.clarification_to_cs || '');
                 setClarificationFromCs(enq.clarification_from_cs || '');
                 setRemarks(enq.remarks || '');
-            } else if (enq.project_name && !projectName) {
+            } else if (enq.project_name && !['.', '_', 'n/a', 'na', '-', '--'].includes(enq.project_name?.trim().toLowerCase()) && !projectName) {
                 setProjectName(enq.project_name);
             }
             fetchSalesReps();

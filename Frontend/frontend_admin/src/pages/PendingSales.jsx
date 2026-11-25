@@ -130,7 +130,10 @@ const PendingSales = () => {
 
     const handleActionClick = (enq, viewOnlyMode = false) => {
         setSelectedEnq(enq);
-        setProjectName(enq.project_name || '');
+        const initialProjName = (enq.project_name && !['.', '_', 'n/a', 'na', '-', '--'].includes(enq.project_name?.trim().toLowerCase()))
+            ? enq.project_name
+            : (enq.project_number || '');
+        setProjectName(initialProjName);
         setSelectedCustomer(enq.customer?.id || '');
         setSelectedSbu(enq.sbu?.id || '');
         setSelectedDivision(enq.division?.id || '');

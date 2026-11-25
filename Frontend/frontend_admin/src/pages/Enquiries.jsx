@@ -233,6 +233,7 @@ const Enquiries = () => {
                         columns={[
                             { label: 'S.No', className: 'ps-4' },
                             { label: 'Project No', sortField: 'project_number' },
+                            { label: 'Project Name', sortField: 'project_name' },
                             { label: 'RFQ Date', sortField: 'rfq_date' },
                             { label: 'RFQ No', sortField: 'rfq_no' },
                             { label: 'Customer', sortField: 'customer__name' },
@@ -258,7 +259,11 @@ const Enquiries = () => {
                                 </td>
                                 <td className="py-3 align-middle font-weight-bold text-dark">
                                     {enq.project_number}
-                                    {enq.project_name ? <div className="small text-muted font-weight-normal">{enq.project_name}</div> : null}
+                                </td>
+                                <td className="py-3 align-middle font-weight-medium text-dark">
+                                    {enq.project_name && !['.', '_', 'n/a', 'na', '-', '--'].includes(enq.project_name?.trim().toLowerCase()) 
+                                        ? enq.project_name 
+                                        : (enq.project_number || '-')}
                                 </td>
                                 <td className="py-3 align-middle">
                                     <div className="d-flex align-items-center gap-1 text-secondary">

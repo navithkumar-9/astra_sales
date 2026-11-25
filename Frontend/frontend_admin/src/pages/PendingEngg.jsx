@@ -93,7 +93,10 @@ const PendingEngg = () => {
 
     const handleActionClick = (enq, viewOnlyMode = false) => {
         setSelectedEnq(enq);
-        setProjectName(enq.project_name || '');
+        const initialProjName = (enq.project_name && !['.', '_', 'n/a', 'na', '-', '--'].includes(enq.project_name?.trim().toLowerCase()))
+            ? enq.project_name
+            : (enq.project_number || '');
+        setProjectName(initialProjName);
         setEdOfEngg(enq.ed_of_engg || '');
         setActualDateOfEngg(enq.actual_date_of_engg || '');
         setEnggRemarks(enq.engg_remarks || '');
