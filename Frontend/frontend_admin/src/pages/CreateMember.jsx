@@ -4,6 +4,7 @@ import API from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { getAvatarStyle } from '../utils/avatar';
+import { userService } from '../services/userService';
 
 const ROLE_DESCRIPTIONS = {
     ADMIN: {
@@ -100,6 +101,7 @@ const CreateMember = () => {
         try {
             const res = await API.post('/users/', form);
             if (res.data.success) {
+                userService.invalidateSalesReps();
                 showToast('Team member created successfully!', 'success');
                 navigate('/team');
             }

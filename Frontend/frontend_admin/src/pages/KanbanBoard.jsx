@@ -112,6 +112,8 @@ const KanbanCard = React.memo(({ enq, stageColor, onCardClick }) => {
     );
 });
 
+const KANBAN_CONTEXT_FILTERS = { is_pipeline: true };
+
 const KanbanBoard = () => {
     const { showToast } = useToast();
     const { user } = useAuth();
@@ -119,6 +121,7 @@ const KanbanBoard = () => {
     const [loading, setLoading] = useState(true);
     const [enquiries, setEnquiries] = useState([]);
     const [filters, setFilters] = useState(() => ({ financial_year: getCurrentFinancialYear() }));
+    const [filterRefreshKey, setFilterRefreshKey] = useState(0);
     const [visibleLimits, setVisibleLimits] = useState({});
 
     const [selectedEnq, setSelectedEnq] = useState(null);
@@ -136,6 +139,7 @@ const KanbanBoard = () => {
 
     const fetchEnquiries = useCallback(async () => {
         try {
+            detailCacheRef.current.clear();
             const res = await enquiryService.getAll({ all: 'true', is_pipeline: true, ...filters });
             setEnquiries(Array.isArray(res) ? res : (res?.results || []));
         } catch (err) {
@@ -208,6 +212,7 @@ const KanbanBoard = () => {
 
     const handleModalSuccess = useCallback(() => {
         detailCacheRef.current.clear();
+        setFilterRefreshKey(prev => prev + 1);
         handleModalClose();
         fetchEnquiries();
     }, [handleModalClose, fetchEnquiries]);
@@ -245,7 +250,14 @@ const KanbanBoard = () => {
 
             <div className="row mb-3 flex-shrink-0">
                 <div className="col-12">
-                    <FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={false} showFinancialYearFilter={true} />
+                    <FilterPanel
+                        filters={filters}
+                        onFilterChange={setFilters}
+                        showStatusFilter={false}
+                        showFinancialYearFilter={true}
+                        contextFilters={KANBAN_CONTEXT_FILTERS}
+                        refreshTrigger={filterRefreshKey}
+                    />
                 </div>
             </div>
 

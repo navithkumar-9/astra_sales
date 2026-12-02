@@ -549,3 +549,200 @@ class DashboardMetricsVerificationTest(APITestCase):
         self.assertEqual(len(search_results), 1)
         self.assertEqual(search_results[0]["id"], self.rep1.id)
 
+
+class DynamicFilterOptionsAndFlowIntegrityTest(APITestCase):
+    """Verify dynamic /enquiries/filter-options/ facets, sales rep performance extended filters, and export parity."""
+
+    def setUp(self):
+        cache.clear()
+        self.admin = User.objects.create_user(
+            username="dyn_admin", role=RoleChoices.ADMIN, password="Password123!"
+        )
+        self.rep_a = User.objects.create_user(
+            username="dyn_rep_a", name="Alpha Rep", role=RoleChoices.SALES_REP, password="Password123!"
+        )
+        self.rep_b = User.objects.create_user(
+            username="dyn_rep_b", name="Beta Rep", role=RoleChoices.SALES_REP, password="Password123!"
+        )
+        self.rep_empty = User.objects.create_user(
+            username="dyn_rep_empty", name="Empty Rep", role=RoleChoices.SALES_REP, password="Password123!"
+        )
+
+        self.cust_a = Customer.objects.create(name="Customer Alpha")
+        self.cust_b = Customer.objects.create(name="Customer Beta")
+        self.cust_unused = Customer.objects.create(name="Unused Customer")
+
+        self.div_north = Division.objects.create(name="North Division")
+        self.div_south = Division.objects.create(name="South Division")
+
+        self.sbu_def = SBU.objects.create(name="Defence SBU")
+        self.sbu_ind = SBU.objects.create(name="Industrial SBU")
+
+        self.rfq_firm = RFQ.objects.create(name="FIRM")
+        self.fg = FG.objects.create(fg_type="HARNESS")
+
+        self.today = timezone.now().date()
+        self.curr_fy = FinancialYearService.get_current_fy_code(self.today)
+        fy_start, _ = FinancialYearService.get_fy_date_range(self.curr_fy)
+        self.in_curr_fy = fy_start + timedelta(days=10)
+        self.prev_fy_date = fy_start - timedelta(days=60)
+        self.prev_fy = FinancialYearService.get_current_fy_code(self.prev_fy_date)
+
+        self.enq_won = Enquiry.objects.create(
+            project_number="PRJ-DYN-1",
+            project_name="Won Project",
+            status=Enquiry.StatusChoices.WON,
+            rfq_date=self.in_curr_fy,
+            rfq_due_date=self.in_curr_fy + timedelta(days=5),
+            rfq_due_time="17:00:00",
+            rfq_assign_date=self.in_curr_fy,
+            rfq_no="RFQ-DYN-WIN",
+            rfq_type=self.rfq_firm,
+            fg_type=self.fg,
+            sales_rep=self.rep_a,
+            customer=self.cust_a,
+            sbu=self.sbu_def,
+            division=self.div_north,
+            quote_date=self.in_curr_fy + timedelta(days=15),
+            quote_value=Decimal("50000.00"),
+            po_value=Decimal("50000.00"),
+        )
+        EnquiryFGDetail.objects.create(
+            enquiry=self.enq_won, fg_part_no="FG-MATCH-01", description="Part 1", qty=2
+        )
+        EnquiryFGDetail.objects.create(
+            enquiry=self.enq_won, fg_part_no="FG-MATCH-02", description="Part 2", qty=3
+        )
+
+        self.enq_lost = Enquiry.objects.create(
+            project_number="PRJ-DYN-2",
+            project_name="Lost Project",
+            status=Enquiry.StatusChoices.LOST,
+            rfq_date=self.in_curr_fy,
+            rfq_due_date=self.in_curr_fy + timedelta(days=9),
+            rfq_due_time="17:00:00",
+            rfq_assign_date=self.in_curr_fy,
+            rfq_no="RFQ-DYN-LOSS",
+            rfq_type=self.rfq_firm,
+            fg_type=self.fg,
+            sales_rep=self.rep_b,
+            customer=self.cust_b,
+            sbu=self.sbu_ind,
+            division=self.div_south,
+            quote_date=self.in_curr_fy + timedelta(days=45),
+            quote_value=Decimal("20000.00"),
+            lost_value=Decimal("20000.00"),
+        )
+
+        self.enq_old = Enquiry.objects.create(
+            project_number="PRJ-DYN-OLD",
+            project_name="Prior FY Won",
+            status=Enquiry.StatusChoices.WON,
+            rfq_date=self.prev_fy_date,
+            rfq_due_date=self.prev_fy_date + timedelta(days=5),
+            rfq_due_time="17:00:00",
+            rfq_assign_date=self.prev_fy_date,
+            rfq_no="RFQ-DYN-OLD",
+            rfq_type=self.rfq_firm,
+            fg_type=self.fg,
+            sales_rep=self.rep_b,
+            customer=self.cust_b,
+            sbu=self.sbu_ind,
+            division=self.div_south,
+        )
+
+    def test_filter_options_dynamic_cross_filtering_and_context(self):
+        self.client.force_authenticate(user=self.admin)
+
+        res = self.client.get(f"/api/enquiries/filter-options/?financial_year={self.curr_fy}")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        data = res.data["data"]
+        cust_names = [c["name"] for c in data["customers"]]
+        self.assertIn("Customer Alpha", cust_names)
+        self.assertIn("Customer Beta", cust_names)
+        self.assertNotIn("Unused Customer", cust_names)
+
+        # Selecting Customer Alpha dynamically narrows divisions, SBUs, and sales reps,
+        # while self-excluding customer so both Alpha and Beta remain selectable.
+        res_cust = self.client.get(
+            f"/api/enquiries/filter-options/?financial_year={self.curr_fy}&customer={self.cust_a.id}"
+        )
+        self.assertEqual(res_cust.status_code, status.HTTP_200_OK)
+        d_cust = res_cust.data["data"]
+        self.assertEqual([c["name"] for c in d_cust["customers"]], ["Customer Alpha", "Customer Beta"])
+        self.assertEqual([d["name"] for d in d_cust["divisions"]], ["North Division"])
+        self.assertEqual([s["name"] for s in d_cust["sbus"]], ["Defence SBU"])
+        self.assertEqual([r["username"] for r in d_cust["sales_reps"]], ["dyn_rep_a"])
+
+        # Status context (e.g., Won stage) narrows all 4 facets to Won enquiries only.
+        res_won = self.client.get(
+            f"/api/enquiries/filter-options/?financial_year={self.curr_fy}&status=Won"
+        )
+        self.assertEqual(res_won.status_code, status.HTTP_200_OK)
+        d_won = res_won.data["data"]
+        self.assertEqual([c["name"] for c in d_won["customers"]], ["Customer Alpha"])
+        self.assertEqual([d["name"] for d in d_won["divisions"]], ["North Division"])
+
+        # Previous FY only returns Customer Beta / South Division.
+        res_prev = self.client.get(f"/api/enquiries/filter-options/?financial_year={self.prev_fy}")
+        self.assertEqual(res_prev.status_code, status.HTTP_200_OK)
+        self.assertEqual([c["name"] for c in res_prev.data["data"]["customers"]], ["Customer Beta"])
+
+        # Master data rename reflects dynamically immediately.
+        self.cust_a.name = "Customer Alpha Updated"
+        self.cust_a.save(update_fields=["name"])
+        res_renamed = self.client.get(f"/api/enquiries/filter-options/?financial_year={self.curr_fy}")
+        self.assertIn("Customer Alpha Updated", [c["name"] for c in res_renamed.data["data"]["customers"]])
+
+        # include_empty_reps for SalesRepPerformance includes rep_empty when no specific filters exist.
+        res_perf_opts = self.client.get(
+            f"/api/enquiries/filter-options/?financial_year={self.curr_fy}&include_empty_reps=true"
+        )
+        self.assertIn("dyn_rep_empty", [r["username"] for r in res_perf_opts.data["data"]["sales_reps"]])
+
+    def test_filter_options_sales_rep_scoping(self):
+        self.client.force_authenticate(user=self.rep_a)
+        res = self.client.get(f"/api/enquiries/filter-options/?financial_year={self.curr_fy}")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        data = res.data["data"]
+        self.assertEqual([c["name"] for c in data["customers"]], ["Customer Alpha"])
+        self.assertEqual([r["username"] for r in data["sales_reps"]], ["dyn_rep_a"])
+        self.assertEqual([d["name"] for d in data["divisions"]], ["North Division"])
+        self.assertEqual([s["name"] for s in data["sbus"]], ["Defence SBU"])
+
+    def test_sales_rep_performance_extended_filters_and_export_rfq_due_date(self):
+        self.client.force_authenticate(user=self.admin)
+
+        # Multi-FG match must NOT double-count totals/quote_value.
+        res_fg = self.client.get(
+            f"/api/dashboard/sales-rep-performance/?financial_year={self.curr_fy}&fg_part_no=FG-MATCH"
+        )
+        self.assertEqual(res_fg.status_code, status.HTTP_200_OK)
+        fg_results = res_fg.data["data"]["results"]
+        self.assertEqual(len(fg_results), 1)
+        self.assertEqual(fg_results[0]["username"], "dyn_rep_a")
+        self.assertEqual(fg_results[0]["totalEnquiries"], 1)
+        self.assertEqual(Decimal(str(res_fg.data["data"]["summary"]["totalPoValue"])), Decimal("50000.00"))
+
+        # Aging filter on SalesRepPerformance.
+        res_age = self.client.get(
+            f"/api/dashboard/sales-rep-performance/?financial_year={self.curr_fy}&aging_type=enquiry_aging&aging_min=40"
+        )
+        self.assertEqual(res_age.status_code, status.HTTP_200_OK)
+        age_results = res_age.data["data"]["results"]
+        self.assertEqual(len(age_results), 1)
+        self.assertEqual(age_results[0]["username"], "dyn_rep_b")
+
+        # Export CSV respects rfq_due_date & customer/division/sbu filters.
+        due_str = self.enq_won.rfq_due_date.strftime("%Y-%m-%d")
+        exp_res = self.client.post(
+            "/api/exports/",
+            {"format": "csv", "filters": {"financial_year": self.curr_fy, "rfq_due_date": due_str}},
+            format="json",
+        )
+        self.assertEqual(exp_res.status_code, status.HTTP_200_OK)
+        csv_body = b"".join(exp_res.streaming_content).decode("utf-8-sig")
+        self.assertIn("PRJ-DYN-1", csv_body)
+        self.assertNotIn("PRJ-DYN-2", csv_body)
+
+

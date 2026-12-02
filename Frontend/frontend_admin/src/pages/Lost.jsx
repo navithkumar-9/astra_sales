@@ -9,6 +9,8 @@ import { enquiryService } from '../services/enquiryService';
 import EditSalesModal from '../components/enquiry/EditSalesModal';
 import { getCurrentFinancialYear } from '../utils/financialYear';
 
+const LOST_CONTEXT = { status: 'Lost', is_pipeline: true };
+
 const Lost = () => {
     const { user } = useAuth();
     const { showToast } = useToast();
@@ -31,6 +33,7 @@ const Lost = () => {
     const [pageSize, setPageSize] = useState(10);
     const [totalCount, setTotalCount] = useState(0);
     const [filters, setFilters] = useState(() => ({ financial_year: getCurrentFinancialYear() }));
+    const [filterRefreshKey, setFilterRefreshKey] = useState(0);
     const [sortField, setSortField] = useState('created_at');
     const [sortDirection, setSortDirection] = useState('desc');
 
@@ -98,7 +101,14 @@ const Lost = () => {
 
             <div className="row mb-4">
                 <div className="col-12">
-                    <FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={false} showFinancialYearFilter={true} />
+                    <FilterPanel
+                        filters={filters}
+                        onFilterChange={setFilters}
+                        showStatusFilter={false}
+                        showFinancialYearFilter={true}
+                        contextFilters={LOST_CONTEXT}
+                        refreshTrigger={filterRefreshKey}
+                    />
                 </div>
             </div>
 
@@ -192,6 +202,7 @@ const Lost = () => {
                     onSuccess={() => {
                         setShowModal(false);
                         setSelectedEnq(null);
+                        setFilterRefreshKey(prev => prev + 1);
                         fetchEnquiries();
                     }}
                     onRefresh={fetchEnquiries} 

@@ -4,6 +4,7 @@ from django.contrib.auth.hashers import make_password
 from core.models.user import User, RoleChoices
 from core.models.import_job import ImportJob
 from core.services.importer.contracts.base_import_strategy import BaseImportStrategy
+from core.services.enquiry_service import refresh_enquiry_caches_after_commit
 
 
 class UserImportStrategy(BaseImportStrategy):
@@ -75,4 +76,4 @@ class UserImportStrategy(BaseImportStrategy):
         }
 
     def finalize(self, job: ImportJob) -> None:
-        pass
+        refresh_enquiry_caches_after_commit()

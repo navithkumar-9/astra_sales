@@ -10,6 +10,8 @@ import EditSalesModal from '../components/enquiry/EditSalesModal';
 import { hasPermission, PERMISSIONS } from '../config/permissions';
 import { getCurrentFinancialYear } from '../utils/financialYear';
 
+const BUDGETARY_CONTEXT = { is_pipeline: true, is_budgetary: 'true' };
+
 const BudgetaryQuote = () => {
     const { user } = useAuth();
     const { showToast } = useToast();
@@ -23,6 +25,7 @@ const BudgetaryQuote = () => {
     const [pageSize, setPageSize] = useState(10);
     const [totalCount, setTotalCount] = useState(0);
     const [filters, setFilters] = useState(() => ({ financial_year: getCurrentFinancialYear() }));
+    const [filterRefreshKey, setFilterRefreshKey] = useState(0);
     const [sortField, setSortField] = useState('created_at');
     const [sortDirection, setSortDirection] = useState('desc');
 
@@ -67,10 +70,28 @@ const BudgetaryQuote = () => {
         return () => clearTimeout(delayDebounce);
     }, [page, pageSize, filters, sortField, sortDirection]);
 
-    const handleActionClick = (enq, viewOnlyMode = false) => {
+    const handleActionClick = async (enq, viewOnlyMode = false) => {
         setSelectedEnq(enq);
         setViewOnly(viewOnlyMode);
         setShowModal(true);
+        try {
+            const detail = await enquiryService.getById(enq.id);
+            setSelectedEnq(detail);
+        } catch (err) {
+            console.error('Failed to load full enquiry details.', err);
+        }
+    };
+
+    const handleRefreshEnquiry = async () => {
+        fetchEnquiries();
+        if (selectedEnq) {
+            try {
+                const detail = await enquiryService.getById(selectedEnq.id);
+                setSelectedEnq(detail);
+            } catch (err) {
+                console.error('Failed to refresh enquiry details.', err);
+            }
+        }
     };
 
     return (
@@ -89,7 +110,14 @@ const BudgetaryQuote = () => {
 
             <div className="row mb-4">
                 <div className="col-12">
-                    <FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={false} showFinancialYearFilter={true} />
+                    <FilterPanel
+                        filters={filters}
+                        onFilterChange={setFilters}
+                        showStatusFilter={false}
+                        showFinancialYearFilter={true}
+                        contextFilters={BUDGETARY_CONTEXT}
+                        refreshTrigger={filterRefreshKey}
+                    />
                 </div>
             </div>
 
@@ -183,9 +211,10 @@ const BudgetaryQuote = () => {
                     onSuccess={() => {
                         setShowModal(false);
                         setSelectedEnq(null);
+                        setFilterRefreshKey(prev => prev + 1);
                         fetchEnquiries();
                     }}
-                    onRefresh={fetchEnquiries} 
+                    onRefresh={handleRefreshEnquiry} 
                     canEdit={canEdit} 
                     viewOnly={viewOnly} 
                 />

@@ -4,14 +4,13 @@ from django.http import StreamingHttpResponse, FileResponse
 from rest_framework import status, permissions
 from rest_framework.views import APIView
 from core.services.export_service import ExportService
+from core.services.enquiry_service import EnquiryService
 from core.serializers.export import ExportRequestSerializer, ExportJobSerializer
 from core.response import success_response, error_response
 from core.models.enquiry import Enquiry
 from core.models.user import RoleChoices
 from django.db.models import Q
 from core.services.financial_year_service import FinancialYearService
-from django.utils import timezone
-from datetime import timedelta
 
 class Echo:
     """An object that implements just the write method of the file-like interface."""
@@ -98,93 +97,36 @@ class ExportJobAPIView(APIView):
         serializer = ExportRequestSerializer(data=request.data)
         if serializer.is_valid():
             try:
-                filters = serializer.validated_data.get('filters', {})
+                filters = serializer.validated_data.get('filters', {}) or {}
                 queryset = Enquiry.objects.all().order_by('-created_at')
 
                 if request.user.role == RoleChoices.SALES_REP:
                     queryset = queryset.filter(sales_rep=request.user)
 
+                queryset = EnquiryService.apply_filters(
+                    queryset, filters, apply_default_fy=True, user=request.user
+                )
 
-                rfq_date_from = filters.get('rfq_date_from') if filters else None
-                rfq_date_to = filters.get('rfq_date_to') if filters else None
-                fy = filters.get('financial_year') if filters else None
-                if not fy:
-                    fy = FinancialYearService.get_current_fy_code()
+                search_filter = str(filters.get('search', '')).strip() if filters.get('search') else ''
+                if search_filter:
+                    queryset = queryset.filter(
+                        Q(project_number__icontains=search_filter) |
+                        Q(project_name__icontains=search_filter) |
+                        Q(rfq_no__icontains=search_filter) |
+                        Q(fg_details__fg_part_no__icontains=search_filter)
+                    ).distinct()
 
-                if not rfq_date_from and not rfq_date_to:
-                    if fy and fy.lower() != 'all':
-                        queryset = FinancialYearService.apply_fy_filter(queryset, fy)
+                rfq_date_from = filters.get('rfq_date_from')
+                rfq_date_to = filters.get('rfq_date_to')
+                fy = filters.get('financial_year') or FinancialYearService.get_current_fy_code()
+                if rfq_date_from or rfq_date_to:
+                    fy = filters.get('financial_year') or 'custom_dates'
 
-                if filters:
-                    status_filter = filters.get('status', '').strip() if filters.get('status') else ''
-                    is_budgetary = str(filters.get('is_budgetary', '')).strip().lower()
-
-                    if is_budgetary == "true" or status_filter == "Budgetary Quote":
-                        budgetary_statuses = [
-                            "Quote Submitted", "Open - L1", "Won", "Lost",
-                            "Quote Regretted", "Regretted", "On Hold", "Budgetary Quote",
-                        ]
-                        if status_filter and status_filter != "Budgetary Quote":
-                            queryset = queryset.filter(
-                                Q(rfq_type__name__icontains="Budget") | Q(status="Budgetary Quote"),
-                                status=status_filter,
-                            )
-                        else:
-                            queryset = queryset.filter(
-                                Q(rfq_type__name__icontains="Budget", status__in=budgetary_statuses) | Q(status="Budgetary Quote")
-                            )
-                    elif status_filter == "Regretted":
-                        queryset = queryset.filter(status__in=["Regretted", "Quote Regretted"])
-                    elif status_filter:
-                        queryset = queryset.filter(status=status_filter)
-                    
-                    search_filter = filters.get('search')
-                    if search_filter:
-                        queryset = queryset.filter(
-                            Q(project_number__icontains=search_filter) |
-                            Q(project_name__icontains=search_filter) |
-                            Q(rfq_no__icontains=search_filter)
-                        )
-
-                    if filters.get('customer'):
-                        queryset = queryset.filter(customer_id=filters['customer'])
-                    if filters.get('sales_rep') and request.user.role != RoleChoices.SALES_REP:
-                        queryset = queryset.filter(sales_rep_id=filters['sales_rep'])
-                    if filters.get('division'):
-                        queryset = queryset.filter(division_id=filters['division'])
-                    if filters.get('sbu'):
-                        queryset = queryset.filter(sbu_id=filters['sbu'])
-                    if filters.get('rfq_type'):
-                        queryset = queryset.filter(rfq_type_id=filters['rfq_type'])
-
-                    if rfq_date_from:
-                        queryset = queryset.filter(rfq_date__gte=rfq_date_from)
-                    if rfq_date_to:
-                        queryset = queryset.filter(rfq_date__lte=rfq_date_to)
-
-                    aging_type = filters.get('aging_type', 'enquiry_aging')
-                    if aging_type in ['enquiry_aging', 'quote_submission_aging']:
-                        aging_min = filters.get('aging_min')
-                        if aging_min is not None and str(aging_min).isdigit():
-                            queryset = queryset.filter(**{f"{aging_type}__gte": int(aging_min)})
-                        aging_max = filters.get('aging_max')
-                        if aging_max is not None and str(aging_max).isdigit():
-                            queryset = queryset.filter(**{f"{aging_type}__lte": int(aging_max)})
-
-                    quoted_over_90 = str(filters.get('quoted_over_90', '')).strip().lower()
-                    if quoted_over_90 == "true":
-                        date_90_days_ago = timezone.now().date() - timedelta(days=90)
-                        queryset = queryset.filter(status="Quote Submitted", quote_date__lte=date_90_days_ago)
-
-                    fg_part_no = filters.get('fg_part_no')
-                    if fg_part_no and str(fg_part_no).strip():
-                        queryset = queryset.filter(fg_details__fg_part_no__icontains=str(fg_part_no).strip()).distinct()
-                
                 response = StreamingHttpResponse(
                     streaming_export(queryset),
                     content_type="text/csv; charset=utf-8"
                 )
-                filename = f'enquiries_export_FY_{fy}.csv' if fy != 'all' else 'enquiries_export_all_years.csv'
+                filename = f'enquiries_export_FY_{fy}.csv' if str(fy).lower() != 'all' else 'enquiries_export_all_years.csv'
                 response['Content-Disposition'] = f'attachment; filename="{filename}"'
                 return response
             except Exception as e:

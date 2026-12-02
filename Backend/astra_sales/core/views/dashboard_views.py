@@ -49,7 +49,12 @@ class SalesRepPerformanceView(APIView):
         fy_key = fy.strip() if fy and fy.strip().lower() != 'all' else 'all'
 
         filters = {}
-        for param in ['start_date', 'end_date', 'rfq_date_from', 'rfq_date_to', 'sales_rep', 'sales_rep_id', 'customer', 'customer_id', 'sbu', 'sbu_id', 'division', 'division_id', 'search']:
+        for param in [
+            'start_date', 'end_date', 'rfq_date_from', 'rfq_date_to',
+            'sales_rep', 'sales_rep_id', 'customer', 'customer_id',
+            'sbu', 'sbu_id', 'division', 'division_id', 'search',
+            'fg_part_no', 'aging_type', 'aging_min', 'aging_max',
+        ]:
             val = request.query_params.get(param)
             if val and str(val).strip():
                 filters[param] = str(val).strip()

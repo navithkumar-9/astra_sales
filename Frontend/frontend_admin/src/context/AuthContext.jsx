@@ -1,5 +1,7 @@
 import { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import API, { setCachedToken } from '../api/axios';
+import { masterDataService } from '../services/masterDataService';
+import { userService } from '../services/userService';
 
 const AuthContext = createContext();
 
@@ -54,6 +56,8 @@ export const AuthProvider = ({ children }) => {
     }, []);
 
     const login = (userData, tokenData) => {
+        masterDataService.invalidate();
+        userService.invalidateSalesReps();
         const enrichedUser = {
             ...userData,
             access_level: userData?.access_level || (userData?.role === 'SALES_REP' ? 'VIEW' : 'EDIT'),
@@ -72,6 +76,8 @@ export const AuthProvider = ({ children }) => {
             }
         } catch (e) {
         } finally {
+            masterDataService.invalidate();
+            userService.invalidateSalesReps();
             setCachedToken(null);
             setUser(null);
             setTokens(null);

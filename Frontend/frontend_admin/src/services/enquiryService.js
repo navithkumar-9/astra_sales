@@ -19,6 +19,19 @@ export const enquiryService = {
         return res.data.success ? res.data.data : res.data;
     },
 
+    getFilterOptions: async (params = {}, config = {}) => {
+        const queryParams = new URLSearchParams();
+        Object.entries(params).forEach(([key, value]) => {
+            if (value !== undefined && value !== null && value !== '') {
+                queryParams.append(key, value);
+            }
+        });
+        const qs = queryParams.toString();
+        const url = qs ? `/enquiries/filter-options/?${qs}` : '/enquiries/filter-options/';
+        const res = await API.get(url, config);
+        return res.data.success ? res.data.data : res.data;
+    },
+
     create: async (payload) => {
         const config = payload instanceof FormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : {};
         const res = await API.post('/enquiries/', payload, config);

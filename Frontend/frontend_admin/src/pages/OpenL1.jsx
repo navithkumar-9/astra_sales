@@ -9,6 +9,8 @@ import { enquiryService } from '../services/enquiryService';
 import EditSalesModal from '../components/enquiry/EditSalesModal';
 import { getCurrentFinancialYear } from '../utils/financialYear';
 
+const OPEN_L1_CONTEXT = { status: 'Open - L1', is_pipeline: true };
+
 const OpenL1 = () => {
     const { user } = useAuth();
     const { showToast } = useToast();
@@ -31,6 +33,7 @@ const OpenL1 = () => {
     const [pageSize, setPageSize] = useState(10);
     const [totalCount, setTotalCount] = useState(0);
     const [filters, setFilters] = useState(() => ({ financial_year: getCurrentFinancialYear() }));
+    const [filterRefreshKey, setFilterRefreshKey] = useState(0);
     const [sortField, setSortField] = useState('created_at');
     const [sortDirection, setSortDirection] = useState('desc');
     const [showModal, setShowModal] = useState(false);
@@ -97,7 +100,14 @@ const OpenL1 = () => {
 
             <div className="row mb-4">
                 <div className="col-12">
-                    <FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={false} showFinancialYearFilter={true} />
+                    <FilterPanel
+                        filters={filters}
+                        onFilterChange={setFilters}
+                        showStatusFilter={false}
+                        showFinancialYearFilter={true}
+                        contextFilters={OPEN_L1_CONTEXT}
+                        refreshTrigger={filterRefreshKey}
+                    />
                 </div>
             </div>
 
@@ -191,6 +201,7 @@ const OpenL1 = () => {
                     onSuccess={() => {
                         setShowModal(false);
                         setSelectedEnq(null);
+                        setFilterRefreshKey(prev => prev + 1);
                         fetchEnquiries();
                     }}
                     onRefresh={fetchEnquiries} 

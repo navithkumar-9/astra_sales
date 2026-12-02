@@ -9,6 +9,8 @@ import { enquiryService } from '../services/enquiryService';
 import EditSalesModal from '../components/enquiry/EditSalesModal';
 import { getCurrentFinancialYear } from '../utils/financialYear';
 
+const WON_CONTEXT = { status: 'Won', is_pipeline: true };
+
 const Won = () => {
     const { user } = useAuth();
     const { showToast } = useToast();
@@ -31,6 +33,7 @@ const Won = () => {
     const [pageSize, setPageSize] = useState(10);
     const [totalCount, setTotalCount] = useState(0);
     const [filters, setFilters] = useState(() => ({ financial_year: getCurrentFinancialYear() }));
+    const [filterRefreshKey, setFilterRefreshKey] = useState(0);
     const [sortField, setSortField] = useState('created_at');
     const [sortDirection, setSortDirection] = useState('desc');
 
@@ -98,7 +101,14 @@ const Won = () => {
 
             <div className="row mb-4">
                 <div className="col-12">
-                    <FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={false} showFinancialYearFilter={true} />
+                    <FilterPanel
+                        filters={filters}
+                        onFilterChange={setFilters}
+                        showStatusFilter={false}
+                        showFinancialYearFilter={true}
+                        contextFilters={WON_CONTEXT}
+                        refreshTrigger={filterRefreshKey}
+                    />
                 </div>
             </div>
 
@@ -192,6 +202,7 @@ const Won = () => {
                     onSuccess={() => {
                         setShowModal(false);
                         setSelectedEnq(null);
+                        setFilterRefreshKey(prev => prev + 1);
                         fetchEnquiries();
                     }}
                     onRefresh={fetchEnquiries} 

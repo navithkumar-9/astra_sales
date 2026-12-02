@@ -1,10 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import API from '../../api/axios';
+import { enquiryService } from '../../services/enquiryService';
 import { masterDataService } from '../../services/masterDataService';
 import { userService } from '../../services/userService';
 import { getCurrentFinancialYear, getFinancialYearOptions } from '../../utils/financialYear';
 
-const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFinancialYearFilter = true }) => {
+const FilterPanel = ({
+    filters,
+    onFilterChange,
+    showStatusFilter = true,
+    showFinancialYearFilter = true,
+    contextFilters = {},
+    refreshTrigger = 0,
+}) => {
     const [customers, setCustomers] = useState([]);
     const [salesReps, setSalesReps] = useState([]);
     const [divisions, setDivisions] = useState([]);
@@ -13,6 +21,34 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFin
     const [isExpanded, setIsExpanded] = useState(false);
 
     const currentFy = getCurrentFinancialYear();
+    const filtersRef = useRef(filters);
+    const onFilterChangeRef = useRef(onFilterChange);
+    const hasLoadedOnceRef = useRef(false);
+
+    useEffect(() => {
+        filtersRef.current = filters;
+        onFilterChangeRef.current = onFilterChange;
+    }, [filters, onFilterChange]);
+
+    const contextKey = JSON.stringify(contextFilters || {});
+    const filterKey = JSON.stringify({
+        financial_year: filters.financial_year ?? '',
+        status: filters.status ?? '',
+        customer: filters.customer ?? '',
+        sales_rep: filters.sales_rep ?? '',
+        division: filters.division ?? '',
+        sbu: filters.sbu ?? '',
+        search: filters.search ?? '',
+        fg_part_no: filters.fg_part_no ?? '',
+        rfq_type: filters.rfq_type ?? '',
+        rfq_due_date: filters.rfq_due_date ?? '',
+        rfq_date_from: filters.rfq_date_from ?? '',
+        rfq_date_to: filters.rfq_date_to ?? '',
+        aging_type: filters.aging_min || filters.aging_max ? (filters.aging_type || 'enquiry_aging') : '',
+        aging_min: filters.aging_min ?? '',
+        aging_max: filters.aging_max ?? '',
+        is_budgetary: filters.is_budgetary ?? '',
+    });
 
     const activeFilterCount = [
         filters.search?.trim(),
@@ -26,48 +62,122 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFin
         filters.rfq_date_from,
         filters.rfq_date_to,
         filters.rfq_due_date,
+        filters.rfq_type,
         filters.aging_min,
         filters.aging_max,
     ].filter(Boolean).length;
 
     useEffect(() => {
-        const fetchLookups = async () => {
-            try {
-                const [custRes, sbuRes, divRes] = await Promise.all([
-                    masterDataService.getCustomers({ all: 'true' }),
-                    masterDataService.getSBUs({ all: 'true' }),
-                    masterDataService.getDivisions({ all: 'true' })
-                ]);
-                setCustomers(Array.isArray(custRes) ? custRes : (custRes?.results || []));
-                setSbus(Array.isArray(sbuRes) ? sbuRes : (sbuRes?.results || []));
-                setDivisions(Array.isArray(divRes) ? divRes : (divRes?.results || []));
-                
-                const repRes = await userService.getSalesReps();
-                setSalesReps(repRes.results || repRes || []);
+        if (!showFinancialYearFilter) return;
+        let active = true;
+        API.get('/financial-years/')
+            .then((fyRes) => {
+                if (!active) return;
+                if (fyRes.data?.success && fyRes.data?.data?.financial_years) {
+                    const dynamicOpts = [
+                        { value: 'all', label: 'All Financial Years' },
+                        ...fyRes.data.data.financial_years.map((f) => ({
+                            value: f.code,
+                            label: f.label,
+                            isCurrent: f.is_current,
+                        })),
+                    ];
+                    setFyOptions(dynamicOpts);
+                }
+            })
+            .catch(() => {});
+        return () => {
+            active = false;
+        };
+    }, [showFinancialYearFilter]);
 
-                if (showFinancialYearFilter) {
-                    try {
-                        const fyRes = await API.get('/financial-years/');
-                        if (fyRes.data?.success && fyRes.data?.data?.financial_years) {
-                            const dynamicOpts = [
-                                { value: 'all', label: 'All Financial Years' },
-                                ...fyRes.data.data.financial_years.map(f => ({
-                                    value: f.code,
-                                    label: f.label,
-                                    isCurrent: f.is_current
-                                }))
-                            ];
-                            setFyOptions(dynamicOpts);
-                        }
-                    } catch {
+    useEffect(() => {
+        const controller = new AbortController();
+        const parsedContext = JSON.parse(contextKey);
+        const parsedFilters = JSON.parse(filterKey);
+
+        const requestParams = {};
+        Object.entries({ ...parsedContext, ...parsedFilters }).forEach(([k, v]) => {
+            if (v !== undefined && v !== null && String(v).trim() !== '') {
+                requestParams[k] = typeof v === 'string' ? v.trim() : v;
+            }
+        });
+
+        const fetchDynamicOptions = async () => {
+            try {
+                const data = await enquiryService.getFilterOptions(requestParams, {
+                    signal: controller.signal,
+                });
+                if (controller.signal.aborted) return;
+
+                const nextCustomers = Array.isArray(data?.customers) ? data.customers : [];
+                const nextReps = Array.isArray(data?.sales_reps) ? data.sales_reps : [];
+                const nextDivisions = Array.isArray(data?.divisions) ? data.divisions : [];
+                const nextSbus = Array.isArray(data?.sbus) ? data.sbus : [];
+
+                setCustomers(nextCustomers);
+                setSalesReps(nextReps);
+                setDivisions(nextDivisions);
+                setSbus(nextSbus);
+
+                const liveFilters = filtersRef.current || {};
+                const reconciled = {};
+                const checks = [
+                    ['customer', nextCustomers],
+                    ['sales_rep', nextReps],
+                    ['division', nextDivisions],
+                    ['sbu', nextSbus],
+                ];
+                checks.forEach(([key, list]) => {
+                    const selectedVal = liveFilters[key];
+                    if (
+                        selectedVal !== undefined &&
+                        selectedVal !== null &&
+                        String(selectedVal).trim() !== '' &&
+                        !list.some((item) => String(item.id) === String(selectedVal))
+                    ) {
+                        reconciled[key] = '';
                     }
+                });
+
+                if (Object.keys(reconciled).length > 0 && onFilterChangeRef.current) {
+                    onFilterChangeRef.current({ ...liveFilters, ...reconciled });
                 }
             } catch (err) {
-                console.error('Failed to fetch lookups for filters', err);
+                if (err?.name === 'CanceledError' || err?.name === 'AbortError' || err?.code === 'ERR_CANCELED') {
+                    return;
+                }
+                console.error('Failed to fetch dynamic filter options', err);
+                if (!hasLoadedOnceRef.current) {
+                    try {
+                        const [custRes, sbuRes, divRes, repRes] = await Promise.all([
+                            masterDataService.getCustomers({ all: 'true' }),
+                            masterDataService.getSBUs({ all: 'true' }),
+                            masterDataService.getDivisions({ all: 'true' }),
+                            userService.getSalesReps(),
+                        ]);
+                        if (controller.signal.aborted) return;
+                        setCustomers(Array.isArray(custRes) ? custRes : (custRes?.results || []));
+                        setSbus(Array.isArray(sbuRes) ? sbuRes : (sbuRes?.results || []));
+                        setDivisions(Array.isArray(divRes) ? divRes : (divRes?.results || []));
+                        setSalesReps(repRes?.results || repRes || []);
+                    } catch (fallbackErr) {
+                        console.error('Failed to load fallback filter lookups', fallbackErr);
+                    }
+                }
+            } finally {
+                hasLoadedOnceRef.current = true;
             }
         };
-        fetchLookups();
-    }, [showFinancialYearFilter]);
+
+        const delayMs = hasLoadedOnceRef.current ? 200 : 0;
+        const timer = setTimeout(fetchDynamicOptions, delayMs);
+
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
+    }, [filterKey, contextKey, refreshTrigger]);
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -86,6 +196,9 @@ const FilterPanel = ({ filters, onFilterChange, showStatusFilter = true, showFin
             fg_part_no: '',
             rfq_date_from: '',
             rfq_date_to: '',
+            rfq_due_date: '',
+            rfq_type: '',
+            is_budgetary: '',
             aging_type: 'enquiry_aging',
             aging_min: '',
             aging_max: '',

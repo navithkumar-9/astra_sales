@@ -10,6 +10,8 @@ import { enquiryService } from '../services/enquiryService';
 import { userService } from '../services/userService';
 import { getCurrentFinancialYear } from '../utils/financialYear';
 
+const PENDING_COSTING_CONTEXT = { status: 'Pending with Costing' };
+
 const PendingCosting = () => {
     const { user } = useAuth();
     const { showToast } = useToast();
@@ -26,6 +28,7 @@ const PendingCosting = () => {
     const [pageSize, setPageSize] = useState(10);
     const [totalCount, setTotalCount] = useState(0);
     const [filters, setFilters] = useState(() => ({ financial_year: getCurrentFinancialYear() }));
+    const [filterRefreshKey, setFilterRefreshKey] = useState(0);
     const [sortField, setSortField] = useState('created_at');
     const [sortDirection, setSortDirection] = useState('desc');
     const [salesReps, setSalesReps] = useState([]);
@@ -115,7 +118,9 @@ const PendingCosting = () => {
 
         setSubmitting(true);
         let targetStatus = status;
-        if (actualDateOfCosting) {
+        if (status === 'Pending with Engg') {
+            targetStatus = 'Pending with Engg';
+        } else if (actualDateOfCosting) {
             targetStatus = 'Pending with Sales';
         } else {
             targetStatus = 'Pending with Costing';
@@ -131,8 +136,8 @@ const PendingCosting = () => {
             fg_type: selectedEnq.fg_type?.id,
             fg_details: selectedEnq.fg_details || [],
             sales_rep: parseInt(selectedSalesRep),
-            ed_of_costing: edOfCosting || null,
-            actual_date_of_costing: actualDateOfCosting || null,
+            ed_of_costing: targetStatus === 'Pending with Engg' ? null : (edOfCosting || null),
+            actual_date_of_costing: targetStatus === 'Pending with Engg' ? null : (actualDateOfCosting || null),
             costing_remarks: costingRemarks || '',
             status: targetStatus
         };
@@ -141,6 +146,7 @@ const PendingCosting = () => {
             await enquiryService.update(selectedEnq.id, payload);
             showToast('Costing details saved successfully!', 'success');
             setShowModal(false);
+            setFilterRefreshKey(prev => prev + 1);
             fetchEnquiries();
         } catch (err) {
             showToast(err.response?.data?.message || 'Failed to update costing details.', 'error');
@@ -160,7 +166,14 @@ const PendingCosting = () => {
 
             <div className="row mb-4">
                 <div className="col-12">
-                    <FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={false} showFinancialYearFilter={true} />
+                    <FilterPanel
+                        filters={filters}
+                        onFilterChange={setFilters}
+                        showStatusFilter={false}
+                        showFinancialYearFilter={true}
+                        contextFilters={PENDING_COSTING_CONTEXT}
+                        refreshTrigger={filterRefreshKey}
+                    />
                 </div>
             </div>
 

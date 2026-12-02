@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { getAvatarStyle } from '../utils/avatar';
 import ImportButton from '../components/common/ImportButton';
+import { userService } from '../services/userService';
 
 const TeamList = () => {
     const { user } = useAuth();
@@ -111,6 +112,7 @@ const TeamList = () => {
 
             const res = await API.put(`/users/${editingMember.id}/`, payload);
             if (res.data.success) {
+                userService.invalidateSalesReps();
                 showToast('Member updated successfully.', 'success');
                 setEditingMember(null);
                 fetchMembers();
@@ -150,6 +152,7 @@ const TeamList = () => {
         try {
             const res = await API.delete(`/users/${deletingMember.id}/`);
             if (res.data.success) {
+                userService.invalidateSalesReps();
                 showToast('Member deleted successfully.', 'success');
                 setDeletingMember(null);
                 setReassignConflict(null);
@@ -179,6 +182,7 @@ const TeamList = () => {
         try {
             const res = await API.delete(`/users/${deletingMember.id}/?reassign_to=${reassignTarget}`);
             if (res.data.success) {
+                userService.invalidateSalesReps();
                 showToast(res.data.message || 'Enquiries reassigned and member deleted.', 'success');
                 setDeletingMember(null);
                 setReassignConflict(null);
@@ -198,6 +202,7 @@ const TeamList = () => {
         try {
             const res = await API.delete(`/users/${deletingMember.id}/?deactivate=true`);
             if (res.data.success) {
+                userService.invalidateSalesReps();
                 showToast(res.data.message || 'Member deactivated successfully.', 'success');
                 setDeletingMember(null);
                 setReassignConflict(null);
@@ -264,7 +269,10 @@ const TeamList = () => {
                         <ImportButton 
                             entity="users" 
                             buttonText="Import Members" 
-                            onImportSuccess={fetchMembers} 
+                            onImportSuccess={() => {
+                                userService.invalidateSalesReps();
+                                fetchMembers();
+                            }} 
                             style={{ borderRadius: '50rem', padding: '10px 24px' }}
                         />
                         <button 

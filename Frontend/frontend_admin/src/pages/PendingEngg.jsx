@@ -10,6 +10,8 @@ import { enquiryService } from '../services/enquiryService';
 import { userService } from '../services/userService';
 import { getCurrentFinancialYear } from '../utils/financialYear';
 
+const PENDING_ENGG_CONTEXT = { status: 'Pending with Engg' };
+
 const PendingEngg = () => {
     const { user } = useAuth();
     const { showToast } = useToast();
@@ -26,6 +28,7 @@ const PendingEngg = () => {
     const [pageSize, setPageSize] = useState(10);
     const [totalCount, setTotalCount] = useState(0);
     const [filters, setFilters] = useState(() => ({ financial_year: getCurrentFinancialYear() }));
+    const [filterRefreshKey, setFilterRefreshKey] = useState(0);
     const [sortField, setSortField] = useState('created_at');
     const [sortDirection, setSortDirection] = useState('desc');
     const [salesReps, setSalesReps] = useState([]);
@@ -141,6 +144,7 @@ const PendingEngg = () => {
             await enquiryService.update(selectedEnq.id, payload);
             showToast('Engineering details saved successfully!', 'success');
             setShowModal(false);
+            setFilterRefreshKey(prev => prev + 1);
             fetchEnquiries();
         } catch (err) {
             showToast(err.response?.data?.message || 'Failed to update engineering details.', 'error');
@@ -160,7 +164,14 @@ const PendingEngg = () => {
 
             <div className="row mb-4">
                 <div className="col-12">
-                    <FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={false} showFinancialYearFilter={true} />
+                    <FilterPanel
+                        filters={filters}
+                        onFilterChange={setFilters}
+                        showStatusFilter={false}
+                        showFinancialYearFilter={true}
+                        contextFilters={PENDING_ENGG_CONTEXT}
+                        refreshTrigger={filterRefreshKey}
+                    />
                 </div>
             </div>
 

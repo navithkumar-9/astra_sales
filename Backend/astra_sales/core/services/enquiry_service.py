@@ -1,10 +1,14 @@
 from django.db import transaction
 import logging
+from datetime import timedelta
 from core.models.enquiry import Enquiry, EnquiryFGDetail
 from core.services.audit_service import AuditService
 from core.services.cache_service import CacheService
+from core.services.financial_year_service import FinancialYearService
 from core.metrics import record_enquiry_operation
 from django.core.cache import cache
+from django.db.models import Q, Exists, OuterRef
+from django.utils import timezone
 import re
 from django_redis import get_redis_connection
 from django.db import IntegrityError
@@ -26,6 +30,136 @@ def refresh_enquiry_caches_after_commit():
             logger.exception("Unable to queue enquiry cache refresh task.")
 
 class EnquiryService:
+    @staticmethod
+    def apply_filters(queryset, params, exclude_fields=None, apply_default_fy=True, user=None):
+        """
+        Apply shared enquiry list/export/facet filters to a queryset.
+        `exclude_fields` can skip specific facet keys (e.g. {'customer'}) for self-excluding dropdown options.
+        """
+        if not params:
+            params = {}
+        exclude_fields = set(exclude_fields or ())
+
+        def get_str(key):
+            val = params.get(key)
+            return str(val).strip() if val is not None else ""
+
+        status = get_str("status")
+        is_budgetary = get_str("is_budgetary").lower()
+        is_pipeline = get_str("is_pipeline").lower()
+
+        if is_budgetary == "true" or status == "Budgetary Quote":
+            budgetary_statuses = [
+                "Quote Submitted",
+                "Open - L1",
+                "Won",
+                "Lost",
+                "Quote Regretted",
+                "Regretted",
+                "On Hold",
+                "Budgetary Quote",
+            ]
+            if status and status != "Budgetary Quote":
+                queryset = queryset.filter(
+                    Q(rfq_type__name__icontains="Budget") | Q(status="Budgetary Quote"),
+                    status=status,
+                )
+            else:
+                queryset = queryset.filter(
+                    Q(rfq_type__name__icontains="Budget", status__in=budgetary_statuses) | Q(status="Budgetary Quote")
+                )
+        elif status == "Regretted":
+            queryset = queryset.filter(status__in=["Regretted", "Quote Regretted"])
+        elif status:
+            queryset = queryset.filter(status=status)
+        elif is_pipeline == "true":
+            queryset = queryset.filter(
+                status__in=[
+                    "Pending with Engg",
+                    "Pending with Costing",
+                    "Pending with Sales",
+                    "Sales to Quote",
+                    "Quote Submitted",
+                ]
+            )
+
+        rfq_no = get_str("rfq_no")
+        if rfq_no:
+            queryset = queryset.filter(rfq_no__icontains=rfq_no)
+
+        project_name = get_str("project_name")
+        if project_name:
+            queryset = queryset.filter(project_name__icontains=project_name)
+
+        for fk_field in ("customer", "sales_rep", "division", "sbu"):
+            if fk_field in exclude_fields:
+                continue
+            if fk_field == "sales_rep" and user and getattr(user, "role", None) == RoleChoices.SALES_REP:
+                continue
+            val = get_str(fk_field) or get_str(f"{fk_field}_id")
+            if val and val.isdigit():
+                queryset = queryset.filter(**{f"{fk_field}_id": int(val)})
+
+        rfq_type = get_str("rfq_type")
+        if rfq_type:
+            if rfq_type.isdigit():
+                queryset = queryset.filter(rfq_type_id=int(rfq_type))
+            else:
+                queryset = queryset.filter(rfq_type__name__icontains=rfq_type)
+
+        rfq_due_date = get_str("rfq_due_date")
+        if rfq_due_date:
+            queryset = queryset.filter(rfq_due_date=rfq_due_date)
+
+        fg_part_no = get_str("fg_part_no")
+        if fg_part_no:
+            queryset = queryset.filter(
+                Exists(
+                    EnquiryFGDetail.objects.filter(
+                        enquiry_id=OuterRef("pk"),
+                        fg_part_no__icontains=fg_part_no,
+                    )
+                )
+            )
+
+        rfq_date_from = get_str("rfq_date_from") or get_str("start_date")
+        if rfq_date_from:
+            queryset = queryset.filter(rfq_date__gte=rfq_date_from)
+
+        rfq_date_to = get_str("rfq_date_to") or get_str("end_date")
+        if rfq_date_to:
+            queryset = queryset.filter(rfq_date__lte=rfq_date_to)
+
+        financial_year = get_str("financial_year")
+        if not rfq_date_from and not rfq_date_to:
+            if financial_year:
+                if financial_year.lower() != "all":
+                    queryset = FinancialYearService.apply_fy_filter(queryset, financial_year)
+            elif apply_default_fy and get_str("all_years").lower() != "true":
+                queryset = FinancialYearService.apply_fy_filter(
+                    queryset, FinancialYearService.get_current_fy_code()
+                )
+
+        aging_type = get_str("aging_type") or "enquiry_aging"
+        if aging_type in ("enquiry_aging", "quote_submission_aging"):
+            aging_min = get_str("aging_min")
+            if aging_min and aging_min.isdigit():
+                queryset = queryset.filter(**{f"{aging_type}__gte": int(aging_min)})
+
+            aging_max = get_str("aging_max")
+            if aging_max and aging_max.isdigit():
+                queryset = queryset.filter(**{f"{aging_type}__lte": int(aging_max)})
+
+        quoted_over_90 = get_str("quoted_over_90").lower()
+        if quoted_over_90 == "true":
+            date_90_days_ago = timezone.now().date() - timedelta(days=90)
+            queryset = queryset.filter(
+                status="Quote Submitted",
+                quote_date__lte=date_90_days_ago,
+            )
+
+        return queryset
+
     @classmethod
     def generate_next_project_number(cls, prefix="TISPL-"):
         """

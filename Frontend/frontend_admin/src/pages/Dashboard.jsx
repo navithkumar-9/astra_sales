@@ -329,8 +329,8 @@ const Dashboard = () => {
                         gradient="linear-gradient(to right, #ffbf96, #fe7096)" 
                         shadowColor="rgba(254, 112, 150, 0.25)" 
                         icon={icons.chart} 
-                        subtitle={`+${kpis.totalEnquiryCount} ${selectedFy ? `in FY ${selectedFy}` : '(All Time)'}`} 
-                        onClick={goTo('/enquiries')} 
+                        subtitle={`+${kpis.totalEnquiryCount} ${selectedFy === 'all' ? '(All Financial Years)' : (selectedFy ? `in FY ${selectedFy}` : '(All Time)')}`} 
+                        onClick={goTo(selectedFy ? `/enquiries?financial_year=${encodeURIComponent(selectedFy)}` : '/enquiries')} 
                     />
                 </div>
                 <div className="col-xl-3 col-md-4 col-sm-6">

@@ -10,6 +10,8 @@ import { enquiryService } from '../services/enquiryService';
 import { userService } from '../services/userService';
 import { getCurrentFinancialYear } from '../utils/financialYear';
 
+const SALES_TO_QUOTE_CONTEXT = { status: 'Sales to Quote' };
+
 const SalesToQuote = () => {
     const { user } = useAuth();
     const { showToast } = useToast();
@@ -26,6 +28,7 @@ const SalesToQuote = () => {
     const [pageSize, setPageSize] = useState(10);
     const [totalCount, setTotalCount] = useState(0);
     const [filters, setFilters] = useState(() => ({ financial_year: getCurrentFinancialYear() }));
+    const [filterRefreshKey, setFilterRefreshKey] = useState(0);
     const [sortField, setSortField] = useState('created_at');
     const [sortDirection, setSortDirection] = useState('desc');
     const [salesReps, setSalesReps] = useState([]);
@@ -130,10 +133,12 @@ const SalesToQuote = () => {
 
         setSubmitting(true);
         let newStatus = status;
-        if (quoteValue && parseFloat(quoteValue) > 0) {
-            newStatus = 'Quote Submitted';
-        } else {
-            newStatus = 'Sales to Quote';
+        if (['Pending with Engg', 'Pending with Costing', 'Pending with Sales', 'Sales to Quote', 'Quote Submitted'].includes(newStatus)) {
+            if (quoteValue && parseFloat(quoteValue) > 0) {
+                newStatus = 'Quote Submitted';
+            } else {
+                newStatus = 'Sales to Quote';
+            }
         }
 
         const payload = {
@@ -162,6 +167,7 @@ const SalesToQuote = () => {
             await enquiryService.update(selectedEnq.id, payload);
             showToast('Sales details saved successfully!', 'success');
             setShowModal(false);
+            setFilterRefreshKey(prev => prev + 1);
             fetchEnquiries();
         } catch (err) {
             showToast(err.response?.data?.message || 'Failed to update sales details.', 'error');
@@ -181,7 +187,14 @@ const SalesToQuote = () => {
 
             <div className="row mb-4">
                 <div className="col-12">
-                    <FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={false} showFinancialYearFilter={true} />
+                    <FilterPanel
+                        filters={filters}
+                        onFilterChange={setFilters}
+                        showStatusFilter={false}
+                        showFinancialYearFilter={true}
+                        contextFilters={SALES_TO_QUOTE_CONTEXT}
+                        refreshTrigger={filterRefreshKey}
+                    />
                 </div>
             </div>
 

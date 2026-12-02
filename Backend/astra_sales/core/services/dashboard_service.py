@@ -1,9 +1,9 @@
 from decimal import Decimal
 from django.utils import timezone
-from django.db.models import Count, Sum, F, Q, Avg
+from django.db.models import Count, Sum, F, Q, Avg, Exists, OuterRef
 from django.db.models.functions import TruncMonth
 from datetime import timedelta
-from core.models.enquiry import Enquiry
+from core.models.enquiry import Enquiry, EnquiryFGDetail
 from core.models.user import RoleChoices, User
 from core.services.financial_year_service import FinancialYearService
 from django.db import connection
@@ -74,10 +74,34 @@ class DashboardService:
                 Q(sales_rep__username__icontains=search_query) |
                 Q(customer__name__icontains=search_query) |
                 Q(project_number__icontains=search_query) |
-                Q(project_name__icontains=search_query)
+                Q(project_name__icontains=search_query) |
+                Q(rfq_no__icontains=search_query)
             )
 
-        has_specific_filters = bool(customer_filter or sbu_filter or division_filter or search_query or start_date or end_date)
+        fg_part_no = filters.get('fg_part_no', '').strip()
+        if fg_part_no:
+            base_enquiries = base_enquiries.filter(
+                Exists(
+                    EnquiryFGDetail.objects.filter(
+                        enquiry_id=OuterRef('pk'),
+                        fg_part_no__icontains=fg_part_no,
+                    )
+                )
+            )
+
+        aging_type = filters.get('aging_type', 'enquiry_aging').strip()
+        aging_min = filters.get('aging_min', '').strip()
+        aging_max = filters.get('aging_max', '').strip()
+        if aging_type in ('enquiry_aging', 'quote_submission_aging'):
+            if aging_min and aging_min.isdigit():
+                base_enquiries = base_enquiries.filter(**{f'{aging_type}__gte': int(aging_min)})
+            if aging_max and aging_max.isdigit():
+                base_enquiries = base_enquiries.filter(**{f'{aging_type}__lte': int(aging_max)})
+
+        has_specific_filters = bool(
+            customer_filter or sbu_filter or division_filter or search_query
+            or start_date or end_date or fg_part_no or aging_min or aging_max
+        )
         if has_specific_filters and not sales_rep_filter:
             active_rep_ids = set(base_enquiries.values_list('sales_rep_id', flat=True))
             reps = reps.filter(id__in=active_rep_ids)

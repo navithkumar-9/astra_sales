@@ -11,6 +11,8 @@ import { userService } from '../services/userService';
 import { masterDataService } from '../services/masterDataService';
 import { getCurrentFinancialYear } from '../utils/financialYear';
 
+const PENDING_SALES_CONTEXT = { status: 'Pending with Sales' };
+
 const PendingSales = () => {
     const { user } = useAuth();
     const { showToast } = useToast();
@@ -27,6 +29,7 @@ const PendingSales = () => {
     const [pageSize, setPageSize] = useState(10);
     const [totalCount, setTotalCount] = useState(0);
     const [filters, setFilters] = useState(() => ({ financial_year: getCurrentFinancialYear() }));
+    const [filterRefreshKey, setFilterRefreshKey] = useState(0);
     const [sortField, setSortField] = useState('created_at');
     const [sortDirection, setSortDirection] = useState('desc');
     
@@ -193,10 +196,16 @@ const PendingSales = () => {
 
         setSubmitting(true);
         let targetStatus = status;
-        if (actualDateOfSales) {
-            targetStatus = (quoteValue && parseFloat(quoteValue) > 0) ? 'Quote Submitted' : 'Sales to Quote';
-        } else {
+        if (!actualDateOfEngg) {
+            targetStatus = 'Pending with Engg';
+        } else if (!actualDateOfCosting) {
+            targetStatus = 'Pending with Costing';
+        } else if (!actualDateOfSales) {
             targetStatus = 'Pending with Sales';
+        } else if (quoteValue && parseFloat(quoteValue) > 0) {
+            targetStatus = 'Quote Submitted';
+        } else {
+            targetStatus = 'Sales to Quote';
         }
 
         const payload = {
@@ -236,6 +245,7 @@ const PendingSales = () => {
             await enquiryService.update(selectedEnq.id, payload);
             showToast('Sales details saved successfully!', 'success');
             setShowModal(false);
+            setFilterRefreshKey(prev => prev + 1);
             fetchEnquiries();
         } catch (err) {
             showToast(err.response?.data?.message || 'Failed to update sales details.', 'error');
@@ -253,7 +263,18 @@ const PendingSales = () => {
                 </div>
             </div>
 
-            <div className="row mb-4"><div className="col-12"><FilterPanel filters={filters} onFilterChange={setFilters} showStatusFilter={false} showFinancialYearFilter={true} /></div></div>
+            <div className="row mb-4">
+                <div className="col-12">
+                    <FilterPanel
+                        filters={filters}
+                        onFilterChange={setFilters}
+                        showStatusFilter={false}
+                        showFinancialYearFilter={true}
+                        contextFilters={PENDING_SALES_CONTEXT}
+                        refreshTrigger={filterRefreshKey}
+                    />
+                </div>
+            </div>
 
             <EnquiryTable 
                 sortField={sortField}

@@ -6,6 +6,8 @@ import { useToast } from '../context/ToastContext';
 import { getAvatarStyle } from '../utils/avatar';
 import EnquiryTable from '../components/common/EnquiryTable';
 import { enquiryService } from '../services/enquiryService';
+import { masterDataService } from '../services/masterDataService';
+import { userService } from '../services/userService';
 import CreateEnquiryModal from '../components/enquiry/CreateEnquiryModal';
 import ViewEnquiryModal from '../components/enquiry/ViewEnquiryModal';
 import EditSalesModal from '../components/enquiry/EditSalesModal';
@@ -16,10 +18,12 @@ import Pagination from '../components/common/Pagination';
 import StatusBadge from '../components/common/StatusBadge';
 import { getCurrentFinancialYear } from '../utils/financialYear';
 
+const URL_FILTER_KEYS = ['status', 'rfq_type', 'rfq_due_date', 'fg_part_no', 'customer', 'sales_rep', 'division', 'sbu'];
+
 const getFiltersFromSearch = (search, fallbackFy = getCurrentFinancialYear()) => {
     const params = new URLSearchParams(search);
     const filters = {};
-    ['status', 'rfq_type', 'financial_year', 'rfq_due_date', 'fg_part_no'].forEach((key) => {
+    [...URL_FILTER_KEYS, 'financial_year'].forEach((key) => {
         const value = params.get(key);
         if (value) filters[key] = value;
     });
@@ -66,12 +70,12 @@ const Enquiries = () => {
     const [selectedEnquiry, setSelectedEnquiry] = useState(null);
     const [showEditModal, setShowEditModal] = useState(false);
     const [selectedEditEnquiry, setSelectedEditEnquiry] = useState(null);
+    const [filterRefreshKey, setFilterRefreshKey] = useState(0);
 
     useEffect(() => {
         const params = new URLSearchParams(location.search);
-        const urlKeys = ['status', 'rfq_type', 'rfq_due_date', 'fg_part_no'];
         const urlFilters = {};
-        urlKeys.forEach(k => {
+        URL_FILTER_KEYS.forEach(k => {
             const v = params.get(k);
             if (v) urlFilters[k] = v;
         });
@@ -80,7 +84,7 @@ const Enquiries = () => {
 
         setFilters(prev => {
             const updated = { ...prev };
-            urlKeys.forEach(k => {
+            URL_FILTER_KEYS.forEach(k => {
                 if (urlFilters[k]) {
                     updated[k] = urlFilters[k];
                 } else if (params.toString() !== '') {
@@ -98,8 +102,8 @@ const Enquiries = () => {
         if (location.search) {
             const params = new URLSearchParams(location.search);
             let hasChangedUrlKeys = false;
-            ['status', 'rfq_type', 'rfq_due_date', 'fg_part_no'].forEach(k => {
-                if (params.has(k) && !newFilters[k]) {
+            [...URL_FILTER_KEYS, 'financial_year'].forEach(k => {
+                if (params.has(k) && String(newFilters[k] ?? '') !== String(params.get(k) ?? '')) {
                     hasChangedUrlKeys = true;
                 }
             });
@@ -150,6 +154,7 @@ const Enquiries = () => {
             try {
                 await enquiryService.delete(id);
                 showToast("Enquiry deleted successfully.", "success");
+                setFilterRefreshKey(prev => prev + 1);
                 fetchEnquiries();
             } catch (err) {
                 showToast("Failed to delete enquiry.", "error");
@@ -204,7 +209,15 @@ const Enquiries = () => {
                 </div>
                 <div className="d-flex align-items-center gap-3">
                     <ExportButton filters={filters} />
-                    <ImportButton entity="enquiries" onImportSuccess={fetchEnquiries} />
+                    <ImportButton
+                        entity="enquiries"
+                        onImportSuccess={() => {
+                            masterDataService.invalidate();
+                            userService.invalidateSalesReps();
+                            setFilterRefreshKey(prev => prev + 1);
+                            fetchEnquiries();
+                        }}
+                    />
                     {canCreate && (
                         <button 
                             className="btn btn-gradient-primary d-flex align-items-center gap-2 border-0 shadow-sm"
@@ -223,7 +236,13 @@ const Enquiries = () => {
 
             <div className="row mb-4">
                 <div className="col-12">
-                    <FilterPanel filters={filters} onFilterChange={handleFilterChange} showStatusFilter={true} showFinancialYearFilter={true} />
+                    <FilterPanel
+                        filters={filters}
+                        onFilterChange={handleFilterChange}
+                        showStatusFilter={true}
+                        showFinancialYearFilter={true}
+                        refreshTrigger={filterRefreshKey}
+                    />
                 </div>
             </div>
 
@@ -341,6 +360,7 @@ const Enquiries = () => {
                 onClose={() => setShowCreateModal(false)} 
                 onSuccess={() => {
                     setShowCreateModal(false);
+                    setFilterRefreshKey(prev => prev + 1);
                     fetchEnquiries();
                 }} 
             />
@@ -369,6 +389,7 @@ const Enquiries = () => {
                     onSuccess={() => {
                         setShowEditModal(false);
                         setSelectedEditEnquiry(null);
+                        setFilterRefreshKey(prev => prev + 1);
                         fetchEnquiries();
                     }} 
                     onRefresh={fetchEnquiries}

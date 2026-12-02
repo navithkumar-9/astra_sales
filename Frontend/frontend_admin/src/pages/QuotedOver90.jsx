@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import EnquiryTable from '../components/common/EnquiryTable';
@@ -32,16 +32,23 @@ const QuotedOver90 = () => {
         quotedClientResponse: 0
     });
     const [statsLoading, setStatsLoading] = useState(true);
+    const [filterRefreshKey, setFilterRefreshKey] = useState(0);
 
     const [showViewModal, setShowViewModal] = useState(false);
     const [selectedEnquiry, setSelectedEnquiry] = useState(null);
 
-    const fetchStats = async () => {
+    const contextFilters = useMemo(() => ({
+        status: 'Quote Submitted',
+        is_pipeline: true,
+        ...(onlyOver90 ? { quoted_over_90: 'true' } : {}),
+    }), [onlyOver90]);
+
+    const fetchStats = async (forceRefresh = false) => {
         try {
             setStatsLoading(true);
-            const res = await API.get('/dashboard/stats/', {
-                params: filters.financial_year ? { financial_year: filters.financial_year } : {}
-            });
+            const params = filters.financial_year ? { financial_year: filters.financial_year } : {};
+            if (forceRefresh) params.refresh = 'true';
+            const res = await API.get('/dashboard/stats/', { params });
             const data = res.data;
             if (data && data.data && data.data.kpis) {
                 const k = data.data.kpis;
@@ -123,9 +130,18 @@ const QuotedOver90 = () => {
         }
     };
 
-    const handleRefreshEnquiry = () => {
+    const handleRefreshEnquiry = async (forceRefresh = false) => {
         fetchEnquiries();
-        fetchStats();
+        fetchStats(forceRefresh === true);
+        setFilterRefreshKey(prev => prev + 1);
+        if (selectedEnquiry) {
+            try {
+                const detail = await enquiryService.getById(selectedEnquiry.id);
+                setSelectedEnquiry(detail);
+            } catch (err) {
+                console.error('Failed to refresh enquiry details.', err);
+            }
+        }
     };
 
     const handleFilterChange = (newFilters) => {
@@ -176,7 +192,7 @@ const QuotedOver90 = () => {
 
                     <button 
                         className="btn text-white border-0 shadow-sm rounded-pill px-3 py-2 d-inline-flex align-items-center gap-2"
-                        onClick={handleRefreshEnquiry}
+                        onClick={() => handleRefreshEnquiry(true)}
                         disabled={loading}
                         style={{
                             background: 'linear-gradient(to right, #da8cff, #9a55ff)',
@@ -318,7 +334,14 @@ const QuotedOver90 = () => {
 
             <div className="row mb-4">
                 <div className="col-12">
-                    <FilterPanel filters={filters} onFilterChange={handleFilterChange} showStatusFilter={false} showFinancialYearFilter={true} />
+                    <FilterPanel
+                        filters={filters}
+                        onFilterChange={handleFilterChange}
+                        showStatusFilter={false}
+                        showFinancialYearFilter={true}
+                        contextFilters={contextFilters}
+                        refreshTrigger={filterRefreshKey}
+                    />
                 </div>
             </div>
 

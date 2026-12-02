@@ -15,12 +15,18 @@ const roundPercent = (part, total) => {
     return Math.round((part / total) * 100);
 };
 
+const PERF_CONTEXT_FILTERS = {
+    include_empty_reps: 'true',
+    search_scope: 'sales_rep_performance',
+};
+
 const SalesRepPerformance = () => {
     const navigate = useNavigate();
     const { showToast } = useToast();
     const [loading, setLoading] = useState(true);
     const [tableSearch, setTableSearch] = useState('');
     const [showFormulas, setShowFormulas] = useState(false);
+    const [filterRefreshKey, setFilterRefreshKey] = useState(0);
     const [performanceData, setPerformanceData] = useState({
         summary: {
             totalEnquiries: 0,
@@ -78,6 +84,17 @@ const SalesRepPerformance = () => {
 
             const div = activeFilters.division;
             if (div) params.division = div;
+
+            const fgPartNo = activeFilters.fg_part_no;
+            if (fgPartNo && fgPartNo.trim()) params.fg_part_no = fgPartNo.trim();
+
+            const agingMin = activeFilters.aging_min;
+            const agingMax = activeFilters.aging_max;
+            if (agingMin || agingMax) {
+                params.aging_type = activeFilters.aging_type || 'enquiry_aging';
+                if (agingMin) params.aging_min = agingMin;
+                if (agingMax) params.aging_max = agingMax;
+            }
 
             const search = activeFilters.search;
             if (search && search.trim()) params.search = search.trim();
@@ -168,7 +185,10 @@ const SalesRepPerformance = () => {
                     <button 
                         type="button"
                         className="btn btn-gradient-primary rounded-pill px-3 py-2 d-inline-flex align-items-center gap-2 border-0 shadow-sm"
-                        onClick={() => fetchPerformanceData({ refresh: true })}
+                        onClick={() => {
+                            setFilterRefreshKey(prev => prev + 1);
+                            fetchPerformanceData({ refresh: true });
+                        }}
                         disabled={loading}
                         style={{
                             fontWeight: '600',
@@ -194,6 +214,8 @@ const SalesRepPerformance = () => {
                         onFilterChange={setFilters}
                         showStatusFilter={false}
                         showFinancialYearFilter={true}
+                        contextFilters={PERF_CONTEXT_FILTERS}
+                        refreshTrigger={filterRefreshKey}
                     />
                 </div>
             </div>
@@ -989,6 +1011,8 @@ const SalesRepPerformance = () => {
                                                                         customers={rep.customers || []}
                                                                         formatCurrency={formatCurrency}
                                                                         navigate={navigate}
+                                                                        repId={rep.id}
+                                                                        financialYear={filters.financial_year}
                                                                     />
                                                                 </div>
                                                             </td>
@@ -1028,7 +1052,7 @@ const getStatusBadgeStyle = (status) => {
     return { bg: '#f1f5f9', text: '#475569', border: '#e2e8f0' };
 };
 
-const SalesRepCustomerTable = ({ customers = [], formatCurrency, navigate }) => {
+const SalesRepCustomerTable = ({ customers = [], formatCurrency, navigate, repId, financialYear }) => {
     const [searchTerm, setSearchTerm] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
     const [expandedCustomer, setExpandedCustomer] = useState(null);
@@ -1253,7 +1277,14 @@ const SalesRepCustomerTable = ({ customers = [], formatCurrency, navigate }) => 
                                                                     type="button"
                                                                     className="btn btn-sm btn-link text-primary p-0 d-inline-flex align-items-center gap-1 text-decoration-none"
                                                                     style={{ fontSize: '0.74rem', fontWeight: '600' }}
-                                                                    onClick={() => navigate('/enquiries')}
+                                                                    onClick={() => {
+                                                                        const params = new URLSearchParams();
+                                                                        if (c.customerId) params.set('customer', c.customerId);
+                                                                        if (repId) params.set('sales_rep', repId);
+                                                                        if (financialYear) params.set('financial_year', financialYear);
+                                                                        const qs = params.toString();
+                                                                        navigate(qs ? `/enquiries?${qs}` : '/enquiries');
+                                                                    }}
                                                                 >
                                                                     Open Full Enquiries View
                                                                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
