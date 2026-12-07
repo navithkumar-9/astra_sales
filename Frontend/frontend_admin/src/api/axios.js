@@ -1,4 +1,12 @@
 import axios from 'axios';
+import {
+    IDLE_LOGOUT_EVENT,
+    TOKENS_KEY,
+    clearStoredSession,
+    getStoredTokens,
+    isSessionExpired,
+    touchLastActivity,
+} from '../utils/sessionTimeout';
 
 const API = axios.create({
     baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
@@ -15,20 +23,28 @@ export const setCachedToken = (token) => {
     }
 };
 
+export const forceSessionLogout = (reason = 'timeout') => {
+    clearStoredSession(reason);
+    setCachedToken(null);
+    if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(IDLE_LOGOUT_EVENT, { detail: { reason } }));
+        if (!window.location.pathname.startsWith('/login')) {
+            const target = reason === 'timeout' ? '/login?reason=timeout' : '/login';
+            window.location.replace(target);
+        }
+    }
+};
+
 const getAccessToken = () => {
     if (cachedToken) return cachedToken;
-    try {
-        const tokens = JSON.parse(localStorage.getItem('admin_tokens'));
-        cachedToken = tokens?.access || null;
-    } catch (e) {
-        cachedToken = null;
-    }
+    const tokens = getStoredTokens();
+    cachedToken = tokens?.access || null;
     return cachedToken;
 };
 
 if (typeof window !== 'undefined') {
     window.addEventListener('storage', (e) => {
-        if (e.key === 'admin_tokens') {
+        if (e.key === TOKENS_KEY) {
             if (!e.newValue) {
                 setCachedToken(null);
             } else {
@@ -43,7 +59,17 @@ if (typeof window !== 'undefined') {
     });
 }
 
+const isPublicAuthUrl = (url = '') =>
+    url.includes('/login/') ||
+    url.endsWith('/login') ||
+    url.includes('/logout/') ||
+    url.includes('/token/refresh/');
+
 API.interceptors.request.use((config) => {
+    if (!isPublicAuthUrl(config.url) && isSessionExpired()) {
+        forceSessionLogout('timeout');
+        return Promise.reject(new axios.Cancel('Session expired after 30 minutes of inactivity.'));
+    }
     const token = getAccessToken();
     if (token) {
         config.headers.Authorization = `Bearer ${token}`;
@@ -71,7 +97,12 @@ API.interceptors.response.use(
         const originalRequest = error.config;
         const isLoginRequest = originalRequest.url && (originalRequest.url.includes('/login/') || originalRequest.url.endsWith('/login'));
 
-        if (error.response?.status === 401 && !originalRequest._retry && !isLoginRequest) {
+        if (error.response?.status === 401 && !originalRequest._retry && !isLoginRequest && !isPublicAuthUrl(originalRequest.url)) {
+            if (isSessionExpired()) {
+                processQueue(error, null);
+                forceSessionLogout('timeout');
+                return Promise.reject(error);
+            }
             if (isRefreshing) {
                 return new Promise((resolve, reject) => {
                     failedQueue.push({ resolve, reject });
@@ -87,7 +118,7 @@ API.interceptors.response.use(
             isRefreshing = true;
 
             try {
-                const tokens = JSON.parse(localStorage.getItem('admin_tokens'));
+                const tokens = getStoredTokens();
                 if (tokens?.refresh) {
                     const refreshUrl = `${API.defaults.baseURL.replace(/\/$/, '')}/token/refresh/`;
                     const res = await axios.post(refreshUrl, {
@@ -97,15 +128,18 @@ API.interceptors.response.use(
                         const newTokens = {
                             ...tokens,
                             access: res.data.access,
+                            ...(res.data.refresh ? { refresh: res.data.refresh } : {}),
                         };
                         localStorage.setItem(
-                            'admin_tokens',
+                            TOKENS_KEY,
                             JSON.stringify(newTokens),
                         );
-                        cachedToken = res.data.access;
+                        touchLastActivity();
+                        setCachedToken(res.data.access);
+                        if (typeof window !== 'undefined') {
+                            window.dispatchEvent(new CustomEvent('auth:tokens-refreshed', { detail: newTokens }));
+                        }
 
-                        API.defaults.headers.common['Authorization'] =
-                            `Bearer ${res.data.access}`;
                         originalRequest.headers.Authorization = `Bearer ${res.data.access}`;
 
                         processQueue(null, res.data.access);
@@ -114,19 +148,13 @@ API.interceptors.response.use(
                 }
             } catch (refreshError) {
                 processQueue(refreshError, null);
-                localStorage.removeItem('admin_tokens');
-                localStorage.removeItem('admin_user');
-                cachedToken = null;
-                window.location.href = '/login';
+                forceSessionLogout('timeout');
                 return Promise.reject(refreshError);
             } finally {
                 isRefreshing = false;
             }
 
-            localStorage.removeItem('admin_tokens');
-            localStorage.removeItem('admin_user');
-            cachedToken = null;
-            window.location.href = '/login';
+            forceSessionLogout('timeout');
         }
         return Promise.reject(error);
     },

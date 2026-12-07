@@ -29,8 +29,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy project files
 COPY . .
 
-# Fix line endings and permissions BEFORE switching user
-RUN dos2unix /app/entrypoint.sh && chmod +x /app/entrypoint.sh \
+# Create persistent mount targets & fix line endings/permissions BEFORE switching user
+RUN mkdir -p /app/media /app/celerybeat_data \
+    && dos2unix /app/entrypoint.sh && chmod +x /app/entrypoint.sh \
     && chown -R astra:astra /app
 
 # Switch to non-root user

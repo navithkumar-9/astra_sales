@@ -175,3 +175,74 @@ class OfficialHolidayAPITestCase(TestCase):
         response = self.client.delete(f"/api/official-holidays/{holiday.id}/")
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertEqual(OfficialHoliday.objects.count(), 0)
+
+
+class AutoMailScheduleTimezoneTestCase(TestCase):
+    def setUp(self):
+        Mail.objects.create(email="ops@example.com")
+
+    def test_celery_beat_schedule_targets_9am_ist_mon_to_sat(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        from celery.schedules import crontab
+        from django.conf import settings
+        from astra_sales.celery import app
+
+        self.assertEqual(settings.CELERY_TIMEZONE, "Asia/Kolkata")
+        entry = settings.CELERY_BEAT_SCHEDULE["auto-trigger-business-day-mail-report"]
+        self.assertEqual(entry["task"], "core.tasks.mail_tasks.auto_trigger_mail_report_task")
+        self.assertEqual(
+            settings.CELERY_TASK_ROUTES["core.tasks.mail_tasks.auto_trigger_mail_report_task"],
+            {"queue": "default"},
+        )
+
+        ist = ZoneInfo("Asia/Kolkata")
+        # Evaluate the configured beat schedule entry itself using app.now in IST
+        sched = entry["schedule"]
+        def eval_due(now_ist, last_ist):
+            bound = crontab(
+                hour=sched._orig_hour,
+                minute=sched._orig_minute,
+                day_of_week=sched._orig_day_of_week,
+                nowfun=lambda: now_ist.astimezone(app.timezone),
+                app=app,
+            )
+            return bound.is_due(last_ist.astimezone(app.timezone))
+
+        due_before, next_sec = eval_due(
+            datetime(2026, 12, 7, 8, 59, 59, tzinfo=ist),
+            datetime(2026, 12, 5, 9, 0, 1, tzinfo=ist),
+        )
+        self.assertFalse(due_before)
+        self.assertAlmostEqual(next_sec, 1.0, delta=1.5)
+
+        due_at_nine, _ = eval_due(
+            datetime(2026, 12, 7, 9, 0, 1, tzinfo=ist),
+            datetime(2026, 12, 5, 9, 0, 1, tzinfo=ist),
+        )
+        self.assertTrue(due_at_nine)
+
+        due_sunday, _ = eval_due(
+            datetime(2026, 12, 6, 9, 0, 1, tzinfo=ist),
+            datetime(2026, 12, 5, 9, 0, 1, tzinfo=ist),
+        )
+        self.assertFalse(due_sunday)
+
+    def test_auto_trigger_uses_ist_date_and_timestamp(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        from unittest.mock import patch
+        from django.core import mail
+        from core.models.email_campaign import EmailCampaign
+
+        # 03:30 UTC on Monday Dec 7, 2026 == 09:00 AM IST on Dec 7, 2026
+        mock_now_utc = datetime(2026, 12, 7, 3, 30, 0, tzinfo=ZoneInfo("UTC"))
+        with patch("core.tasks.mail_tasks.timezone.now", return_value=mock_now_utc):
+            result = execute_auto_trigger_mail_report()
+
+        self.assertTrue(result["success"])
+        self.assertEqual(len(mail.outbox), 1)
+        campaign = EmailCampaign.objects.get(pk=result["campaign_id"])
+        self.assertEqual(campaign.name, "Auto Business Day Report - 07-12-2026 09:00")
+        self.assertEqual(campaign.status, EmailCampaign.Status.COMPLETED)
+

@@ -8,6 +8,7 @@ from core.models.rfq import RFQ
 from core.models.import_job import ImportJob
 from core.services.importer.contracts.base_import_strategy import BaseImportStrategy
 from core.services.enquiry_service import refresh_enquiry_caches_after_commit
+from core.services.customer_normalization import normalize_customer_name, normalize_whitespace
 
 
 ENTITY_MODEL_MAP = {
@@ -44,7 +45,14 @@ class MasterDataImportStrategy(BaseImportStrategy):
         for item in batch:
             row_num = item["row_number"]
             row = item["data"]
-            name = row["name"].strip()
+            raw_name = row["name"]
+            name = (
+                normalize_customer_name(raw_name)
+                if self.entity_type == "customers"
+                else normalize_whitespace(raw_name)
+            )
+            if not name:
+                continue
             name_lower = name.lower()
 
             if name_lower in self.existing_names:

@@ -155,7 +155,7 @@ services:
     environment:
       - PYTHONDONTWRITEBYTECODE=1
       - SKIP_MIGRATIONS=1
-    command: celery -A astra_sales beat --loglevel=info
+    command: celery -A astra_sales beat --schedule=/tmp/celerybeat-schedule --pidfile=/tmp/celerybeat.pid --loglevel=info
     volumes:
       - ./Backend/astra_sales:/app
     deploy:

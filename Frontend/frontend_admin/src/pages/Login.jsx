@@ -2,12 +2,23 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import API from '../api/axios';
 import { useAuth } from '../context/AuthContext';
+import { LOGOUT_REASON_KEY } from '../utils/sessionTimeout';
 
 const Login = () => {
     const [userName, setUserName] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
-    const [error, setError] = useState('');
+    const [error, setError] = useState(() => {
+        try {
+            const params = new URLSearchParams(window.location.search);
+            const reason = sessionStorage.getItem(LOGOUT_REASON_KEY) || params.get('reason');
+            return reason === 'timeout'
+                ? 'Your session expired after 30 minutes of inactivity. Please log in again.'
+                : '';
+        } catch {
+            return '';
+        }
+    });
     const [loading, setLoading] = useState(false);
     const { login } = useAuth();
     const navigate = useNavigate();
@@ -15,6 +26,11 @@ const Login = () => {
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
+        try {
+            sessionStorage.removeItem(LOGOUT_REASON_KEY);
+        } catch {
+            // Ignore storage errors
+        }
         setLoading(true);
         try {
             const res = await API.post('/login/', {

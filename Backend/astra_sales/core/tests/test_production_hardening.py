@@ -204,6 +204,44 @@ class ProductionHardeningTestCase(TestCase):
             RefreshToken(refresh_str)
         self.assertIn("blacklisted", str(ctx.exception).lower())
 
+    def test_jwt_inactivity_session_lifetimes_and_refresh_expiry(self):
+        """Verify 30-min refresh timeout enforcement, rotation, and blacklisting."""
+        from datetime import timedelta
+        from django.conf import settings
+        from rest_framework_simplejwt.backends import TokenBackend
+
+        self.assertEqual(settings.SESSION_INACTIVITY_TIMEOUT_MINUTES, 30)
+        self.assertEqual(settings.SIMPLE_JWT["ACCESS_TOKEN_LIFETIME"], timedelta(minutes=15))
+        self.assertEqual(settings.SIMPLE_JWT["REFRESH_TOKEN_LIFETIME"], timedelta(minutes=30))
+        self.assertTrue(settings.SIMPLE_JWT["ROTATE_REFRESH_TOKENS"])
+        self.assertTrue(settings.SIMPLE_JWT["BLACKLIST_AFTER_ROTATION"])
+
+        refresh = RefreshToken.for_user(self.admin_user)
+        original_refresh = str(refresh)
+
+        # Active user refresh succeeds and rotates refresh token
+        refresh_res = self.client.post(
+            "/api/token/refresh/", data={"refresh": original_refresh}, format="json"
+        )
+        self.assertEqual(refresh_res.status_code, status.HTTP_200_OK)
+        self.assertIn("access", refresh_res.data)
+        self.assertIn("refresh", refresh_res.data)
+        self.assertNotEqual(refresh_res.data["refresh"], original_refresh)
+
+        # Old refresh token is blacklisted after rotation
+        replay_res = self.client.post(
+            "/api/token/refresh/", data={"refresh": original_refresh}, format="json"
+        )
+        self.assertEqual(replay_res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        # Expired (>30 min) refresh token is rejected by /api/token/refresh/
+        expired_refresh = RefreshToken.for_user(self.admin_user)
+        expired_refresh.set_exp(lifetime=-timedelta(seconds=10))
+        expired_res = self.client.post(
+            "/api/token/refresh/", data={"refresh": str(expired_refresh)}, format="json"
+        )
+        self.assertEqual(expired_res.status_code, status.HTTP_401_UNAUTHORIZED)
+
     def test_dashboard_stats_role_scoping_bola(self):
         """Verify SALES_REP receives only their assigned enquiries, while ADMIN receives all."""
         self.client.force_authenticate(user=self.admin_user)

@@ -437,6 +437,7 @@ class DashboardMetricsVerificationTest(APITestCase):
         self.assertEqual(summary["regrettedCount"], 2)
         self.assertEqual(summary["openL1Count"], 1)
         self.assertEqual(summary["holdCount"], 1)
+        self.assertEqual(summary["winRate"], 25.0)
 
         rep1_data = next((r for r in results if r["username"] == "rep_kpi_1"), None)
         self.assertIsNotNone(rep1_data)
@@ -446,6 +447,13 @@ class DashboardMetricsVerificationTest(APITestCase):
         self.assertEqual(rep1_data["regrettedCount"], 1)
         self.assertEqual(rep1_data["openL1Count"], 1)
         self.assertEqual(rep1_data["winRate"], 33.3)
+        self.assertTrue(rep1_data["customers"])
+        for cust_row in rep1_data["customers"]:
+            cw = cust_row["wonCount"]
+            cl = cust_row["lostCount"]
+            cr = cust_row["regrettedCount"]
+            expected_cwr = round((cw / (cw + cl + cr)) * 100, 1) if (cw + cl + cr) else 0.0
+            self.assertEqual(cust_row["winRate"], expected_cwr)
         self.assertEqual(Decimal(str(rep1_data["values"]["po"])), Decimal("48000.00"))
         self.assertEqual(Decimal(str(rep1_data["values"]["openL1"])), Decimal("40000.00"))
 
@@ -744,5 +752,83 @@ class DynamicFilterOptionsAndFlowIntegrityTest(APITestCase):
         csv_body = b"".join(exp_res.streaming_content).decode("utf-8-sig")
         self.assertIn("PRJ-DYN-1", csv_body)
         self.assertNotIn("PRJ-DYN-2", csv_body)
+
+
+class WinRateFormulaVerificationTest(APITestCase):
+    """Explicit verification of Win Rate (%) = [Won / (Won + Lost + Regretted)] * 100 across all endpoints."""
+
+    def test_win_rate_formula_and_consistency(self):
+        from core.services.dashboard_service import DashboardService
+
+        self.assertEqual(DashboardService._compute_win_rate(0, 0, 0), 0.0)
+        self.assertEqual(DashboardService._compute_win_rate(3, 1, 2), 50.0)
+        self.assertEqual(DashboardService._compute_win_rate(2, 3, 2), 28.6)
+
+        admin = User.objects.create_user(username="wr_admin", password="pw", role=RoleChoices.ADMIN)
+        rep = User.objects.create_user(username="wr_rep", password="pw", role=RoleChoices.SALES_REP, is_active=True)
+        cust_a = Customer.objects.create(name="WR Customer A")
+        cust_b = Customer.objects.create(name="WR Customer B")
+        sbu = SBU.objects.create(name="WR SBU")
+        div = Division.objects.create(name="WR Div")
+        rfq = RFQ.objects.create(name="Firm")
+        fg = FG.objects.create(fg_type="Harness")
+        today = timezone.now().date()
+
+        statuses = [
+            (cust_a, Enquiry.StatusChoices.WON),
+            (cust_a, Enquiry.StatusChoices.WON),
+            (cust_a, Enquiry.StatusChoices.LOST),
+            (cust_a, Enquiry.StatusChoices.REGRETTED),
+            (cust_a, Enquiry.StatusChoices.QUOTE_REGRETTED),
+            (cust_a, Enquiry.StatusChoices.QUOTE_SUBMITTED),  # excluded from denominator
+            (cust_a, Enquiry.StatusChoices.OPEN_L1),          # excluded from denominator
+            (cust_b, Enquiry.StatusChoices.WON),
+            (cust_b, Enquiry.StatusChoices.LOST),
+            (cust_b, Enquiry.StatusChoices.ON_HOLD),          # excluded from denominator
+        ]
+        for idx, (cust, st) in enumerate(statuses, start=1):
+            Enquiry.objects.create(
+                project_number=f"WR-{idx}",
+                project_name=f"WR Proj {idx}",
+                rfq_no=f"WR-R-{idx}",
+                customer=cust,
+                sbu=sbu,
+                division=div,
+                rfq_type=rfq,
+                fg_type=fg,
+                status=st,
+                rfq_date=today,
+                rfq_due_date=today + timedelta(days=7),
+                rfq_due_time="17:00:00",
+                rfq_assign_date=today,
+                sales_rep=rep,
+            )
+
+        # Total: Won=3, Lost=2, Regretted=(1 Regretted + 1 Quote Regretted)=2 -> denom=7 -> 42.9%
+        cache.clear()
+        self.client.force_authenticate(user=admin)
+
+        stats_res = self.client.get("/api/dashboard/stats/?financial_year=all")
+        self.assertEqual(stats_res.status_code, status.HTTP_200_OK)
+        kpis = stats_res.data["data"]["kpis"]
+        self.assertEqual(kpis["wonCount"], 3)
+        self.assertEqual(kpis["lostCount"], 2)
+        self.assertEqual(kpis["regrettedCount"], 2)
+        self.assertEqual(kpis["winRate"], 42.9)
+
+        perf_res = self.client.get("/api/dashboard/sales-rep-performance/?financial_year=all")
+        self.assertEqual(perf_res.status_code, status.HTTP_200_OK)
+        perf_data = perf_res.data["data"]
+        self.assertEqual(perf_data["summary"]["winRate"], 42.9)
+
+        rep_row = perf_data["results"][0]
+        self.assertEqual(rep_row["winRate"], 42.9)
+
+        by_cust = {c["customerName"]: c for c in rep_row["customers"]}
+        # Cust A: Won=2, Lost=1, Regretted=2 -> 2/5 = 40.0%
+        self.assertEqual(by_cust["WR Customer A"]["winRate"], 40.0)
+        # Cust B: Won=1, Lost=1, Regretted=0 -> 1/2 = 50.0%
+        self.assertEqual(by_cust["WR Customer B"]["winRate"], 50.0)
+
 
 

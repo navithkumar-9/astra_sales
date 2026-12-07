@@ -15,6 +15,21 @@ const roundPercent = (part, total) => {
     return Math.round((part / total) * 100);
 };
 
+const computeWinRate = (won = 0, lost = 0, regretted = 0) => {
+    const w = Number(won) || 0;
+    const l = Number(lost) || 0;
+    const r = Number(regretted) || 0;
+    const denominator = w + l + r;
+    return denominator > 0 ? Math.round((w / denominator) * 1000) / 10 : 0;
+};
+
+const getWinRateColor = (rate) => {
+    if (rate >= 70) return '#10b981';
+    if (rate >= 40) return '#3b82f6';
+    if (rate >= 20) return '#f59e0b';
+    return '#ef4444';
+};
+
 const PERF_CONTEXT_FILTERS = {
     include_empty_reps: 'true',
     search_scope: 'sales_rep_performance',
@@ -42,6 +57,7 @@ const SalesRepPerformance = () => {
             totalPoValue: 0,
             totalLostValue: 0,
             totalOpenL1Value: 0,
+            winRate: 0,
         },
         results: []
     });
@@ -146,14 +162,8 @@ const SalesRepPerformance = () => {
         });
     }, [performanceData.results, tableSearch]);
 
-    const getWinRateColor = (rate) => {
-        if (rate >= 70) return '#10b981';
-        if (rate >= 40) return '#3b82f6';
-        if (rate >= 20) return '#f59e0b';
-        return '#ef4444';
-    };
-
     const summary = performanceData.summary || {};
+    const summaryWinRate = summary.winRate ?? computeWinRate(summary.wonCount, summary.lostCount, summary.regrettedCount);
 
     return (
         <div className="page container-fluid px-4 py-4">
@@ -562,8 +572,8 @@ const SalesRepPerformance = () => {
                                         <div>
                                             <div className="small font-weight-bold text-uppercase tracking-wider mb-2" style={{ fontSize: '0.8rem', opacity: 0.85 }}>Total Won</div>
                                             <h2 className="mb-2 font-weight-bold" style={{ fontSize: '1.8rem', textShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>{summary.wonCount}</h2>
-                                            <div className="small mt-2" style={{ opacity: 0.8, fontSize: '0.75rem' }}>
-                                                Successful conversions ({summary.totalEnquiries ? roundPercent(summary.wonCount, summary.totalEnquiries) : 0}%)
+                                            <div className="small mt-2" style={{ opacity: 0.85, fontSize: '0.75rem' }} title="Win Rate (%) = [Won / (Won + Lost + Regretted)] × 100">
+                                                Win Rate: {summaryWinRate}%
                                             </div>
                                         </div>
                                         <div style={{ opacity: 0.85 }}>
@@ -1074,15 +1084,23 @@ const SalesRepCustomerTable = ({ customers = [], formatCurrency, navigate, repId
 
     const totals = useMemo(() => {
         return filteredCustomers.reduce((acc, c) => {
+            const st = c.statuses || {};
+            const won = c.wonCount ?? (st['Won'] || 0);
+            const lost = c.lostCount ?? (st['Lost'] || 0);
+            const regretted = c.regrettedCount ?? ((st['Regretted'] || 0) + (st['Quote Regretted'] || 0));
             acc.enquiries += (c.totalEnquiries || 0);
+            acc.won += won;
+            acc.lost += lost;
+            acc.regretted += regretted;
             acc.quoted += (c.values?.quoted || 0);
             acc.budgetary += (c.values?.budgetary || 0);
             acc.po += (c.values?.po || 0);
-            acc.lost += (c.values?.lost || 0);
+            acc.lostVal += (c.values?.lost || 0);
             acc.openL1 += (c.values?.openL1 || 0);
             return acc;
-        }, { enquiries: 0, quoted: 0, budgetary: 0, po: 0, lost: 0, openL1: 0 });
+        }, { enquiries: 0, won: 0, lost: 0, regretted: 0, quoted: 0, budgetary: 0, po: 0, lostVal: 0, openL1: 0 });
     }, [filteredCustomers]);
+    const totalCustomerWinRate = computeWinRate(totals.won, totals.lost, totals.regretted);
 
     const toggleCustomerEnquiries = (custId) => {
         setExpandedCustomer(prev => prev === custId ? null : custId);
@@ -1154,6 +1172,7 @@ const SalesRepCustomerTable = ({ customers = [], formatCurrency, navigate, repId
                             <th className="py-2.5 text-secondary font-weight-semibold" style={{ minWidth: '170px' }}>Customer Name</th>
                             <th className="py-2.5 text-secondary font-weight-semibold text-center" style={{ width: '85px' }}>Total RFQs</th>
                             <th className="py-2.5 text-secondary font-weight-semibold" style={{ minWidth: '220px' }}>Status Breakdown</th>
+                            <th className="py-2.5 text-secondary font-weight-semibold text-center" style={{ width: '95px' }}>Win Rate</th>
                             <th className="py-2.5 text-primary font-weight-semibold text-end" style={{ minWidth: '110px' }}>Quoted Value</th>
                             <th className="py-2.5 font-weight-semibold text-end" style={{ minWidth: '110px', color: '#7c3aed' }}>Budgetary Value</th>
                             <th className="py-2.5 text-success font-weight-semibold text-end" style={{ minWidth: '100px' }}>PO Value</th>
@@ -1165,13 +1184,18 @@ const SalesRepCustomerTable = ({ customers = [], formatCurrency, navigate, repId
                     <tbody>
                         {paginatedCustomers.length === 0 ? (
                             <tr>
-                                <td colSpan="10" className="text-center py-4 text-muted">
+                                <td colSpan="11" className="text-center py-4 text-muted">
                                     No customer data available matching your filter.
                                 </td>
                             </tr>
                         ) : (
                             paginatedCustomers.map((c, idx) => {
-                                const activeStatuses = Object.entries(c.statuses || {}).filter(([, count]) => count > 0);
+                                const st = c.statuses || {};
+                                const cWon = c.wonCount ?? (st['Won'] || 0);
+                                const cLost = c.lostCount ?? (st['Lost'] || 0);
+                                const cRegretted = c.regrettedCount ?? ((st['Regretted'] || 0) + (st['Quote Regretted'] || 0));
+                                const cWinRate = c.winRate ?? computeWinRate(cWon, cLost, cRegretted);
+                                const activeStatuses = Object.entries(st).filter(([, count]) => count > 0);
                                 const isCustExpanded = expandedCustomer === c.customerId;
 
                                 return (
@@ -1224,6 +1248,20 @@ const SalesRepCustomerTable = ({ customers = [], formatCurrency, navigate, repId
                                                     )}
                                                 </div>
                                             </td>
+                                            <td className="py-2.5 text-center">
+                                                <span
+                                                    className="badge rounded-pill px-2 py-1 font-weight-bold"
+                                                    style={{
+                                                        backgroundColor: '#f8fafc',
+                                                        color: getWinRateColor(cWinRate),
+                                                        border: `1px solid ${getWinRateColor(cWinRate)}33`,
+                                                        fontSize: '0.72rem',
+                                                    }}
+                                                    title={`Won: ${cWon}, Lost: ${cLost}, Regretted: ${cRegretted}`}
+                                                >
+                                                    {cWinRate}%
+                                                </span>
+                                            </td>
                                             <td className="py-2.5 text-end font-weight-semibold text-primary">
                                                 {formatCurrency(c.values?.quoted || 0)}
                                             </td>
@@ -1261,7 +1299,7 @@ const SalesRepCustomerTable = ({ customers = [], formatCurrency, navigate, repId
 
                                         {isCustExpanded && (
                                             <tr style={{ backgroundColor: '#f8fafc' }}>
-                                                <td colSpan="10" className="p-3">
+                                                <td colSpan="11" className="p-3">
                                                     <div className="bg-white p-3 rounded-3 border shadow-xs">
                                                         <div className="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                                                             <div className="d-flex align-items-center gap-2">
@@ -1413,6 +1451,9 @@ const SalesRepCustomerTable = ({ customers = [], formatCurrency, navigate, repId
                             <td className="py-2.5 text-muted small">
                                 Aggregated valuation across accounts
                             </td>
+                            <td className="py-2.5 text-center font-weight-bold" style={{ color: getWinRateColor(totalCustomerWinRate) }}>
+                                {totalCustomerWinRate}%
+                            </td>
                             <td className="py-2.5 text-end font-weight-bold text-primary">
                                 {formatCurrency(totals.quoted)}
                             </td>
@@ -1423,7 +1464,7 @@ const SalesRepCustomerTable = ({ customers = [], formatCurrency, navigate, repId
                                 {formatCurrency(totals.po)}
                             </td>
                             <td className="py-2.5 text-end font-weight-bold text-danger">
-                                {formatCurrency(totals.lost)}
+                                {formatCurrency(totals.lostVal)}
                             </td>
                             <td className="py-2.5 text-end font-weight-bold text-warning">
                                 {formatCurrency(totals.openL1)}

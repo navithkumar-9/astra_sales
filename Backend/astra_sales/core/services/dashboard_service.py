@@ -25,6 +25,14 @@ class DashboardService:
     ]
 
     @staticmethod
+    def _compute_win_rate(won_count, lost_count, regretted_count):
+        won = won_count or 0
+        lost = lost_count or 0
+        regretted = regretted_count or 0
+        denominator = won + lost + regretted
+        return round((won / denominator) * 100, 1) if denominator > 0 else 0.0
+
+    @staticmethod
     def calculate_sales_rep_performance(financial_year=None, user=None, filters=None):
         if financial_year is None or financial_year == '' or financial_year.lower() == 'all':
             financial_year = 'all'
@@ -182,10 +190,18 @@ class DashboardService:
                 status: cust_status_by_rep_cust.get(key, {}).get(status, 0)
                 for status in DashboardService.SALES_REP_TRACKED_STATUSES
             }
+            c_won = c_statuses.get('Won', 0)
+            c_lost = c_statuses.get('Lost', 0)
+            c_regretted = c_statuses.get('Regretted', 0) + c_statuses.get('Quote Regretted', 0)
+            c_win_rate = DashboardService._compute_win_rate(c_won, c_lost, c_regretted)
             c_data = {
                 'customerId': cust_id,
                 'customerName': row['customer__name'] or f"Customer #{cust_id}",
                 'totalEnquiries': row['total_enquiries'],
+                'wonCount': c_won,
+                'lostCount': c_lost,
+                'regrettedCount': c_regretted,
+                'winRate': c_win_rate,
                 'statuses': c_statuses,
                 'values': {
                     'quoted': row['total_quote_value'] or 0,
@@ -213,6 +229,7 @@ class DashboardService:
             'totalPoValue': 0,
             'totalLostValue': 0,
             'totalOpenL1Value': 0,
+            'winRate': 0.0,
         }
 
         for rep in reps:
@@ -233,8 +250,7 @@ class DashboardService:
                 statuses.get('Pending with Sales', 0) +
                 statuses.get('Sales to Quote', 0)
             )
-            win_loss_denominator = won_count + lost_count + regretted_count
-            win_rate = round((won_count / win_loss_denominator) * 100, 1) if win_loss_denominator else 0.0
+            win_rate = DashboardService._compute_win_rate(won_count, lost_count, regretted_count)
             values = value_rows.get(rep.id, {})
 
             totals['totalEnquiries'] += total
@@ -281,6 +297,9 @@ class DashboardService:
         totals['totalPoValue'] = round(totals['totalPoValue'], 2)
         totals['totalLostValue'] = round(totals['totalLostValue'], 2)
         totals['totalOpenL1Value'] = round(totals['totalOpenL1Value'], 2)
+        totals['winRate'] = DashboardService._compute_win_rate(
+            totals['wonCount'], totals['lostCount'], totals['regrettedCount']
+        )
 
         return {
             'summary': totals,
@@ -373,8 +392,7 @@ class DashboardService:
         won_cnt = aggregates['won_count'] or 0
         lost_cnt = aggregates['lost_count'] or 0
         regretted_cnt = aggregates['regretted_count'] or 0
-        win_loss_denom = won_cnt + lost_cnt + regretted_cnt
-        win_rate = round((won_cnt / win_loss_denom) * 100, 1) if win_loss_denom > 0 else 0.0
+        win_rate = DashboardService._compute_win_rate(won_cnt, lost_cnt, regretted_cnt)
 
         quoted_90_display = f"{aggregates['quoted_total']}/{aggregates['quoted_active']}/{aggregates['quoted_90_days']}"
         budgetary_val = aggregates['budgetary_value'] or Decimal('0.00')

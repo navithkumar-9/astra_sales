@@ -13,6 +13,7 @@ from core.models.user import User, RoleChoices
 from core.models.import_job import ImportJob
 from core.services.importer.contracts.base_import_strategy import BaseImportStrategy
 from core.services.cache_service import CacheService
+from core.services.customer_normalization import normalize_customer_name
 
 
 class EnquiryImportStrategy(BaseImportStrategy):
@@ -42,10 +43,11 @@ class EnquiryImportStrategy(BaseImportStrategy):
         self.users_cache = {u.username.strip().lower(): u for u in User.objects.filter(is_active=True)}
 
     def _get_or_create_customer(self, name: str) -> Customer:
-        key = name.strip().lower()
+        canonical = normalize_customer_name(name) or "Unknown Customer"
+        key = canonical.lower()
         if key in self.customers_cache:
             return self.customers_cache[key]
-        cust, _ = Customer.objects.get_or_create(name=name.strip())
+        cust, _ = Customer.objects.get_or_create(name=canonical)
         self.customers_cache[key] = cust
         return cust
 

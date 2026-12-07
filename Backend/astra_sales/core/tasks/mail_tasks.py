@@ -224,8 +224,13 @@ def send_mail_all_task(self=None, triggered_by_id=None, financial_year=None):
 
 
 def execute_auto_trigger_mail_report(force=False, financial_year=None, target_date=None):
+    from zoneinfo import ZoneInfo
+    from django.conf import settings
+
     close_old_connections()
-    check_date = target_date or timezone.localdate()
+    business_tz = ZoneInfo(getattr(settings, "CELERY_TIMEZONE", "Asia/Kolkata"))
+    now_local = timezone.localtime(timezone.now(), business_tz)
+    check_date = target_date or now_local.date()
     if not force:
         if not HolidayService.is_business_day(check_date):
             holiday_name = HolidayService.get_holiday_name(check_date)
@@ -264,7 +269,7 @@ def execute_auto_trigger_mail_report(force=False, financial_year=None, target_da
     body = EmailService.compose_crm_report_body(financial_year=financial_year)
 
     campaign = CampaignService.create_campaign(
-        name=f"Auto Business Day Report - {check_date.strftime('%d-%m-%Y')} {timezone.now().strftime('%H:%M')}",
+        name=f"Auto Business Day Report - {check_date.strftime('%d-%m-%Y')} {now_local.strftime('%H:%M')}",
         subject=subject,
         body_html=body,
         created_by_id=None,
