@@ -10,13 +10,14 @@ ENV PYTHONUNBUFFERED=1
 # Set working directory
 WORKDIR /app
 
-# Install system dependencies required for mysqlclient, tini, tzdata, and dos2unix
+# Install system dependencies required for mysqlclient, tini, gosu, tzdata, and dos2unix
 RUN apt-get update && apt-get install -y --no-install-recommends \
     default-libmysqlclient-dev \
     build-essential \
     pkg-config \
     dos2unix \
     tini \
+    gosu \
     tzdata \
     && rm -rf /var/lib/apt/lists/*
 
@@ -30,13 +31,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy project files
 COPY . .
 
-# Create persistent mount targets & fix line endings/permissions BEFORE switching user
-RUN mkdir -p /app/media /app/celerybeat_data \
+# Create persistent mount targets & fix line endings/permissions
+RUN mkdir -p /app/logs /app/media /app/celerybeat_data \
     && dos2unix /app/entrypoint.sh && chmod +x /app/entrypoint.sh \
     && chown -R astra:astra /app
-
-# Switch to non-root user
-USER astra
 
 # Expose server port
 EXPOSE 8000

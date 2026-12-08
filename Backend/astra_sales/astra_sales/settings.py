@@ -245,6 +245,8 @@ CELERY_TASK_TIME_LIMIT = 360
 CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_WORKER_HIJACK_ROOT_LOGGER = False
+CELERY_BEAT_MAX_LOOP_INTERVAL = 60
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_BROKER_CONNECTION_MAX_RETRIES = None
 CELERY_BROKER_TRANSPORT_OPTIONS = {
@@ -325,6 +327,58 @@ ENABLE_PERFORMANCE_LOGS = os.getenv("ENABLE_PERFORMANCE_LOGS", "False").lower() 
     "yes",
 )
 
+def _resolve_log_dir():
+    candidates = []
+    env_log_dir = os.getenv("LOG_DIR", "").strip()
+    if env_log_dir:
+        candidates.append(Path(env_log_dir))
+    candidates.extend([BASE_DIR / "logs", BASE_DIR.parent.parent / "logs"])
+    for candidate in candidates:
+        try:
+            if candidate.exists() and candidate.is_dir():
+                probe = candidate / f".log_write_probe_{os.getpid()}"
+                with open(probe, "a", encoding="utf-8"):
+                    pass
+                probe.unlink(missing_ok=True)
+                return candidate
+        except OSError:
+            continue
+    return None
+
+
+AUTO_MAIL_LOG_DIR = _resolve_log_dir()
+
+_MAIL_LOG_HANDLERS = ["console"]
+_CELERY_LOG_HANDLERS = ["console"]
+_LOGGING_HANDLERS = {
+    "console": {
+        "class": "logging.StreamHandler",
+        "formatter": "verbose",
+    },
+}
+
+if AUTO_MAIL_LOG_DIR is not None:
+    _LOGGING_HANDLERS["auto_mail_file"] = {
+        "class": "logging.handlers.RotatingFileHandler",
+        "filename": str(AUTO_MAIL_LOG_DIR / "auto_mail.log"),
+        "maxBytes": 10 * 1024 * 1024,
+        "backupCount": 5,
+        "delay": True,
+        "encoding": "utf-8",
+        "formatter": "verbose",
+    }
+    _LOGGING_HANDLERS["celery_file"] = {
+        "class": "logging.handlers.RotatingFileHandler",
+        "filename": str(AUTO_MAIL_LOG_DIR / "celery.log"),
+        "maxBytes": 10 * 1024 * 1024,
+        "backupCount": 5,
+        "delay": True,
+        "encoding": "utf-8",
+        "formatter": "verbose",
+    }
+    _MAIL_LOG_HANDLERS.append("auto_mail_file")
+    _CELERY_LOG_HANDLERS.append("celery_file")
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -337,12 +391,7 @@ LOGGING = {
             "format": "%(levelname)s %(message)s",
         },
     },
-    "handlers": {
-        "console": {
-            "class": "logging.StreamHandler",
-            "formatter": "verbose",
-        },
-    },
+    "handlers": _LOGGING_HANDLERS,
     "root": {
         "handlers": ["console"],
         "level": "INFO",
@@ -365,6 +414,46 @@ LOGGING = {
         },
         "core.performance": {
             "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "core.tasks.mail_tasks": {
+            "handlers": _MAIL_LOG_HANDLERS,
+            "level": "INFO",
+            "propagate": False,
+        },
+        "core.services.email_service": {
+            "handlers": _MAIL_LOG_HANDLERS,
+            "level": "INFO",
+            "propagate": False,
+        },
+        "core.services.campaign_service": {
+            "handlers": _MAIL_LOG_HANDLERS,
+            "level": "INFO",
+            "propagate": False,
+        },
+        "core.services.report_service": {
+            "handlers": _MAIL_LOG_HANDLERS,
+            "level": "INFO",
+            "propagate": False,
+        },
+        "core.services.holiday_service": {
+            "handlers": _MAIL_LOG_HANDLERS,
+            "level": "INFO",
+            "propagate": False,
+        },
+        "core.management.commands.trigger_auto_mail": {
+            "handlers": _MAIL_LOG_HANDLERS,
+            "level": "INFO",
+            "propagate": False,
+        },
+        "astra_sales.celery": {
+            "handlers": _MAIL_LOG_HANDLERS,
+            "level": "INFO",
+            "propagate": False,
+        },
+        "celery": {
+            "handlers": _CELERY_LOG_HANDLERS,
             "level": "INFO",
             "propagate": False,
         },

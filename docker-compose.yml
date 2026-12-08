@@ -96,6 +96,7 @@ services:
       - "8000:8000"
     volumes:
       - ./Backend/astra_sales:/app
+      - ./logs:/app/logs
     deploy:
       resources:
         limits:
@@ -125,6 +126,7 @@ services:
     command: celery -A astra_sales worker -Q default,email_high_priority,email_bulk,email_dlq --concurrency=2 --max-tasks-per-child=200 --without-gossip --without-mingle --loglevel=info
     volumes:
       - ./Backend/astra_sales:/app
+      - ./logs:/app/logs
     deploy:
       resources:
         limits:
@@ -154,6 +156,7 @@ services:
     command: celery -A astra_sales beat --schedule=/tmp/celerybeat-schedule --loglevel=info
     volumes:
       - ./Backend/astra_sales:/app
+      - ./logs:/app/logs
     deploy:
       resources:
         limits:

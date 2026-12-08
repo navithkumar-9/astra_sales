@@ -8,17 +8,28 @@ DATABASES = {
 }
 
 PASSWORD_HASHERS = [
-    'django.contrib.auth.hashers.MD5PasswordHasher',
+    "django.contrib.auth.hashers.MD5PasswordHasher",
 ]
 
 CELERY_TASK_ALWAYS_EAGER = True
 CELERY_TASK_EAGER_PROPAGATES = True
-CELERY_BROKER_URL = 'memory://'
+CELERY_BROKER_URL = "memory://"
 
-EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
+EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 CACHES = {
-    'default': {
-        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
     }
 }
 
+AUTO_MAIL_LOG_DIR = None
+LOGGING = {
+    **LOGGING,
+    "handlers": {
+        "console": LOGGING["handlers"]["console"],
+    },
+    "loggers": {
+        name: {**cfg, "handlers": ["console"]}
+        for name, cfg in LOGGING.get("loggers", {}).items()
+    },
+}

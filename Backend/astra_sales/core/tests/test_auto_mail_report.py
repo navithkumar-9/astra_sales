@@ -343,6 +343,49 @@ class AutoMailScheduleTimezoneTestCase(TestCase):
             raw = (backend_root / rel).read_bytes()
             self.assertNotIn(b"\r", raw, f"CR byte found in {rel}")
         self.assertIn("tzdata", (backend_root / "requirements.txt").read_text())
-        self.assertIn("tzdata", (backend_root / "Dockerfile").read_text())
+        dockerfile_txt = (backend_root / "Dockerfile").read_text()
+        self.assertIn("tzdata", dockerfile_txt)
+        self.assertIn("gosu", dockerfile_txt)
+
+    def test_root_logs_folder_and_auto_mail_file_logging(self):
+        import logging
+        import tempfile
+        from pathlib import Path
+        from django.conf import settings
+        from astra_sales.celery import _attach_rotating_log_handler, _mask_broker_url
+
+        repo_root = Path(settings.BASE_DIR).parent.parent
+        self.assertTrue((repo_root / "logs").is_dir())
+        self.assertTrue((repo_root / "logs" / ".gitkeep").is_file())
+
+        self.assertEqual(
+            _mask_broker_url("amqp://secret:pass@rabbitmq:5672//"),
+            "amqp://***@rabbitmq:5672//",
+        )
+        self.assertEqual(
+            _mask_broker_url("redis://redis:6379/2"),
+            "redis://redis:6379/2",
+        )
+
+        with tempfile.TemporaryDirectory() as tmp_log_dir:
+            test_logger = logging.getLogger("test.auto_mail.file_handler")
+            test_logger.handlers.clear()
+            test_logger.setLevel(logging.INFO)
+            test_logger.propagate = False
+            try:
+                with self.settings(AUTO_MAIL_LOG_DIR=Path(tmp_log_dir)):
+                    _attach_rotating_log_handler(test_logger, "auto_mail.log")
+                    _attach_rotating_log_handler(test_logger, "auto_mail.log")
+                self.assertEqual(len(test_logger.handlers), 1)
+                test_logger.info("auto-mail verification log line")
+                for h in test_logger.handlers:
+                    h.flush()
+                log_file = Path(tmp_log_dir) / "auto_mail.log"
+                self.assertTrue(log_file.is_file())
+                self.assertIn("auto-mail verification log line", log_file.read_text(encoding="utf-8"))
+            finally:
+                for h in list(test_logger.handlers):
+                    h.close()
+                    test_logger.removeHandler(h)
 
 

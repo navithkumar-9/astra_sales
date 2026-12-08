@@ -1,5 +1,8 @@
+import logging
 from django.core.management.base import BaseCommand
 from core.tasks.mail_tasks import auto_trigger_mail_report_task, execute_auto_trigger_mail_report
+
+logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
@@ -40,9 +43,11 @@ class Command(BaseCommand):
                 financial_year=fy,
                 require_after_schedule_time=require_window,
             )
+            logger.info("CLI enqueued auto_trigger_mail_report_task id=%s force=%s require_window=%s fy=%s", async_res.id, force, require_window, fy)
             self.stdout.write(self.style.SUCCESS(f"Enqueued auto_trigger_mail_report_task id={async_res.id}"))
             return
 
+        logger.info("CLI executing inline auto mail report: force=%s require_window=%s fy=%s", force, require_window, fy)
         result = execute_auto_trigger_mail_report(
             force=force,
             financial_year=fy,

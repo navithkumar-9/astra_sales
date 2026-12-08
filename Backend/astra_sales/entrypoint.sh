@@ -11,6 +11,19 @@ echo "Waiting for MySQL at ${MYSQL_HOST:-mysql}:${MYSQL_PORT:-3306}..."
 # Remove manual python loop since docker-compose service_healthy handles this.
 # This prevents the entrypoint from misidentifying MySQL as "ready" too early.
 
+# Drop privileges safely after ensuring volume and bind-mounted log dirs are writable by astra
+mkdir -p /app/logs /app/media /app/celerybeat_data 2>/dev/null || true
+if [ "$(id -u)" = "0" ]; then
+    chmod 0777 /app/logs 2>/dev/null || true
+    find /app/logs -maxdepth 1 -name '*.log*' -exec chmod 0666 {} + 2>/dev/null || true
+    chown -R astra:astra /app/media /app/celerybeat_data 2>/dev/null || true
+    run_as_astra() { gosu astra "$@"; }
+    exec_as_astra() { exec gosu astra "$@"; }
+else
+    run_as_astra() { "$@"; }
+    exec_as_astra() { exec "$@"; }
+fi
+
 # If invoked for celery worker, beat, or exporter, do NOT run migrations or collect static
 case "$1" in
     celery*|celery-prometheus-exporter*)
@@ -85,12 +98,12 @@ fi
 if [ "$SKIP_MIGRATIONS" != "1" ] && [ "$SKIP_MIGRATIONS" != "true" ]; then
     # Run Django migrations
     echo "Running database migrations..."
-    python manage.py migrate --noinput
+    run_as_astra python manage.py migrate --noinput
     echo "Migrations complete!"
 
     # Collect static files
     echo "Collecting static files..."
-    python manage.py collectstatic --noinput 2>/dev/null || true
+    run_as_astra python manage.py collectstatic --noinput 2>/dev/null || true
     echo "Static files collected!"
 else
     echo "SKIP_MIGRATIONS is set. Bypassing database migrations and static file collection."
@@ -99,8 +112,8 @@ fi
 # Start server or execute passed command
 if [ "$#" -gt 0 ]; then
     echo "Executing command: $@"
-    exec "$@"
+    exec_as_astra "$@"
 else
     echo "Starting Django development server on 0.0.0.0:8000..."
-    exec python manage.py runserver 0.0.0.0:8000
+    exec_as_astra python manage.py runserver 0.0.0.0:8000
 fi

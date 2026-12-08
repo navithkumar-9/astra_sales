@@ -248,6 +248,13 @@ def execute_auto_trigger_mail_report(
     campaign = None
 
     try:
+        logger.info(
+            "Checking auto business day mail report: date=%s now_ist=%s force=%s require_after_schedule_time=%s",
+            check_date,
+            now_local.strftime("%Y-%m-%d %H:%M:%S %Z"),
+            force,
+            require_after_schedule_time,
+        )
         if not force:
             if not HolidayService.is_business_day(check_date):
                 holiday_name = HolidayService.get_holiday_name(check_date)
@@ -260,7 +267,7 @@ def execute_auto_trigger_mail_report(
                     f"Auto mail catch-up skipped: current time {now_local.strftime('%H:%M')} is before "
                     f"scheduled {scheduled_hour:02d}:{scheduled_minute:02d} {settings.CELERY_TIMEZONE}."
                 )
-                logger.debug(msg)
+                logger.info(msg)
                 return {"success": False, "skipped": True, "reason": "Before scheduled window", "message": msg}
 
         lock_token = uuid.uuid4().hex
