@@ -342,7 +342,11 @@ class AutoMailScheduleTimezoneTestCase(TestCase):
         for rel in ("requirements.txt", "Dockerfile", "entrypoint.sh"):
             raw = (backend_root / rel).read_bytes()
             self.assertNotIn(b"\r", raw, f"CR byte found in {rel}")
-        self.assertIn("tzdata", (backend_root / "requirements.txt").read_text())
+        reqs_txt = (backend_root / "requirements.txt").read_text()
+        self.assertIn("tzdata", reqs_txt)
+        self.assertIn("celery[redis]", reqs_txt)
+        self.assertIn("packaging", reqs_txt)
+        self.assertIn("python-dateutil", reqs_txt)
         dockerfile_txt = (backend_root / "Dockerfile").read_text()
         self.assertIn("tzdata", dockerfile_txt)
         self.assertIn("gosu", dockerfile_txt)

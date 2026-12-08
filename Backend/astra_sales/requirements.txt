@@ -6,7 +6,9 @@ mysqlclient
 django-cors-headers
 django-redis
 gunicorn
-celery
+celery[redis]
+packaging
+python-dateutil
 pika
 django-prometheus
 celery-prometheus-exporter
