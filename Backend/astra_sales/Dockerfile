@@ -10,13 +10,14 @@ ENV PYTHONUNBUFFERED=1
 # Set working directory
 WORKDIR /app
 
-# Install system dependencies required for mysqlclient, tini, and dos2unix
+# Install system dependencies required for mysqlclient, tini, tzdata, and dos2unix
 RUN apt-get update && apt-get install -y --no-install-recommends \
     default-libmysqlclient-dev \
     build-essential \
     pkg-config \
     dos2unix \
     tini \
+    tzdata \
     && rm -rf /var/lib/apt/lists/*
 
 # Create a non-root user

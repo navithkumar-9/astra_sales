@@ -311,3 +311,38 @@ class AutoMailScheduleTimezoneTestCase(TestCase):
             self.assertNotIn("\r", val)
             self.assertNotIn("\n", val)
 
+    def test_business_timezone_fallback_when_zoneinfo_missing(self):
+        from datetime import datetime, timezone as dt_timezone
+        from zoneinfo import ZoneInfoNotFoundError
+        from unittest.mock import patch
+        from core.services.email_service import EmailService
+
+        with patch("core.services.email_service.ZoneInfo", side_effect=ZoneInfoNotFoundError("missing")):
+            tz = EmailService.get_business_timezone()
+            self.assertEqual(datetime(2026, 12, 8, 9, 0, tzinfo=dt_timezone.utc).astimezone(tz).hour, 14)
+
+    def test_report_storage_fallback_on_permission_error(self):
+        import os
+        import tempfile
+        from unittest.mock import patch
+        from core.services.export.storage.local_storage import LocalStorageProvider
+        from core.services.report_service import ReportService
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            fallback = LocalStorageProvider(base_dir=os.path.join(tmp_dir, "astra_exports"))
+            with patch("core.services.report_service.LocalStorageProvider", side_effect=[PermissionError("ro"), fallback]):
+                provider = ReportService._create_storage_provider()
+            self.assertTrue(provider.base_dir.endswith("astra_exports"))
+
+    def test_docker_files_have_tzdata_and_lf_line_endings(self):
+        from pathlib import Path
+        from django.conf import settings
+
+        backend_root = Path(settings.BASE_DIR)
+        for rel in ("requirements.txt", "Dockerfile", "entrypoint.sh"):
+            raw = (backend_root / rel).read_bytes()
+            self.assertNotIn(b"\r", raw, f"CR byte found in {rel}")
+        self.assertIn("tzdata", (backend_root / "requirements.txt").read_text())
+        self.assertIn("tzdata", (backend_root / "Dockerfile").read_text())
+
+

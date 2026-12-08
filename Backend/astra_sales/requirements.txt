@@ -1,6 +1,6 @@
-Django 
-djangorestframework 
-djangorestframework-simplejwt 
+Django
+djangorestframework
+djangorestframework-simplejwt
 python-dotenv
 mysqlclient
 django-cors-headers
@@ -11,3 +11,4 @@ pika
 django-prometheus
 celery-prometheus-exporter
 openpyxl
+tzdata

@@ -105,8 +105,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
     networks:
       - astra_network_prod
 
@@ -151,7 +149,7 @@ services:
     env_file: .env.docker
     environment:
       - SKIP_MIGRATIONS=1
-    command: celery -A astra_sales beat --schedule=/app/celerybeat_data/celerybeat-schedule --pidfile=/tmp/celerybeat.pid --loglevel=info
+    command: celery -A astra_sales beat --schedule=/app/celerybeat_data/celerybeat-schedule --loglevel=info
     volumes:
       - celery_beat_schedule_prod:/app/celerybeat_data
     deploy:
@@ -162,8 +160,6 @@ services:
       mysql:
         condition: service_healthy
       redis:
-        condition: service_healthy
-      rabbitmq:
         condition: service_healthy
     networks:
       - astra_network_prod

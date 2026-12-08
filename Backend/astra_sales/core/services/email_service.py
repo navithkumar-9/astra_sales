@@ -11,7 +11,8 @@ from smtplib import (
     SMTPAuthenticationError,
 )
 from typing import List, Optional, Tuple, Dict, Any
-from zoneinfo import ZoneInfo
+from datetime import timedelta, timezone as dt_timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.conf import settings
 from django.core.mail import get_connection, EmailMessage
@@ -41,6 +42,18 @@ class EmailService:
     header injection prevention, bulk database status updates, and logging telemetry.
     Follows Single Responsibility Principle (SRP) and Open/Closed Principle (OCP).
     """
+
+    @staticmethod
+    def get_business_timezone():
+        """Resolve configured business timezone with safe fixed-offset IST fallback if OS tzdata is absent."""
+        tz_name = (getattr(settings, "CELERY_TIMEZONE", "Asia/Kolkata") or "Asia/Kolkata").strip()
+        try:
+            return ZoneInfo(tz_name)
+        except ZoneInfoNotFoundError:
+            if tz_name in ("Asia/Kolkata", "Asia/Calcutta", "IST"):
+                return dt_timezone(timedelta(hours=5, minutes=30), name="IST")
+            logger.warning("Timezone '%s' not found in system zoneinfo; falling back to UTC.", tz_name)
+            return dt_timezone.utc
 
     @staticmethod
     def generate_batch_id() -> str:
@@ -113,7 +126,7 @@ class EmailService:
             fy_label = "All Financial Years"
             fy_note = "Displaying data across all Financial Years."
 
-        business_tz = ZoneInfo(getattr(settings, "CELERY_TIMEZONE", "Asia/Kolkata"))
+        business_tz = cls.get_business_timezone()
         context = {
             "kpis": kpis,
             "current_date": timezone.localtime(timezone.now(), business_tz).strftime("%d-%m-%Y"),

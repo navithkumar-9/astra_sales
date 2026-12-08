@@ -4,7 +4,6 @@ import uuid
 from datetime import time as dt_time, timedelta
 from typing import List, Optional
 from smtplib import SMTPException
-from zoneinfo import ZoneInfo
 from celery import shared_task
 from django.conf import settings
 from django.utils import timezone
@@ -229,8 +228,7 @@ def send_mail_all_task(self=None, triggered_by_id=None, financial_year=None):
 
 
 def _get_business_now():
-    business_tz = ZoneInfo(getattr(settings, "CELERY_TIMEZONE", "Asia/Kolkata"))
-    return timezone.localtime(timezone.now(), business_tz)
+    return timezone.localtime(timezone.now(), EmailService.get_business_timezone())
 
 
 def execute_auto_trigger_mail_report(
