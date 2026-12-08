@@ -1,11 +1,12 @@
 from decimal import Decimal
 from django.utils import timezone
-from django.db.models import Count, Sum, F, Q, Avg, Exists, OuterRef
-from django.db.models.functions import TruncMonth
+from django.db.models import Count, Sum, F, Q, Avg, Exists, OuterRef, Func
+from django.db.models.functions import TruncMonth, Greatest
 from datetime import timedelta
 from core.models.enquiry import Enquiry, EnquiryFGDetail
 from core.models.user import RoleChoices, User
 from core.services.financial_year_service import FinancialYearService
+from core.services.workflow_engine import WorkflowEngine
 from django.db import connection
 
 class DashboardService:
@@ -33,11 +34,34 @@ class DashboardService:
         return round((won / denominator) * 100, 1) if denominator > 0 else 0.0
 
     @staticmethod
+    def _compute_avg_tat_days_python(tat_qs) -> float:
+        total_days = 0
+        valid_count = 0
+        for quote_date, rfq_date in tat_qs.values_list('quote_date', 'rfq_date'):
+            delta = quote_date - rfq_date
+            total_days += max(delta.days, 0)
+            valid_count += 1
+        return (total_days / valid_count) if valid_count > 0 else 0.0
+
+    @classmethod
+    def _compute_avg_tat_days(cls, qs) -> float:
+        tat_qs = qs.filter(quote_date__isnull=False, rfq_date__isnull=False)
+        if connection.vendor == 'mysql':
+            try:
+                tat_agg = tat_qs.aggregate(
+                    avg_tat=Avg(
+                        Greatest(Func(F('quote_date'), F('rfq_date'), function='DATEDIFF'), 0)
+                    )
+                )
+                raw_avg = tat_agg.get('avg_tat')
+                return float(raw_avg) if raw_avg is not None else 0.0
+            except Exception:
+                return cls._compute_avg_tat_days_python(tat_qs)
+        return cls._compute_avg_tat_days_python(tat_qs)
+
+    @staticmethod
     def calculate_sales_rep_performance(financial_year=None, user=None, filters=None):
-        if financial_year is None or financial_year == '' or financial_year.lower() == 'all':
-            financial_year = 'all'
-        elif financial_year == 'current':
-            financial_year = FinancialYearService.get_current_fy_code()
+        financial_year = FinancialYearService.normalize_fy_code(financial_year)
 
         filters = filters or {}
         reps = User.objects.filter(role=RoleChoices.SALES_REP).order_by('name', 'username')
@@ -114,8 +138,7 @@ class DashboardService:
             active_rep_ids = set(base_enquiries.values_list('sales_rep_id', flat=True))
             reps = reps.filter(id__in=active_rep_ids)
 
-        budgetary_statuses = ['Quote Submitted', 'Open - L1', 'Won', 'Lost', 'Regretted', 'Quote Regretted', 'Budgetary Quote']
-        budgetary_q = Q(rfq_type__name__icontains='Budget', status__in=budgetary_statuses) | Q(status='Budgetary Quote')
+        budgetary_q = WorkflowEngine.get_budgetary_filter_q()
 
         status_rows = (
             base_enquiries
@@ -308,10 +331,7 @@ class DashboardService:
 
     @staticmethod
     def calculate_stats(financial_year=None, user=None):
-        if financial_year is None or financial_year == '' or financial_year.lower() == 'all':
-            financial_year = 'all'
-        elif financial_year == 'current':
-            financial_year = FinancialYearService.get_current_fy_code()
+        financial_year = FinancialYearService.normalize_fy_code(financial_year)
 
         now_date = timezone.now().date()
         tomorrow_date = now_date + timedelta(days=1)
@@ -323,7 +343,7 @@ class DashboardService:
         if financial_year and financial_year.lower() != 'all':
             qs = FinancialYearService.apply_fy_filter(qs, financial_year)
         terminal_statuses = ['Won', 'Lost', 'Regretted', 'Quote Regretted']
-        pending_statuses = ['Pending with Engg', 'Pending with Costing', 'Pending with Sales', 'Sales to Quote']
+        pending_statuses = list(WorkflowEngine.PENDING_STATUSES)
         pipeline_stages = [
             'Pending with Engg',
             'Pending with Costing',
@@ -339,17 +359,7 @@ class DashboardService:
         date_60_days_ago = now_date - timedelta(days=60)
         date_30_days_ago = now_date - timedelta(days=30)
 
-        budgetary_statuses = [
-            'Quote Submitted',
-            'Open - L1',
-            'Won',
-            'Lost',
-            'Quote Regretted',
-            'Regretted',
-            'On Hold',
-            'Budgetary Quote',
-        ]
-        budgetary_filter = Q(rfq_type__name__icontains='Budget', status__in=budgetary_statuses) | Q(status='Budgetary Quote')
+        budgetary_filter = WorkflowEngine.get_budgetary_filter_q()
         quoted_statuses = ['Quote Submitted', 'Won', 'Open - L1', 'Lost', 'On Hold', 'Regretted', 'Quote Regretted']
 
         aggregates = qs.aggregate(
@@ -492,34 +502,7 @@ class DashboardService:
             for d in next_7_days
         ]
 
-        tat_qs = qs.filter(quote_date__isnull=False, rfq_date__isnull=False)
-        avg_tat = 0.0
-        if connection.vendor == 'mysql':
-            try:
-                tat_agg = tat_qs.extra(
-                    select={'diff_days': 'GREATEST(DATEDIFF(quote_date, rfq_date), 0)'}
-                ).aggregate(avg_tat=Avg('diff_days'))
-                raw_avg = tat_agg.get('avg_tat')
-                avg_tat = float(raw_avg) if raw_avg is not None else 0.0
-            except Exception:
-                quote_enqs = tat_qs.values('quote_date', 'rfq_date')
-                total_days = 0
-                valid_count = 0
-                for enq in quote_enqs:
-                    delta = enq['quote_date'] - enq['rfq_date']
-                    total_days += max(delta.days, 0)
-                    valid_count += 1
-                avg_tat = (total_days / valid_count) if valid_count > 0 else 0.0
-        else:
-            quote_enqs = tat_qs.values('quote_date', 'rfq_date')
-            total_days = 0
-            valid_count = 0
-            for enq in quote_enqs:
-                delta = enq['quote_date'] - enq['rfq_date']
-                total_days += max(delta.days, 0)
-                valid_count += 1
-            avg_tat = (total_days / valid_count) if valid_count > 0 else 0.0
-
+        avg_tat = DashboardService._compute_avg_tat_days(qs)
         tat_data = [{"name": "Avg Turnaround (Days)", "value": round(avg_tat, 1)}]
 
         pending_dept = [

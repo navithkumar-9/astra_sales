@@ -2,6 +2,7 @@ import { useState } from 'react';
 import API from '../../api/axios';
 import { useToast } from '../../context/ToastContext';
 import { getCurrentFinancialYear } from '../../utils/financialYear';
+import { downloadBlobResponse } from '../../utils/fileDownload';
 
 const ExportButton = ({ filters = {} }) => {
     const { showToast } = useToast();
@@ -18,37 +19,21 @@ const ExportButton = ({ filters = {} }) => {
                 'info'
             );
 
-            const response = await API.post('/exports/', {
-                format: 'csv',
-                filters: {
-                    ...filters,
-                    financial_year: chosenFy
-                }
-            }, {
-                responseType: 'blob'
-            });
+            const response = await API.post(
+                '/exports/',
+                {
+                    format: 'csv',
+                    filters: {
+                        ...filters,
+                        financial_year: chosenFy,
+                    },
+                },
+                { responseType: 'blob' }
+            );
 
-            const url = window.URL.createObjectURL(new Blob([response.data]));
-            const link = document.createElement('a');
-            link.href = url;
-
-            const contentDisposition = response.headers['content-disposition'];
-            let filename = `enquiry_export_${new Date().toISOString().split('T')[0]}.csv`;
-            if (contentDisposition) {
-                const matches = /filename="([^"]+)"/.exec(contentDisposition);
-                if (matches != null && matches[1]) {
-                    filename = matches[1];
-                }
-            }
-
-            link.setAttribute('download', filename);
-            document.body.appendChild(link);
-            link.click();
-            link.parentNode.removeChild(link);
-            window.URL.revokeObjectURL(url);
-
+            downloadBlobResponse(response, `enquiry_export_${new Date().toISOString().split('T')[0]}.csv`);
             showToast('Download complete!', 'success');
-        } catch (err) {
+        } catch {
             showToast('Failed to generate export file.', 'error');
         } finally {
             setExporting(false);
@@ -67,7 +52,7 @@ const ExportButton = ({ filters = {} }) => {
                         fontWeight: '600',
                         padding: '10px 20px',
                         borderRadius: '10px',
-                        transition: 'all 0.2s ease'
+                        transition: 'all 0.2s ease',
                     }}
                 >
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -87,7 +72,7 @@ const ExportButton = ({ filters = {} }) => {
                         fontWeight: '600',
                         padding: '10px 20px',
                         borderRadius: '10px',
-                        cursor: 'not-allowed'
+                        cursor: 'not-allowed',
                     }}
                 >
                     <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>

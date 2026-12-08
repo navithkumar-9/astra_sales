@@ -14,6 +14,7 @@ from core.models.import_job import ImportJob
 from core.services.importer.contracts.base_import_strategy import BaseImportStrategy
 from core.services.cache_service import CacheService
 from core.services.customer_normalization import normalize_customer_name
+from django_redis import get_redis_connection
 
 
 class EnquiryImportStrategy(BaseImportStrategy):
@@ -32,6 +33,8 @@ class EnquiryImportStrategy(BaseImportStrategy):
         self.rfq_types_cache = {}
         self.fgs_cache = {}
         self.users_cache = {}
+        self.existing_project_numbers = None
+        self.max_tispl_seq = 0
 
     def prepare(self, job: ImportJob) -> None:
         """Pre-load master tables into in-memory dictionaries."""
@@ -41,47 +44,34 @@ class EnquiryImportStrategy(BaseImportStrategy):
         self.rfq_types_cache = {r.name.strip().lower(): r for r in RFQ.objects.all()}
         self.fgs_cache = {f.fg_type.strip().lower(): f for f in FG.objects.all()}
         self.users_cache = {u.username.strip().lower(): u for u in User.objects.filter(is_active=True)}
+        self.existing_project_numbers = set(Enquiry.objects.values_list("project_number", flat=True))
+        self.max_tispl_seq = 0
+
+    @staticmethod
+    def _get_or_create_master(cache_dict, model_cls, lookup_field: str, name: str, canonical: str = None):
+        clean_name = canonical or name.strip()
+        key = clean_name.lower()
+        if key in cache_dict:
+            return cache_dict[key]
+        obj, _ = model_cls.objects.get_or_create(**{lookup_field: clean_name})
+        cache_dict[key] = obj
+        return obj
 
     def _get_or_create_customer(self, name: str) -> Customer:
         canonical = normalize_customer_name(name) or "Unknown Customer"
-        key = canonical.lower()
-        if key in self.customers_cache:
-            return self.customers_cache[key]
-        cust, _ = Customer.objects.get_or_create(name=canonical)
-        self.customers_cache[key] = cust
-        return cust
+        return self._get_or_create_master(self.customers_cache, Customer, "name", name, canonical=canonical)
 
     def _get_or_create_sbu(self, name: str) -> SBU:
-        key = name.strip().lower()
-        if key in self.sbus_cache:
-            return self.sbus_cache[key]
-        sbu, _ = SBU.objects.get_or_create(name=name.strip())
-        self.sbus_cache[key] = sbu
-        return sbu
+        return self._get_or_create_master(self.sbus_cache, SBU, "name", name)
 
     def _get_or_create_division(self, name: str) -> Division:
-        key = name.strip().lower()
-        if key in self.divisions_cache:
-            return self.divisions_cache[key]
-        div, _ = Division.objects.get_or_create(name=name.strip())
-        self.divisions_cache[key] = div
-        return div
+        return self._get_or_create_master(self.divisions_cache, Division, "name", name)
 
     def _get_or_create_rfq(self, name: str) -> RFQ:
-        key = name.strip().lower()
-        if key in self.rfq_types_cache:
-            return self.rfq_types_cache[key]
-        rfq, _ = RFQ.objects.get_or_create(name=name.strip())
-        self.rfq_types_cache[key] = rfq
-        return rfq
+        return self._get_or_create_master(self.rfq_types_cache, RFQ, "name", name)
 
     def _get_or_create_fg(self, name: str) -> FG:
-        key = name.strip().lower()
-        if key in self.fgs_cache:
-            return self.fgs_cache[key]
-        fg, _ = FG.objects.get_or_create(fg_type=name.strip())
-        self.fgs_cache[key] = fg
-        return fg
+        return self._get_or_create_master(self.fgs_cache, FG, "fg_type", name)
 
     @transaction.atomic
     def process_batch(self, batch: List[Dict[str, Any]], job: ImportJob) -> Dict[str, Any]:
@@ -112,6 +102,9 @@ class EnquiryImportStrategy(BaseImportStrategy):
 
         enquiries_to_create = []
         line_items_data = []
+
+        if self.existing_project_numbers is None:
+            self.existing_project_numbers = set(Enquiry.objects.values_list("project_number", flat=True))
 
         is_sales_rep_upload = job.user.role == RoleChoices.SALES_REP
 
@@ -147,22 +140,19 @@ class EnquiryImportStrategy(BaseImportStrategy):
                 user_project_number = row.get("project_number")
                 if user_project_number and str(user_project_number).strip():
                     project_number = str(user_project_number).strip()
-                    if (
-                        Enquiry.objects.filter(project_number=project_number).exists()
-                        or any(e.project_number == project_number for e in enquiries_to_create)
-                    ):
+                    if project_number in self.existing_project_numbers:
                         raise ValueError(f"Project Number '{project_number}' already exists.")
                     matches = re.findall(r"\d+", project_number)
                     if matches:
                         current_seq = max(current_seq, int(matches[-1]))
                 else:
                     current_seq += 1
-                    while (
-                        Enquiry.objects.filter(project_number=f"TISPL-{current_seq}").exists()
-                        or any(e.project_number == f"TISPL-{current_seq}" for e in enquiries_to_create)
-                    ):
+                    while f"TISPL-{current_seq}" in self.existing_project_numbers:
                         current_seq += 1
                     project_number = f"TISPL-{current_seq}"
+
+                self.existing_project_numbers.add(project_number)
+                self.max_tispl_seq = max(self.max_tispl_seq, current_seq)
 
                 enq = Enquiry(
                     project_number=project_number,
@@ -198,6 +188,7 @@ class EnquiryImportStrategy(BaseImportStrategy):
                     lost_value=row.get("lost_value"),
                     remarks=row.get("remarks") or "",
                 )
+                enq.compute_aging_fields()
                 enquiry_index = len(enquiries_to_create)
                 enquiries_to_create.append(enq)
 
@@ -252,5 +243,14 @@ class EnquiryImportStrategy(BaseImportStrategy):
         }
 
     def finalize(self, job: ImportJob) -> None:
-        """Invalidate enquiries cache after commit."""
+        """Advance Redis project number sequence if needed and invalidate caches."""
+        if self.max_tispl_seq > 0:
+            try:
+                redis_conn = get_redis_connection("default")
+                redis_key = "seq:project_number:TISPL-"
+                current_val = redis_conn.get(redis_key)
+                if current_val is None or int(current_val) < self.max_tispl_seq:
+                    redis_conn.set(redis_key, self.max_tispl_seq)
+            except Exception:
+                pass
         CacheService.invalidate_enquiry_dependencies()

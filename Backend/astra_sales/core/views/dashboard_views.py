@@ -5,14 +5,15 @@ from django.core.cache import cache
 from core.models.user import RoleChoices
 from core.services.cache_service import CacheService
 from core.services.dashboard_service import DashboardService
+from core.services.financial_year_service import FinancialYearService
+
 
 class DashboardStatsView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         force_refresh = request.query_params.get('refresh', '').lower() in ('true', '1')
-        fy = request.query_params.get('financial_year')
-        fy_key = fy.strip() if fy and fy.strip().lower() != 'all' else 'all'
+        fy_key = FinancialYearService.normalize_fy_code(request.query_params.get('financial_year'))
 
         if force_refresh:
             CacheService.invalidate_dashboard()
@@ -25,6 +26,7 @@ class DashboardStatsView(APIView):
             CacheService.set_dashboard_stats(data, fy_key, user=request.user)
 
         return Response({"success": True, "data": data})
+
 
 class SalesRepPerformanceView(APIView):
     permission_classes = [permissions.IsAuthenticated]
@@ -45,8 +47,7 @@ class SalesRepPerformanceView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        fy = request.query_params.get('financial_year')
-        fy_key = fy.strip() if fy and fy.strip().lower() != 'all' else 'all'
+        fy_key = FinancialYearService.normalize_fy_code(request.query_params.get('financial_year'))
 
         filters = {}
         for param in [
@@ -62,11 +63,7 @@ class SalesRepPerformanceView(APIView):
         force_refresh = request.query_params.get('refresh', '').lower() in ('true', '1')
 
         if not filters:
-            if force_refresh:
-                data = None
-            else:
-                data = CacheService.get_sales_rep_performance(fy_key, user=request.user)
-
+            data = None if force_refresh else CacheService.get_sales_rep_performance(fy_key, user=request.user)
             if not data:
                 data = DashboardService.calculate_sales_rep_performance(
                     financial_year=fy_key, user=request.user

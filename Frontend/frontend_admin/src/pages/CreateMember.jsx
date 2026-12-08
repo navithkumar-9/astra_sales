@@ -84,7 +84,7 @@ const CreateMember = () => {
             showToast('You do not have permission to access this page.', 'error');
             navigate('/dashboard');
         }
-    }, [user, navigate]);
+    }, [canManage, navigate, showToast]);
 
     const handleSubmit = async (e) => {
         e.preventDefault();

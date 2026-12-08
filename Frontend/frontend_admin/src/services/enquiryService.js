@@ -1,34 +1,29 @@
 import API from '../api/axios';
 
+const buildEnquiryUrl = (basePath, params = {}) => {
+    const queryParams = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && value !== '') {
+            queryParams.append(key, value);
+        }
+    });
+    const qs = queryParams.toString();
+    return qs ? `${basePath}?${qs}` : basePath;
+};
+
 export const enquiryService = {
-    getAll: async (params = {}) => {
-        const queryParams = new URLSearchParams();
-        Object.entries(params).forEach(([key, value]) => {
-            if (value !== undefined && value !== null && value !== '') {
-                queryParams.append(key, value);
-            }
-        });
-        const qs = queryParams.toString();
-        const url = qs ? `/enquiries/?${qs}` : '/enquiries/';
-        const res = await API.get(url);
+    getAll: async (params = {}, config = {}) => {
+        const res = await API.get(buildEnquiryUrl('/enquiries/', params), config);
         return res.data.success ? res.data.data : res.data;
     },
 
-    getById: async (id) => {
-        const res = await API.get(`/enquiries/${id}/`);
+    getById: async (id, config = {}) => {
+        const res = await API.get(`/enquiries/${id}/`, config);
         return res.data.success ? res.data.data : res.data;
     },
 
     getFilterOptions: async (params = {}, config = {}) => {
-        const queryParams = new URLSearchParams();
-        Object.entries(params).forEach(([key, value]) => {
-            if (value !== undefined && value !== null && value !== '') {
-                queryParams.append(key, value);
-            }
-        });
-        const qs = queryParams.toString();
-        const url = qs ? `/enquiries/filter-options/?${qs}` : '/enquiries/filter-options/';
-        const res = await API.get(url, config);
+        const res = await API.get(buildEnquiryUrl('/enquiries/filter-options/', params), config);
         return res.data.success ? res.data.data : res.data;
     },
 
@@ -50,8 +45,16 @@ export const enquiryService = {
         return res.data;
     },
 
+    uploadDocuments: async (id, rfqFile, poFile) => {
+        if (!rfqFile && !poFile) return null;
+        const formData = new FormData();
+        if (rfqFile) formData.append('rfq_document', rfqFile);
+        if (poFile) formData.append('po_document', poFile);
+        return enquiryService.patch(id, formData);
+    },
+
     delete: async (id) => {
         const res = await API.delete(`/enquiries/${id}/`);
         return res.data;
-    }
+    },
 };

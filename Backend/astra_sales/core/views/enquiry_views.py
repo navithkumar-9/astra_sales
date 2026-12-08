@@ -16,8 +16,9 @@ from core.serializers.enquiry import (
 )
 from core.permissions import CanEditEnquiry
 from core.services.cache_service import CacheService
-from core.services.enquiry_service import EnquiryService, refresh_enquiry_caches_after_commit
+from core.services.enquiry_service import EnquiryService, schedule_enquiry_cache_refresh
 from core.services.financial_year_service import FinancialYearService
+from core.services.workflow_engine import WorkflowEngine
 
 ENQUIRY_SELECT_RELATED = (
     "customer",
@@ -194,7 +195,7 @@ class EnquiryViewSet(BaseModelViewSet):
 
     def perform_destroy(self, instance):
         instance.delete()
-        refresh_enquiry_caches_after_commit()
+        schedule_enquiry_cache_refresh()
 
     def list(self, request, *args, **kwargs):
         cache_key = CacheService.make_enquiries_key(request.query_params, user=request.user)
@@ -231,10 +232,11 @@ class EnquiryViewSet(BaseModelViewSet):
     @action(detail=False, methods=["get"], url_path="counts")
     def counts(self, request):
         params = getattr(request, 'query_params', getattr(request, 'GET', {}))
-        fy = params.get("financial_year", "").strip()
-        if not fy and params.get("all_years", "").strip().lower() != "true":
-            fy = FinancialYearService.get_current_fy_code()
-        fy_key = fy.strip() if fy and fy.lower() != "all" else "all"
+        fy_key = FinancialYearService.normalize_fy_code(
+            params.get("financial_year"),
+            all_years=params.get("all_years", "").strip().lower() == "true",
+            default_to_current=True,
+        )
 
         cached_data = CacheService.get_enquiry_counts(fy_key, user=request.user)
         if cached_data is not None:
@@ -247,11 +249,7 @@ class EnquiryViewSet(BaseModelViewSet):
         if fy_key != "all":
             qs = FinancialYearService.apply_fy_filter(qs, fy_key)
 
-        budgetary_statuses = [
-            'Quote Submitted', 'Open - L1', 'Won', 'Lost', 
-            'Quote Regretted', 'Regretted', 'On Hold', 'Budgetary Quote'
-        ]
-        budgetary_filter = Q(rfq_type__name__icontains='Budget', status__in=budgetary_statuses) | Q(status='Budgetary Quote')
+        budgetary_filter = WorkflowEngine.get_budgetary_filter_q()
 
         counts = qs.aggregate(
             open_l1=Count('id', filter=Q(status='Open - L1')),

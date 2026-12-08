@@ -1,5 +1,5 @@
-import { useEffect, useState, useMemo } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useEffect, useState, useMemo, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import API from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -10,7 +10,7 @@ import ImportButton from '../components/common/ImportButton';
 const Settings = () => {
     const { user } = useAuth();
     const { showToast } = useToast();
-    const location = useLocation();
+    const [searchParams, setSearchParams] = useSearchParams();
 
     const isSuperAdmin = user?.role === 'SUPERADMIN';
     const isAdmin = user?.role === 'ADMIN';
@@ -27,7 +27,10 @@ const Settings = () => {
         { id: 'official-holiday', label: 'Official Holidays', endpoint: '/official-holidays/', field: 'name', displayField: 'Holiday Name' },
     ], []);
 
-    const [activeTab, setActiveTab] = useState('sbu');
+    const tabParam = searchParams.get('tab');
+    const activeTab = tabs.some((t) => t.id === tabParam) ? tabParam : 'sbu';
+    const currentTab = useMemo(() => tabs.find((t) => t.id === activeTab), [activeTab, tabs]);
+
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
     const [page, setPage] = useState(1);
@@ -36,14 +39,6 @@ const Settings = () => {
 
     const [search, setSearch] = useState('');
 
-    useEffect(() => {
-        const queryParams = new URLSearchParams(location.search);
-        const tab = queryParams.get('tab');
-        if (tab && tabs.some(t => t.id === tab)) {
-            setActiveTab(tab);
-        }
-    }, [location.search, tabs]);
-
     const [isAddOpen, setIsAddOpen] = useState(false);
     const [editingItem, setEditingItem] = useState(null);
     const [deletingItem, setDeletingItem] = useState(null);
@@ -51,13 +46,14 @@ const Settings = () => {
     const [formValue, setFormValue] = useState('');
     const [formDate, setFormDate] = useState('');
 
-    const currentTab = useMemo(() => tabs.find(t => t.id === activeTab), [activeTab, tabs]);
-
-    const fetchItems = async () => {
+    const fetchItems = useCallback(async (signal = undefined) => {
+        setLoading(true);
         try {
             const res = await API.get(
-                `${currentTab.endpoint}?page=${page}&page_size=${pageSize}&search=${encodeURIComponent(search)}&ordering=-created_at`
+                `${currentTab.endpoint}?page=${page}&page_size=${pageSize}&search=${encodeURIComponent(search)}&ordering=-created_at`,
+                signal ? { signal } : {}
             );
+            if (signal?.aborted) return;
             const responseData = res.data.success ? res.data.data : res.data;
             if (responseData && responseData.results) {
                 setItems(responseData.results);
@@ -67,24 +63,33 @@ const Settings = () => {
                 setTotalCount(Array.isArray(responseData) ? responseData.length : 0);
             }
         } catch (err) {
+            if (err?.name === 'CanceledError' || err?.name === 'AbortError' || err?.code === 'ERR_CANCELED') {
+                return;
+            }
             showToast(`Failed to fetch ${currentTab.label} items.`, 'error');
         } finally {
-            setLoading(false);
+            if (!signal?.aborted) {
+                setLoading(false);
+            }
         }
-    };
+    }, [currentTab, page, pageSize, search, showToast]);
 
     useEffect(() => {
+        const controller = new AbortController();
+        const delayDebounce = setTimeout(() => {
+            fetchItems(controller.signal);
+        }, 300);
+        return () => {
+            clearTimeout(delayDebounce);
+            controller.abort();
+        };
+    }, [fetchItems]);
+
+    const handleTabSelect = (tabId) => {
+        setSearchParams({ tab: tabId });
         setPage(1);
         setSearch('');
-    }, [activeTab]);
-
-    useEffect(() => {
-        setLoading(true);
-        const delayDebounce = setTimeout(() => {
-            fetchItems();
-        }, 300);
-        return () => clearTimeout(delayDebounce);
-    }, [activeTab, page, search]);
+    };
 
     const handleAddClick = () => {
         setFormValue('');
@@ -200,7 +205,7 @@ const Settings = () => {
                     return (
                         <button
                             key={tab.id}
-                            onClick={() => setActiveTab(tab.id)}
+                            onClick={() => handleTabSelect(tab.id)}
                             className={`settings-tab-btn text-nowrap ${isActive ? 'settings-tab-btn-active' : ''}`}
                         >
                             {tab.label}
@@ -223,7 +228,7 @@ const Settings = () => {
                             className="form-control border-start-0 ps-0"
                             placeholder={`Search ${currentTab.label}...`}
                             value={search}
-                            onChange={(e) => setSearch(e.target.value)}
+                            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
                         />
                     </div>
                 </div>

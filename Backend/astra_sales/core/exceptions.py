@@ -13,8 +13,9 @@ def custom_exception_handler(exc, context):
             if "detail" in errors:
                 message = errors["detail"]
             elif "non_field_errors" in errors:
-                message = errors["non_field_errors"][0]
-        elif isinstance(errors, list):
+                nfe = errors["non_field_errors"]
+                message = nfe[0] if isinstance(nfe, list) and nfe else str(nfe or message)
+        elif isinstance(errors, list) and errors:
             message = errors[0]
 
         return error_response(

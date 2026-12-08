@@ -1,11 +1,9 @@
-import logging
 from django.db import transaction
+from django.db.models import Count
 from django.utils import timezone
 from core.models.customer import Customer
 from core.models.enquiry import Enquiry
 from core.services.cache_service import CacheService
-
-logger = logging.getLogger(__name__)
 
 # Keys are matched case-insensitively after collapsing whitespace.
 CUSTOMER_ALIAS_MAP = {
@@ -76,6 +74,11 @@ def standardize_customers_in_db(dry_run: bool = False) -> dict:
 
     def _apply():
         customers = list(Customer.objects.all().order_by("id"))
+        counts_by_customer = dict(
+            Enquiry.objects.values("customer_id")
+            .annotate(cnt=Count("id"))
+            .values_list("customer_id", "cnt")
+        )
         summary["total_scanned"] = len(customers)
 
         for cust in customers:
@@ -95,8 +98,8 @@ def standardize_customers_in_db(dry_run: bool = False) -> dict:
                 .first()
             )
 
+            enq_count = counts_by_customer.get(cust.pk, 0)
             if existing_target:
-                enq_count = Enquiry.objects.filter(customer_id=cust.pk).count()
                 summary["merged"].append({
                     "from_id": cust.pk,
                     "from_name": cust.name,
@@ -112,9 +115,9 @@ def standardize_customers_in_db(dry_run: bool = False) -> dict:
                         existing_target.updated_at = timezone.now()
                         existing_target.save(update_fields=["name", "updated_at"])
                     Enquiry.objects.filter(customer_id=cust.pk).update(customer_id=existing_target.pk)
+                    counts_by_customer[existing_target.pk] = counts_by_customer.get(existing_target.pk, 0) + enq_count
                     cust.delete()
             elif cust.name != canonical:
-                enq_count = Enquiry.objects.filter(customer_id=cust.pk).count()
                 summary["renamed"].append({
                     "id": cust.pk,
                     "from_name": cust.name,

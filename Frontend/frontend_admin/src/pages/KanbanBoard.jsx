@@ -137,24 +137,38 @@ const KanbanBoard = () => {
     const canEditCosting = !isViewOnlyUser && (isAdminUser || hasPermission(userRole, PERMISSIONS.CAN_EDIT_COSTING));
     const canEditSales = !isViewOnlyUser && (isAdminUser || hasPermission(userRole, PERMISSIONS.CAN_EDIT_SALES));
 
-    const fetchEnquiries = useCallback(async () => {
+    const fetchEnquiries = useCallback(async (signal = undefined) => {
+        setLoading(true);
         try {
             detailCacheRef.current.clear();
-            const res = await enquiryService.getAll({ all: 'true', is_pipeline: true, ...filters });
-            setEnquiries(Array.isArray(res) ? res : (res?.results || []));
+            const res = await enquiryService.getAll(
+                { all: 'true', is_pipeline: true, ...filters },
+                signal ? { signal } : {}
+            );
+            if (!signal?.aborted) {
+                setEnquiries(Array.isArray(res) ? res : (res?.results || []));
+            }
         } catch (err) {
+            if (err?.name === 'CanceledError' || err?.name === 'AbortError' || err?.code === 'ERR_CANCELED') {
+                return;
+            }
             showToast('Failed to load enquiries for Kanban Board.', 'error');
         } finally {
-            setLoading(false);
+            if (!signal?.aborted) {
+                setLoading(false);
+            }
         }
     }, [filters, showToast]);
 
     useEffect(() => {
-        setLoading(true);
+        const controller = new AbortController();
         const timer = setTimeout(() => {
-            fetchEnquiries();
+            fetchEnquiries(controller.signal);
         }, 300);
-        return () => clearTimeout(timer);
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
     }, [fetchEnquiries]);
 
     const stageEnquiriesMap = useMemo(() => {
@@ -230,7 +244,7 @@ const KanbanBoard = () => {
                     setSelectedEnq(updatedEnq);
                 }
             }
-        } catch (err) {
+        } catch {
             showToast('Failed to refresh enquiry data.', 'error');
         }
     }, [filters, selectedEnq, showToast]);
@@ -242,7 +256,7 @@ const KanbanBoard = () => {
                     <h2 className="font-weight-bold mb-1 text-dark" style={{ letterSpacing: '-0.5px' }}>Interactive CRM Pipeline</h2>
                     <p className="text-muted mb-0 small">Drag-free visual CRM board. Click any card to inspect or perform status transition updates.</p>
                 </div>
-                <button className="btn btn-white border shadow-sm btn-sm rounded-pill px-3 d-flex align-items-center gap-1 bg-white" onClick={fetchEnquiries}>
+                <button className="btn btn-white border shadow-sm btn-sm rounded-pill px-3 d-flex align-items-center gap-1 bg-white" onClick={() => fetchEnquiries()}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path></svg>
                     Refresh Board
                 </button>

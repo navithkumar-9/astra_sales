@@ -15,6 +15,9 @@ class UserCreateSerializer(serializers.ModelSerializer):
         model = User
         fields = ['username', 'password', 'name', 'role', 'access_level']
 
+    def validate_username(self, value):
+        return value.strip().lower() if value else value
+
 class UserUpdateSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, required=False)
     access_level = serializers.ChoiceField(choices=AccessLevelChoices.choices, required=False)

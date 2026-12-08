@@ -1,16 +1,28 @@
-import { createContext, useContext, useState, useCallback, useMemo } from 'react';
+import { createContext, useContext, useState, useCallback, useMemo, useRef, useEffect } from 'react';
 
 const ToastContext = createContext();
 
 export const ToastProvider = ({ children }) => {
     const [toast, setToast] = useState(null);
+    const timerRef = useRef(null);
+
+    useEffect(() => {
+        return () => {
+            if (timerRef.current) {
+                clearTimeout(timerRef.current);
+            }
+        };
+    }, []);
 
     const showToast = useCallback((message, type = 'success') => {
+        if (timerRef.current) {
+            clearTimeout(timerRef.current);
+        }
         setToast({ message, type });
-        const timer = setTimeout(() => {
+        timerRef.current = setTimeout(() => {
             setToast(null);
+            timerRef.current = null;
         }, 3000);
-        return () => clearTimeout(timer);
     }, []);
 
     const value = useMemo(() => ({ showToast }), [showToast]);
@@ -38,6 +50,7 @@ export const ToastProvider = ({ children }) => {
     );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useToast = () => {
     const context = useContext(ToastContext);
     if (!context) {

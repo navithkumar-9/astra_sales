@@ -125,59 +125,73 @@ class Enquiry(TimeStampedModel):
         delta = timezone.now().date() - r_date
         return max(delta.days, 0)
 
-    def save(self, *args, **kwargs):
+    @classmethod
+    def from_db(cls, db, field_names, values):
+        instance = super().from_db(db, field_names, values)
+        instance._loaded_rfq_doc_name = (
+            values[field_names.index('rfq_document')] if 'rfq_document' in field_names else None
+        )
+        instance._loaded_po_doc_name = (
+            values[field_names.index('po_document')] if 'po_document' in field_names else None
+        )
+        return instance
 
+    def compute_aging_fields(self):
+        """Compute and assign stored enquiry_aging and quote_submission_aging days."""
         q_date = self._parse_date(self.quote_date)
         r_date = self._parse_date(self.rfq_date)
         a_date = self._parse_date(self.actual_date_of_sales)
 
         if q_date and r_date:
-            delta = q_date - r_date
-            self.enquiry_aging = max(delta.days, 0)
+            self.enquiry_aging = max((q_date - r_date).days, 0)
         else:
             self.enquiry_aging = None
 
         if a_date and q_date:
-            delta = a_date - q_date
-            self.quote_submission_aging = max(delta.days, 0)
+            self.quote_submission_aging = max((a_date - q_date).days, 0)
         else:
             self.quote_submission_aging = None
+
+    def save(self, *args, **kwargs):
+        self.compute_aging_fields()
 
         if self.status != 'Won':
             update_fields = kwargs.get('update_fields')
             doc_fields_in_update = (
-                update_fields is None 
-                or 'rfq_document' in update_fields 
+                update_fields is None
+                or 'rfq_document' in update_fields
                 or 'po_document' in update_fields
             )
             has_doc = bool(self.rfq_document or self.po_document)
 
-            if doc_fields_in_update:
+            if doc_fields_in_update and has_doc:
                 if self.pk:
-                    if has_doc:
+                    loaded_rfq = getattr(self, '_loaded_rfq_doc_name', None)
+                    loaded_po = getattr(self, '_loaded_po_doc_name', None)
+                    if loaded_rfq is not None and loaded_po is not None:
+                        orig_rfq = loaded_rfq or ''
+                        orig_po = loaded_po or ''
+                    else:
                         try:
                             orig = Enquiry.objects.only('rfq_document', 'po_document').get(pk=self.pk)
                             orig_rfq = orig.rfq_document.name or ''
-                            self_rfq = self.rfq_document.name or ''
                             orig_po = orig.po_document.name or ''
-                            self_po = self.po_document.name or ''
-                            
-                            rfq_changed = orig_rfq != self_rfq
-                            po_changed = orig_po != self_po
-                            
-                            if rfq_changed or po_changed:
-                                raise DjangoValidationError(
-                                    "RFQ and PO documents can only be uploaded after the RFQ status is marked as Won."
-                                )
                         except Enquiry.DoesNotExist:
-                            pass
-                else:
-                    if has_doc:
+                            orig_rfq, orig_po = '', ''
+                    self_rfq = self.rfq_document.name or ''
+                    self_po = self.po_document.name or ''
+                    if orig_rfq != self_rfq or orig_po != self_po:
                         raise DjangoValidationError(
                             "RFQ and PO documents can only be uploaded after the RFQ status is marked as Won."
                         )
+                else:
+                    raise DjangoValidationError(
+                        "RFQ and PO documents can only be uploaded after the RFQ status is marked as Won."
+                    )
 
         super().save(*args, **kwargs)
+        self._loaded_rfq_doc_name = self.rfq_document.name or ''
+        self._loaded_po_doc_name = self.po_document.name or ''
 
     def __str__(self):
         if self.project_name:

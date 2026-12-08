@@ -1,6 +1,5 @@
 import { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import axios from 'axios';
-import API, { setCachedToken } from '../api/axios';
+import API, { refreshAccessTokenSingleFlight, setCachedToken } from '../api/axios';
 import { masterDataService } from '../services/masterDataService';
 import { userService } from '../services/userService';
 import {
@@ -43,6 +42,7 @@ export const AuthProvider = ({ children }) => {
     const isLoggingOutRef = useRef(false);
     const lastTouchRef = useRef(0);
     const tokensRef = useRef(tokens);
+    const profileLoadedRef = useRef(false);
 
     useEffect(() => {
         tokensRef.current = tokens;
@@ -55,6 +55,7 @@ export const AuthProvider = ({ children }) => {
             .then((res) => {
                 if (res.data.success) {
                     const profileData = res.data.data;
+                    profileLoadedRef.current = true;
                     setUser((prev) => {
                         const updated = {
                             ...(prev || {}),
@@ -68,11 +69,15 @@ export const AuthProvider = ({ children }) => {
                     });
                 }
             })
-            .catch(console.error);
+            .catch((err) => {
+                profileLoadedRef.current = false;
+                console.error(err);
+            });
     }, []);
 
     const login = useCallback((userData, tokenData) => {
         isLoggingOutRef.current = false;
+        profileLoadedRef.current = false;
         masterDataService.invalidate();
         userService.invalidateSalesReps();
         const enrichedUser = {
@@ -99,6 +104,16 @@ export const AuthProvider = ({ children }) => {
         isLoggingOutRef.current = true;
         const reason = options?.reason || null;
         const currentTokens = tokensRef.current || getStoredTokens();
+
+        // Clear local session state synchronously so route guards transition cleanly without flicker.
+        profileLoadedRef.current = false;
+        masterDataService.invalidate();
+        userService.invalidateSalesReps();
+        clearStoredSession(reason);
+        setCachedToken(null);
+        setUser(null);
+        setTokens(null);
+
         try {
             if (currentTokens?.refresh) {
                 await API.post('/logout/', { refresh: currentTokens.refresh });
@@ -106,12 +121,6 @@ export const AuthProvider = ({ children }) => {
         } catch {
             // Best-effort token revocation on logout
         } finally {
-            masterDataService.invalidate();
-            userService.invalidateSalesReps();
-            clearStoredSession(reason);
-            setCachedToken(null);
-            setUser(null);
-            setTokens(null);
             isLoggingOutRef.current = false;
         }
     }, []);
@@ -128,11 +137,15 @@ export const AuthProvider = ({ children }) => {
                 touchLastActivity(now);
             }
             setCachedToken(tokens.access);
-            fetchProfile();
+            if (!profileLoadedRef.current) {
+                profileLoadedRef.current = true;
+                fetchProfile();
+            }
         } else {
+            profileLoadedRef.current = false;
             setCachedToken(null);
         }
-    }, [tokens, fetchProfile, logout]);
+    }, [tokens?.access, fetchProfile, logout]);
 
     useEffect(() => {
         const handleProfileUpdate = () => {
@@ -144,6 +157,7 @@ export const AuthProvider = ({ children }) => {
             }
         };
         const handleForcedIdleLogout = () => {
+            profileLoadedRef.current = false;
             masterDataService.invalidate();
             userService.invalidateSalesReps();
             setCachedToken(null);
@@ -164,7 +178,6 @@ export const AuthProvider = ({ children }) => {
         if (!tokens?.access) return undefined;
 
         let timeoutId = null;
-        let proactiveRefreshInFlight = false;
 
         const scheduleTimer = () => {
             if (timeoutId) clearTimeout(timeoutId);
@@ -183,7 +196,7 @@ export const AuthProvider = ({ children }) => {
         };
 
         const maybeRefreshWhileActive = async () => {
-            if (proactiveRefreshInFlight || isSessionExpired()) return;
+            if (isSessionExpired()) return;
             const currentTokens = tokensRef.current || getStoredTokens();
             if (!currentTokens?.access || !currentTokens?.refresh) return;
             const accessExpMs = getJwtExpMs(currentTokens.access);
@@ -195,24 +208,11 @@ export const AuthProvider = ({ children }) => {
                 logout({ reason: 'timeout' });
                 return;
             }
-            proactiveRefreshInFlight = true;
             try {
-                const refreshUrl = `${API.defaults.baseURL.replace(/\/$/, '')}/token/refresh/`;
-                const res = await axios.post(refreshUrl, { refresh: currentTokens.refresh });
-                if (res.data?.access) {
-                    const updatedTokens = {
-                        ...currentTokens,
-                        access: res.data.access,
-                        ...(res.data.refresh ? { refresh: res.data.refresh } : {}),
-                    };
-                    localStorage.setItem(TOKENS_KEY, JSON.stringify(updatedTokens));
-                    setCachedToken(res.data.access);
-                    setTokens(updatedTokens);
-                }
+                const updatedTokens = await refreshAccessTokenSingleFlight();
+                setTokens(updatedTokens);
             } catch {
                 // If refresh fails due to expiry/blacklist, let next check or 401 handler log out cleanly
-            } finally {
-                proactiveRefreshInFlight = false;
             }
         };
 
@@ -240,6 +240,7 @@ export const AuthProvider = ({ children }) => {
 
         const handleStorageSync = (e) => {
             if (e.key === TOKENS_KEY && !e.newValue) {
+                profileLoadedRef.current = false;
                 masterDataService.invalidate();
                 userService.invalidateSalesReps();
                 setCachedToken(null);
@@ -274,24 +275,19 @@ export const AuthProvider = ({ children }) => {
         };
     }, [tokens?.access, logout]);
 
-    const canEdit = user?.access_level === 'EDIT';
-    const isViewOnly = user?.access_level === 'VIEW';
-
     const authValue = useMemo(() => ({
         user,
         tokens,
         login,
         logout,
-        canEdit,
-        isViewOnly,
-    }), [user, tokens, login, logout, canEdit, isViewOnly]);
+    }), [user, tokens, login, logout]);
 
     return (
         <AuthContext.Provider value={authValue}>
             {children}
         </AuthContext.Provider>
     );
-
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => useContext(AuthContext);

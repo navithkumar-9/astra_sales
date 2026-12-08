@@ -1,14 +1,13 @@
 import { useState, useEffect } from 'react';
-import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import API from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { getAvatarStyle } from '../utils/avatar';
-import { hasPermission, PERMISSIONS, ROLES } from '../config/permissions';
+import { hasPermission, PERMISSIONS } from '../config/permissions';
 
 const Sidebar = () => {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
-    const location = useLocation();
 
     const [isCollapsed, setIsCollapsed] = useState(() => {
         return localStorage.getItem('sidebar_collapsed') === 'true';
@@ -37,6 +36,7 @@ const Sidebar = () => {
                         return;
                     }
                 } catch {
+                    // Fallback to dashboard stats when counts endpoint is unavailable
                 }
 
                 const res = await API.get('/dashboard/stats/');
@@ -73,8 +73,6 @@ const Sidebar = () => {
                 return counts.lostCount;
             case 'On Hold':
                 return counts.holdCount;
-            case 'Quote Submitted':
-                return counts.quoteSubmittedCount;
             case 'Budgetary Quote':
                 return counts.budgetaryQuoteCount;
             default:
@@ -99,8 +97,8 @@ const Sidebar = () => {
     const displayName = user?.name || user?.username || 'User';
     const profilePic = user?.profile_picture || null;
 
-    const handleLogout = () => {
-        logout();
+    const handleLogout = async () => {
+        await logout();
         navigate('/login');
     };
 

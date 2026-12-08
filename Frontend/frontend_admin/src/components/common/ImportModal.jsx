@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import API from '../../api/axios';
 import { useToast } from '../../context/ToastContext';
+import { downloadBlobResponse } from '../../utils/fileDownload';
 
-const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuccess }) => {
+const ImportModalContent = ({ onClose, entity = 'enquiries', title, onImportSuccess }) => {
     const { showToast } = useToast();
 
     const [step, setStep] = useState('ready');
@@ -27,25 +28,6 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
 
     const modalTitle = title || `Import ${entity.charAt(0).toUpperCase() + entity.slice(1)}`;
 
-    useEffect(() => {
-        if (!isOpen) {
-            clearPoll();
-            setStep('ready');
-            setSelectedFile(null);
-            setJobId(null);
-            setJobStatus(null);
-            setProgress(0);
-            setJobData({
-                total_rows: 0,
-                processed_rows: 0,
-                success_count: 0,
-                error_count: 0,
-                error_log: [],
-            });
-        }
-        return () => clearPoll();
-    }, [isOpen]);
-
     const clearPoll = () => {
         if (pollTimerRef.current) {
             clearInterval(pollTimerRef.current);
@@ -53,35 +35,17 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
         }
     };
 
+    useEffect(() => () => clearPoll(), []);
+
     const handleDownloadTemplate = async (format) => {
         try {
             setDownloadingTemplate(format);
             const response = await API.get(`/imports/template/?entity=${entity}&format=${format}`, {
                 responseType: 'blob',
             });
-
-            const blob = new Blob([response.data]);
-            const url = window.URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-
-            const contentDisposition = response.headers['content-disposition'];
-            let filename = `${entity}_sample_template.${format}`;
-            if (contentDisposition) {
-                const matches = /filename="([^"]+)"/.exec(contentDisposition);
-                if (matches && matches[1]) {
-                    filename = matches[1];
-                }
-            }
-
-            link.setAttribute('download', filename);
-            document.body.appendChild(link);
-            link.click();
-            link.parentNode.removeChild(link);
-            window.URL.revokeObjectURL(url);
-
+            downloadBlobResponse(response, `${entity}_sample_template.${format}`);
             showToast(`Template (${format.toUpperCase()}) downloaded successfully!`, 'success');
-        } catch (err) {
+        } catch {
             showToast('Failed to download template. Please try again.', 'error');
         } finally {
             setDownloadingTemplate(null);
@@ -179,22 +143,12 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
             const response = await API.get(`/imports/${jobId}/errors/`, {
                 responseType: 'blob',
             });
-            const blob = new Blob([response.data]);
-            const url = window.URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.setAttribute('download', `import_${jobId}_errors.csv`);
-            document.body.appendChild(link);
-            link.click();
-            link.parentNode.removeChild(link);
-            window.URL.revokeObjectURL(url);
+            downloadBlobResponse(response, `import_${jobId}_errors.csv`);
             showToast('Error report downloaded.', 'success');
-        } catch (err) {
+        } catch {
             showToast('Failed to download error report.', 'error');
         }
     };
-
-    if (!isOpen) return null;
 
     return (
         <div className="modal-overlay d-flex align-items-center justify-content-center position-fixed w-100 h-100 top-0 start-0 z-3 bg-dark bg-opacity-50">
@@ -528,6 +482,11 @@ const ImportModal = ({ isOpen, onClose, entity = 'enquiries', title, onImportSuc
             </div>
         </div>
     );
+};
+
+const ImportModal = ({ isOpen, ...props }) => {
+    if (!isOpen) return null;
+    return <ImportModalContent key={props.entity || 'import'} {...props} />;
 };
 
 export default ImportModal;

@@ -1,6 +1,7 @@
 from rest_framework.exceptions import ValidationError, PermissionDenied
 from core.models.enquiry import Enquiry
 from decimal import Decimal
+from django.db.models import Q
 from django.db.models.fields.files import FieldFile
 
 class WorkflowEngine:
@@ -12,7 +13,13 @@ class WorkflowEngine:
         'po_no', 'po_receipt_date', 'po_value', 'po_document'
     }
 
-    
+    PENDING_STATUSES = (
+        'Pending with Engg',
+        'Pending with Costing',
+        'Pending with Sales',
+        'Sales to Quote',
+    )
+
     PIPELINE_STATUSES = {
         'Pending with Engg',
         'Pending with Costing',
@@ -20,6 +27,29 @@ class WorkflowEngine:
         'Sales to Quote',
         'Quote Submitted',
     }
+
+    BUDGETARY_STATUSES = (
+        'Quote Submitted',
+        'Open - L1',
+        'Won',
+        'Lost',
+        'Quote Regretted',
+        'Regretted',
+        'On Hold',
+        'Budgetary Quote',
+    )
+
+    @classmethod
+    def get_budgetary_filter_q(cls, status_filter: str = "") -> Q:
+        """Build the shared Q filter matching budgetary quotes across views and KPIs."""
+        if status_filter and status_filter != "Budgetary Quote":
+            return (
+                Q(rfq_type__name__icontains="Budget") | Q(status="Budgetary Quote")
+            ) & Q(status=status_filter)
+        return Q(
+            rfq_type__name__icontains="Budget",
+            status__in=cls.BUDGETARY_STATUSES,
+        ) | Q(status="Budgetary Quote")
 
     ALL_STATUSES = {
         'Pending with Engg', 'Pending with Costing', 'Sales to Quote',
@@ -144,19 +174,6 @@ class WorkflowEngine:
                 raise ValidationError({
                     "non_field_errors": "Cannot move to 'Quote Submitted'. Quote Value (₹) is mandatory and must be greater than zero."
                 })
-
-    @classmethod
-    def check_auto_advance(cls, enquiry: Enquiry) -> str:
-        """
-        Checks if the enquiry meets auto-advance requirements.
-        Returns the new status if it should auto-advance, otherwise returns the current status.
-        """
-        current_status = enquiry.status
-
-        if current_status in cls.PIPELINE_STATUSES:
-            return cls.determine_pipeline_status(enquiry)
-
-        return current_status
 
     @classmethod
     def enforce_field_permissions(cls, enquiry: Enquiry, validated_data: dict, user):

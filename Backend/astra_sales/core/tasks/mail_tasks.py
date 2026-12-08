@@ -136,6 +136,38 @@ def dispatch_campaign_task(self, campaign_id: int):
         raise
 
 
+def _dispatch_crm_report_campaign(
+    *,
+    financial_year,
+    subject: str,
+    campaign_name: str,
+    triggered_by_id: Optional[int],
+    recipients: List[str],
+    cc_emails: List[str],
+    attachment_failure_log: str,
+):
+    """Build report CSV + summary HTML, create campaign, and dispatch emails."""
+    report_path = None
+    try:
+        report_path = ReportService.generate_latest_rfq_report(financial_year=financial_year)
+        logger.info(f"Successfully generated RFQ report: {report_path}")
+    except Exception:
+        logger.exception(attachment_failure_log)
+
+    body = EmailService.compose_crm_report_body(financial_year=financial_year, use_cache=False)
+    campaign = CampaignService.create_campaign(
+        name=campaign_name,
+        subject=subject,
+        body_html=body,
+        created_by_id=triggered_by_id,
+        attachment_path=report_path or "",
+    )
+    res = CampaignService.execute_campaign(
+        campaign.id, recipient_emails=recipients, cc_emails=cc_emails
+    )
+    return campaign, res
+
+
 def execute_send_mail_all_task(triggered_by_id=None, financial_year=None):
     close_old_connections()
     campaign = None
@@ -162,30 +194,20 @@ def execute_send_mail_all_task(triggered_by_id=None, financial_year=None):
                 pass
             return "No recipients found."
 
-        report_path = None
-        attachments = []
-        try:
-            report_path = ReportService.generate_latest_rfq_report(financial_year=financial_year)
-            if report_path:
-                attachments.append(report_path)
-            logger.info(f"Successfully generated RFQ report: {report_path}")
-        except Exception:
-            logger.exception("Failed to generate RFQ report attachment. Dispatching email summary without attachment.")
-
         now_local = _get_business_now()
         fy_suffix = f" (FY {financial_year})" if financial_year and str(financial_year).lower() != "all" else ""
         subject = f"RFQ Update{fy_suffix} - {now_local.strftime('%d-%m-%Y')}"
-        body = EmailService.compose_crm_report_body(financial_year=financial_year, use_cache=False)
+        campaign_name = f"CRM Report{fy_suffix} - {now_local.strftime('%d-%m-%Y %H:%M')}"
 
-        campaign = CampaignService.create_campaign(
-            name=f"CRM Report{fy_suffix} - {now_local.strftime('%d-%m-%Y %H:%M')}",
+        campaign, res = _dispatch_crm_report_campaign(
+            financial_year=financial_year,
             subject=subject,
-            body_html=body,
-            created_by_id=triggered_by_id,
-            attachment_path=report_path or "",
+            campaign_name=campaign_name,
+            triggered_by_id=triggered_by_id,
+            recipients=recipients,
+            cc_emails=cc_emails,
+            attachment_failure_log="Failed to generate RFQ report attachment. Dispatching email summary without attachment.",
         )
-
-        res = CampaignService.execute_campaign(campaign.id, recipient_emails=recipients, cc_emails=cc_emails)
 
         msg = f"Report campaign id={campaign.id} queued successfully: sent={res['sent']}, failed={res['failed']} for {len(recipients)} recipients."
         logger.info(msg)
@@ -272,7 +294,7 @@ def execute_auto_trigger_mail_report(
 
         lock_token = uuid.uuid4().hex
         try:
-            acquired = cache.add(lock_key, lock_token, timeout=600)
+            acquired = cache.add(lock_key, lock_token, timeout=720)
         except Exception:
             acquired = None
 
@@ -308,28 +330,19 @@ def execute_auto_trigger_mail_report(
             logger.info(msg)
             return {"success": False, "skipped": True, "reason": "No notification email recipients configured in Mail model", "message": msg}
 
-        report_path = None
-        attachments = []
-        try:
-            report_path = ReportService.generate_latest_rfq_report(financial_year=financial_year)
-            if report_path:
-                attachments.append(report_path)
-        except Exception:
-            logger.exception("Failed to generate RFQ report attachment for auto trigger. Dispatching email summary without attachment.")
-
         fy_suffix = f" (FY {financial_year})" if financial_year and str(financial_year).lower() != "all" else ""
         subject = f"RFQ Business Day Update{fy_suffix} - {check_date.strftime('%d-%m-%Y')}"
-        body = EmailService.compose_crm_report_body(financial_year=financial_year, use_cache=False)
+        campaign_name = f"{campaign_prefix} {now_local.strftime('%H:%M')}"
 
-        campaign = CampaignService.create_campaign(
-            name=f"{campaign_prefix} {now_local.strftime('%H:%M')}",
+        campaign, res = _dispatch_crm_report_campaign(
+            financial_year=financial_year,
             subject=subject,
-            body_html=body,
-            created_by_id=None,
-            attachment_path=report_path or "",
+            campaign_name=campaign_name,
+            triggered_by_id=None,
+            recipients=recipients,
+            cc_emails=cc_emails,
+            attachment_failure_log="Failed to generate RFQ report attachment for auto trigger. Dispatching email summary without attachment.",
         )
-
-        res = CampaignService.execute_campaign(campaign.id, recipient_emails=recipients, cc_emails=cc_emails)
         if res.get("sent", 0) == 0 and res.get("failed", 0) > 0:
             raise SMTPException(f"Campaign id={campaign.id} failed to deliver to all {res['failed']} recipients.")
 

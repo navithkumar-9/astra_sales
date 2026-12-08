@@ -1,14 +1,10 @@
-from celery import shared_task
-from django.http import QueryDict
 import logging
+from celery import shared_task
 from core.services.cache_service import CacheService
 from core.services.dashboard_service import DashboardService
-from core.models.enquiry import Enquiry
-from core.serializers.enquiry import EnquiryListSerializer
-
-ENQUIRY_SELECT_RELATED = ("customer", "sbu", "division", "rfq_type", "fg_type", "sales_rep")
 
 logger = logging.getLogger(__name__)
+
 
 @shared_task
 def refresh_dashboard_cache():
@@ -18,39 +14,3 @@ def refresh_dashboard_cache():
         CacheService.set_dashboard_stats(data)
     except Exception:
         logger.exception("Error refreshing dashboard cache")
-
-@shared_task
-def refresh_enquiries_cache():
-    """Background task to invalidate and refresh common enquiries list caches."""
-    try:
-        CacheService.invalidate_all_enquiries()
-
-        qd_kanban = QueryDict('page_size=1000')
-        key_kanban = CacheService.make_enquiries_key(qd_kanban)
-        
-        qs = Enquiry.objects.select_related(*ENQUIRY_SELECT_RELATED).prefetch_related(
-            'fg_details'
-        ).order_by('-created_at')
-        
-        count = qs.count()
-        results = EnquiryListSerializer(qs[:1000], many=True).data
-        data_kanban = {
-            "isV1": True,
-            "success": True,
-            "message": "Paginated list retrieved successfully.",
-            "data": {
-                "count": count,
-                "next": None,
-                "previous": None,
-                "results": results,
-            },
-        }
-        CacheService.set_enquiries(key_kanban, data_kanban)
-    except Exception:
-        logger.exception("Error refreshing enquiries cache")
-
-@shared_task
-def refresh_all_caches():
-    """Refresh both dashboard and enquiries caches in the background."""
-    refresh_dashboard_cache()
-    refresh_enquiries_cache()

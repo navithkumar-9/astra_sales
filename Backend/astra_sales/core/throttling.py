@@ -52,10 +52,17 @@ class TokenBucketRateThrottle(BaseThrottle):
     return { allowed and 1 or 0, new_tokens }
     """
 
+    _cached_scripts = {}
+
     def __init__(self):
         try:
             self.redis_conn = get_redis_connection("default")
-            self._script = self.redis_conn.register_script(self.LUA_SCRIPT)
+            pool_id = id(getattr(self.redis_conn, "connection_pool", self.redis_conn))
+            script = self._cached_scripts.get(pool_id)
+            if script is None:
+                script = self.redis_conn.register_script(self.LUA_SCRIPT)
+                self._cached_scripts[pool_id] = script
+            self._script = script
         except Exception:
             self.redis_conn = None
             self._script = None

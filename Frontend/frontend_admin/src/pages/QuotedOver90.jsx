@@ -1,5 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useToast } from '../context/ToastContext';
 import EnquiryTable from '../components/common/EnquiryTable';
 import FilterPanel from '../components/common/FilterPanel';
@@ -8,21 +7,10 @@ import StatusBadge from '../components/common/StatusBadge';
 import ViewEnquiryModal from '../components/enquiry/ViewEnquiryModal';
 import { enquiryService } from '../services/enquiryService';
 import API from '../api/axios';
-import { getCurrentFinancialYear } from '../utils/financialYear';
+import { useEnquiryList } from '../hooks/useEnquiryList';
 
 const QuotedOver90 = () => {
-    const { user } = useAuth();
     const { showToast } = useToast();
-
-    const [enquiries, setEnquiries] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [page, setPage] = useState(1);
-    const [pageSize, setPageSize] = useState(10);
-    const [totalCount, setTotalCount] = useState(0);
-    const [filters, setFilters] = useState(() => ({ financial_year: getCurrentFinancialYear() }));
-    const [sortField, setSortField] = useState('created_at');
-    const [sortDirection, setSortDirection] = useState('desc');
-    
     const [onlyOver90, setOnlyOver90] = useState(false);
 
     const [stats, setStats] = useState({
@@ -32,7 +20,6 @@ const QuotedOver90 = () => {
         quotedClientResponse: 0
     });
     const [statsLoading, setStatsLoading] = useState(true);
-    const [filterRefreshKey, setFilterRefreshKey] = useState(0);
 
     const [showViewModal, setShowViewModal] = useState(false);
     const [selectedEnquiry, setSelectedEnquiry] = useState(null);
@@ -43,81 +30,71 @@ const QuotedOver90 = () => {
         ...(onlyOver90 ? { quoted_over_90: 'true' } : {}),
     }), [onlyOver90]);
 
-    const fetchStats = async (forceRefresh = false) => {
+    const {
+        enquiries,
+        loading,
+        page,
+        setPage,
+        pageSize,
+        totalCount,
+        filters,
+        handleFilterChange: updateListFilters,
+        sortField,
+        sortDirection,
+        handleSort,
+        handlePageSizeChange,
+        filterRefreshKey,
+        refresh,
+    } = useEnquiryList({
+        buildParams: (params) => ({
+            ...params,
+            status: 'Quote Submitted',
+            is_pipeline: true,
+            ...(onlyOver90 ? { quoted_over_90: 'true' } : {}),
+        }),
+        errorMessage: 'Failed to fetch quoted enquiries.',
+    });
+
+    const financialYear = filters.financial_year;
+
+    const fetchStats = useCallback(async (forceRefresh = false, signal = undefined) => {
+        setStatsLoading(true);
         try {
-            setStatsLoading(true);
-            const params = filters.financial_year ? { financial_year: filters.financial_year } : {};
+            const params = financialYear ? { financial_year: financialYear } : {};
             if (forceRefresh) params.refresh = 'true';
-            const res = await API.get('/dashboard/stats/', { params });
-            const data = res.data;
-            if (data && data.data && data.data.kpis) {
-                const k = data.data.kpis;
+            const res = await API.get('/dashboard/stats/', { params, ...(signal ? { signal } : {}) });
+            if (signal?.aborted) return;
+            const payload = res.data;
+            const kpis = payload?.data?.kpis || payload?.kpis;
+            if (kpis) {
                 setStats({
-                    totalQuotedRecords: k.totalQuotedRecords || 0,
-                    quotedOver90: k.quotedOver90 || 0,
-                    quotedAwaitingReply: k.quotedAwaitingReply || 0,
-                    quotedClientResponse: k.quotedClientResponse || 0
-                });
-            } else if (data && data.kpis) {
-                setStats({
-                    totalQuotedRecords: data.kpis.totalQuotedRecords || 0,
-                    quotedOver90: data.kpis.quotedOver90 || 0,
-                    quotedAwaitingReply: data.kpis.quotedAwaitingReply || 0,
-                    quotedClientResponse: data.kpis.quotedClientResponse || 0
+                    totalQuotedRecords: kpis.totalQuotedRecords || 0,
+                    quotedOver90: kpis.quotedOver90 || 0,
+                    quotedAwaitingReply: kpis.quotedAwaitingReply || 0,
+                    quotedClientResponse: kpis.quotedClientResponse || 0,
                 });
             }
         } catch (err) {
-            console.error("Failed to load Quoted KPIs", err);
-        } finally {
-            setStatsLoading(false);
-        }
-    };
-
-    const fetchEnquiries = async () => {
-        try {
-            const params = {
-                page,
-                page_size: pageSize,
-                ordering: sortField ? `${sortDirection === 'desc' ? '-' : ''}${sortField}` : undefined,
-                status: 'Quote Submitted',
-                is_pipeline: true,
-                ...filters
-            };
-            
-            if (onlyOver90) {
-                params.quoted_over_90 = 'true';
+            if (err?.name !== 'CanceledError' && err?.name !== 'AbortError' && err?.code !== 'ERR_CANCELED') {
+                console.error('Failed to load Quoted KPIs', err);
             }
-            
-            const list = await enquiryService.getAll(params);
-            if (list && list.results) {
-                setEnquiries(list.results);
-                setTotalCount(list.count || 0);
-            } else {
-                setEnquiries(Array.isArray(list) ? list : []);
-                setTotalCount(Array.isArray(list) ? list.length : 0);
-            }
-        } catch (err) {
-            showToast('Failed to fetch quoted enquiries.', 'error');
         } finally {
-            setLoading(false);
+            if (!signal?.aborted) {
+                setStatsLoading(false);
+            }
         }
-    };
+    }, [financialYear]);
 
     useEffect(() => {
-        fetchStats();
-    }, [filters.financial_year]);
-
-    useEffect(() => {
-        setPage(1);
-    }, [filters, sortField, sortDirection, pageSize, onlyOver90]);
-
-    useEffect(() => {
-        setLoading(true);
-        const delayDebounce = setTimeout(() => {
-            fetchEnquiries();
-        }, 300);
-        return () => clearTimeout(delayDebounce);
-    }, [page, pageSize, filters, sortField, sortDirection, onlyOver90]);
+        const controller = new AbortController();
+        const timer = setTimeout(() => {
+            fetchStats(false, controller.signal);
+        }, 0);
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
+    }, [fetchStats]);
 
     const handleViewEnquiry = async (enquiry) => {
         setSelectedEnquiry(enquiry);
@@ -125,15 +102,14 @@ const QuotedOver90 = () => {
         try {
             const detail = await enquiryService.getById(enquiry.id);
             setSelectedEnquiry(detail);
-        } catch (err) {
-            showToast("Failed to fetch enquiry details", "error");
+        } catch {
+            showToast('Failed to fetch enquiry details', 'error');
         }
     };
 
     const handleRefreshEnquiry = async (forceRefresh = false) => {
-        fetchEnquiries();
+        refresh(true);
         fetchStats(forceRefresh === true);
-        setFilterRefreshKey(prev => prev + 1);
         if (selectedEnquiry) {
             try {
                 const detail = await enquiryService.getById(selectedEnquiry.id);
@@ -152,7 +128,7 @@ const QuotedOver90 = () => {
         if (isCleared && onlyOver90) {
             setOnlyOver90(false);
         }
-        setFilters(newFilters);
+        updateListFilters(newFilters);
     };
 
     return (
@@ -363,11 +339,8 @@ const QuotedOver90 = () => {
                         emptyMessage={onlyOver90 ? "No enquiries over 90 days found." : "No Quote Submitted enquiries found."}
                         sortField={sortField}
                         sortDirection={sortDirection}
-                        onSort={(field, dir) => {
-                            setSortField(field);
-                            setSortDirection(dir);
-                        }}
-                        renderRow={(enq, idx) => (
+                        onSort={handleSort}
+                        renderRow={(enq) => (
                             <tr key={enq.id} className="modern-table-row">
                                 <td className="py-3 ps-4 align-middle font-weight-medium text-dark">{enq.rfq_no}</td>
                                 <td className="py-3 align-middle text-muted">
@@ -414,7 +387,7 @@ const QuotedOver90 = () => {
                         page={page} 
                         pageSize={pageSize} 
                         onPageChange={setPage} 
-                        onPageSizeChange={setPageSize} 
+                        onPageSizeChange={handlePageSizeChange} 
                     />
                 </div>
             </div>

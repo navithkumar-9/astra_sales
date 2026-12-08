@@ -3,15 +3,16 @@ from django.utils import timezone
 from core.models.enquiry import Enquiry
 from core.models.activity import Activity
 from core.services.cache_service import CacheService
+from core.services.workflow_engine import WorkflowEngine
 from datetime import timedelta
 
 @shared_task
 def check_sla_violations():
     """
-    Nightly task to detect enquiries that have been stuck for too long without progress.
+    Periodic task to detect enquiries that have been stuck for too long without progress.
     Logs an SLA warning to the activity timeline.
     """
-    active_statuses = ['Pending with Engg', 'Pending with Costing', 'Pending with Sales', 'Sales to Quote']
+    active_statuses = list(WorkflowEngine.PENDING_STATUSES)
     today_start = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
     cutoff_date = timezone.now().date() - timedelta(days=5)
     

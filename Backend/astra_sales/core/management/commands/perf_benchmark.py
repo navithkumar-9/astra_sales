@@ -1,10 +1,8 @@
 """Benchmark API endpoints: latency, SQL query count, serializer time."""
-import json
 import time
 import cProfile
 import pstats
 import io
-from contextlib import contextmanager
 
 from django.core.management.base import BaseCommand
 from django.db import connection, reset_queries
@@ -17,7 +15,6 @@ from core.views.master_data_views import (
     CustomerViewSet, SBUViewSet, DivisionViewSet, FGViewSet, RFQViewSet,
 )
 from core.views.user_views import UserListView, ProfileView
-from core.views.auth_views import LoginView
 from core.models.enquiry import Enquiry, EnquiryFGDetail
 from core.models.customer import Customer
 from core.models.sbu import SBU
@@ -25,18 +22,8 @@ from core.models.division import Division
 from core.models.fg import FG
 from core.models.rfq import RFQ
 from core.serializers.enquiry import EnquiryReadSerializer
-from django.db import connection as conn
 
 User = get_user_model()
-
-
-@contextmanager
-def query_counter():
-    reset_queries()
-    start = time.perf_counter()
-    yield
-    elapsed_ms = (time.perf_counter() - start) * 1000
-    return elapsed_ms
 
 
 class Command(BaseCommand):
@@ -75,9 +62,9 @@ class Command(BaseCommand):
             response = fn(*args)
             elapsed_ms = (time.perf_counter() - t0) * 1000
             qcount = len(connection.queries)
-            status = getattr(response, "status_code", "?")
-            results.append({"endpoint": label, "ms": round(elapsed_ms, 2), "queries": qcount, "status": status})
-            self.stdout.write(f"  {label}: {elapsed_ms:.2f}ms | {qcount} SQL queries | HTTP {status}")
+            status_code = getattr(response, "status_code", "?")
+            results.append({"endpoint": label, "ms": round(elapsed_ms, 2), "queries": qcount, "status": status_code})
+            self.stdout.write(f"  {label}: {elapsed_ms:.2f}ms | {qcount} SQL queries | HTTP {status_code}")
 
         self.stdout.write(self.style.MIGRATE_HEADING("\n=== SUMMARY TABLE ==="))
         self.stdout.write(f"{'Endpoint':<45} {'Latency':>10} {'Queries':>8}")
@@ -113,7 +100,8 @@ class Command(BaseCommand):
             total_queries += qc
             self.stdout.write(f"  {name}: {ms:.2f}ms, {qc} queries")
         self.stdout.write(f"  TOTAL (sequential): {total_ms:.2f}ms, {total_queries} queries")
-        self.stdout.write(f"  Slowest single (parallel bound): ~{max(r['ms'] for r in results[:1] + [{'ms': total_ms/7}]):.2f}ms estimated")
+        slowest_ms = max([r["ms"] for r in results] + [total_ms / 7])
+        self.stdout.write(f"  Slowest single (parallel bound): ~{slowest_ms:.2f}ms estimated")
 
     def _seed_data(self, user, n):
         existing = Enquiry.objects.count()
@@ -179,7 +167,7 @@ class Command(BaseCommand):
             ("enquiry_fg_details by enquiry", "SELECT * FROM enquiry_fg_details WHERE enquiry_id = 1"),
             ("users filter role", "SELECT * FROM core_user WHERE role = 'SALES_REP' ORDER BY date_joined DESC LIMIT 100"),
         ]
-        with conn.cursor() as cursor:
+        with connection.cursor() as cursor:
             for label, sql in queries:
                 cursor.execute(f"EXPLAIN {sql}")
                 rows = cursor.fetchall()

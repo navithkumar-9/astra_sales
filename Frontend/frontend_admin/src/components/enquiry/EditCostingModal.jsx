@@ -1,75 +1,45 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useToast } from '../../context/ToastContext';
 import { enquiryService } from '../../services/enquiryService';
 import { userService } from '../../services/userService';
+import { buildEnquiryUpdatePayload, resolveDisplayProjectName } from '../../utils/formatters';
 import DocumentsTab from './DocumentsTab';
 import AuditHistoryTab from './AuditHistoryTab';
 import ActivityFeedTab from './ActivityFeedTab';
 
-const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, viewOnly }) => {
+const EditCostingModalContent = ({ enq, onClose, onSuccess, onRefresh, canEdit, viewOnly }) => {
     const { showToast } = useToast();
     const [activeTab, setActiveTab] = useState('details');
-    
+
     const [rfqFile, setRfqFile] = useState(null);
     const [poFile, setPoFile] = useState(null);
     const [submitting, setSubmitting] = useState(false);
     const [salesReps, setSalesReps] = useState([]);
 
-    const [projectName, setProjectName] = useState(() => enq?.project_name || '');
-    const [edOfEngg, setEdOfEngg] = useState('');
-    const [actualDateOfEngg, setActualDateOfEngg] = useState('');
-    const [enggRemarks, setEnggRemarks] = useState('');
-    const [edOfCosting, setEdOfCosting] = useState('');
-    const [actualDateOfCosting, setActualDateOfCosting] = useState('');
-    const [costingRemarks, setCostingRemarks] = useState('');
-    const [selectedSalesRep, setSelectedSalesRep] = useState('');
-    const [status, setStatus] = useState('Pending with Costing');
-    const [clarificationToCs, setClarificationToCs] = useState('');
-    const [clarificationFromCs, setClarificationFromCs] = useState('');
-    const [remarks, setRemarks] = useState('');
-
-    const [lastOpenedId, setLastOpenedId] = useState(null);
+    const [projectName, setProjectName] = useState(() => resolveDisplayProjectName(enq, enq.project_number || ''));
+    const [edOfEngg, setEdOfEngg] = useState(() => enq.ed_of_engg || '');
+    const [actualDateOfEngg, setActualDateOfEngg] = useState(() => enq.actual_date_of_engg || '');
+    const [enggRemarks, setEnggRemarks] = useState(() => enq.engg_remarks || '');
+    const [edOfCosting, setEdOfCosting] = useState(() => enq.ed_of_costing || '');
+    const [actualDateOfCosting, setActualDateOfCosting] = useState(() => enq.actual_date_of_costing || '');
+    const [costingRemarks, setCostingRemarks] = useState(() => enq.costing_remarks || '');
+    const [selectedSalesRep, setSelectedSalesRep] = useState(() => enq.sales_rep?.id || '');
+    const [status, setStatus] = useState(() => enq.status || 'Pending with Costing');
+    const [clarificationToCs, setClarificationToCs] = useState(() => enq.clarification_to_cs || '');
+    const [clarificationFromCs, setClarificationFromCs] = useState(() => enq.clarification_from_cs || '');
+    const [remarks, setRemarks] = useState(() => enq.remarks || '');
 
     useEffect(() => {
-        if (enq && show) {
-            const isNewOpen = !lastOpenedId || lastOpenedId !== enq.id;
-            if (isNewOpen) {
-                setLastOpenedId(enq.id);
-                setActiveTab('details');
-                setRfqFile(null);
-                setPoFile(null);
-                const initialProjName = (enq.project_name && !['.', '_', 'n/a', 'na', '-', '--'].includes(enq.project_name?.trim().toLowerCase()))
-                    ? enq.project_name
-                    : (enq.project_number || '');
-                setProjectName(initialProjName);
-                setEdOfEngg(enq.ed_of_engg || '');
-                setActualDateOfEngg(enq.actual_date_of_engg || '');
-                setEnggRemarks(enq.engg_remarks || '');
-                setEdOfCosting(enq.ed_of_costing || '');
-                setActualDateOfCosting(enq.actual_date_of_costing || '');
-                setCostingRemarks(enq.costing_remarks || '');
-                setSelectedSalesRep(enq.sales_rep?.id || '');
-                setStatus(enq.status || 'Pending with Costing');
-                setClarificationToCs(enq.clarification_to_cs || '');
-                setClarificationFromCs(enq.clarification_from_cs || '');
-                setRemarks(enq.remarks || '');
-            } else if (enq.project_name && !['.', '_', 'n/a', 'na', '-', '--'].includes(enq.project_name?.trim().toLowerCase()) && !projectName) {
-                setProjectName(enq.project_name);
-            }
-            fetchSalesReps();
-        } else if (!show) {
-            setLastOpenedId(null);
-        }
-    }, [enq, show, lastOpenedId]);
-
-    const fetchSalesReps = async () => {
-        try {
-            const list = await userService.getSalesReps();
-            setSalesReps(Array.isArray(list) ? list : (list?.results || []));
-        } catch (err) {
-            console.error(err);
-        }
-    };
+        let active = true;
+        userService.getSalesReps()
+            .then((list) => {
+                if (active) setSalesReps(Array.isArray(list) ? list : (list?.results || []));
+            })
+            .catch(console.error);
+        return () => {
+            active = false;
+        };
+    }, []);
 
     const handleSave = async (e) => {
         e.preventDefault();
@@ -96,15 +66,8 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
             }
         }
 
-        const payload = {
-            ...enq,
+        const payload = buildEnquiryUpdatePayload(enq, {
             project_name: projectName ? projectName.trim() : '',
-            customer: enq.customer?.id,
-            sbu: enq.sbu?.id,
-            division: enq.division?.id,
-            rfq_type: enq.rfq_type?.id,
-            fg_type: enq.fg_type?.id,
-            fg_details: enq.fg_details || [],
             sales_rep: parseInt(selectedSalesRep),
             ed_of_engg: edOfEngg || null,
             actual_date_of_engg: actualDateOfEngg || null,
@@ -115,18 +78,12 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
             status: targetStatus,
             clarification_to_cs: clarificationToCs || '',
             clarification_from_cs: clarificationFromCs || '',
-            remarks: remarks || ''
-        };
+            remarks: remarks || '',
+        });
 
         try {
             await enquiryService.update(enq.id, payload);
-            
-            if (rfqFile || poFile) {
-                const formData = new FormData();
-                if (rfqFile) formData.append('rfq_document', rfqFile);
-                if (poFile) formData.append('po_document', poFile);
-                await enquiryService.patch(enq.id, formData);
-            }
+            await enquiryService.uploadDocuments(enq.id, rfqFile, poFile);
 
             showToast('Costing details saved successfully!', 'success');
             onSuccess();
@@ -136,8 +93,6 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
             setSubmitting(false);
         }
     };
-
-    if (!show || !enq) return null;
 
     return (
         <div className="modal fade show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.45)', backdropFilter: 'blur(4px)', zIndex: 1050 }}>
@@ -533,6 +488,11 @@ const EditCostingModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, v
             </div>
         </div>
     );
+};
+
+const EditCostingModal = (props) => {
+    if (!props.show || !props.enq) return null;
+    return <EditCostingModalContent key={props.enq.id} {...props} />;
 };
 
 export default EditCostingModal;

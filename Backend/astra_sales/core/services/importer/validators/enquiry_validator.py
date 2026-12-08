@@ -4,6 +4,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Tuple, Dict, Any, Optional
 from core.models.enquiry import Enquiry
 from core.services.importer.contracts.base_validator import BaseValidator
+from core.services.workflow_engine import WorkflowEngine
 
 
 def parse_date_flexible(val: Any) -> Optional[date]:
@@ -198,16 +199,12 @@ class EnquiryValidator(BaseValidator):
             po_no = str(row_data.get("po_no") or "").strip()
 
             if not norm_status:
-                if not actual_date_of_engg:
-                    norm_status = "Pending with Engg"
-                elif not actual_date_of_costing:
-                    norm_status = "Pending with Costing"
-                elif not actual_date_of_sales:
-                    norm_status = "Pending with Sales"
-                elif quote_value is None or quote_value <= 0:
-                    norm_status = "Sales to Quote"
-                else:
-                    norm_status = "Quote Submitted"
+                norm_status = WorkflowEngine.determine_pipeline_status({
+                    "actual_date_of_engg": actual_date_of_engg,
+                    "actual_date_of_costing": actual_date_of_costing,
+                    "actual_date_of_sales": actual_date_of_sales,
+                    "quote_value": quote_value,
+                })
 
             if not actual_date_of_engg:
                 if norm_status != "Pending with Engg" and norm_status in (

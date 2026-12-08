@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import API from '../api/axios';
 import { useAuth } from '../context/AuthContext';
@@ -42,11 +42,14 @@ const TeamList = () => {
     const isAdmin = user?.role === 'ADMIN';
     const canManage = (isSuperAdmin || isAdmin) && user?.access_level !== 'VIEW';
 
-    const fetchMembers = async () => {
+    const fetchMembers = useCallback(async (signal = undefined) => {
+        setLoading(true);
         try {
             const res = await API.get(
-                `/users/?page=${page}&page_size=${pageSize}&search=${encodeURIComponent(search)}&role=${roleFilter}&is_active=${statusFilter}`
+                `/users/?page=${page}&page_size=${pageSize}&search=${encodeURIComponent(search)}&role=${roleFilter}&is_active=${statusFilter}`,
+                signal ? { signal } : {}
             );
+            if (signal?.aborted) return;
             const responseData = res.data.success ? res.data.data : res.data;
             if (responseData && responseData.results) {
                 setMembers(responseData.results);
@@ -56,30 +59,34 @@ const TeamList = () => {
                 setTotalCount(Array.isArray(responseData) ? responseData.length : 0);
             }
         } catch (err) {
+            if (err?.name === 'CanceledError' || err?.name === 'AbortError' || err?.code === 'ERR_CANCELED') {
+                return;
+            }
             showToast(err.response?.data?.error || 'Failed to fetch team members.', 'error');
         } finally {
-            setLoading(false);
+            if (!signal?.aborted) {
+                setLoading(false);
+            }
         }
-    };
+    }, [page, pageSize, search, roleFilter, statusFilter, showToast]);
 
     useEffect(() => {
         if (!canManage) {
             showToast('You do not have permission to view this page.', 'error');
             navigate('/dashboard');
         }
-    }, [user, navigate, canManage]);
+    }, [canManage, navigate, showToast]);
 
     useEffect(() => {
-        setPage(1);
-    }, [search, roleFilter, statusFilter]);
-
-    useEffect(() => {
-        setLoading(true);
+        const controller = new AbortController();
         const delayDebounce = setTimeout(() => {
-            fetchMembers();
+            fetchMembers(controller.signal);
         }, 300);
-        return () => clearTimeout(delayDebounce);
-    }, [page, search, roleFilter, statusFilter]);
+        return () => {
+            clearTimeout(delayDebounce);
+            controller.abort();
+        };
+    }, [fetchMembers]);
 
     const handleEditClick = (member) => {
         setEditingMember(member);
@@ -304,7 +311,7 @@ const TeamList = () => {
                             className="form-control border-start-0 ps-0"
                             placeholder="Search by name or username..."
                             value={search}
-                            onChange={(e) => setSearch(e.target.value)}
+                            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
                         />
                     </div>
                 </div>
@@ -312,7 +319,7 @@ const TeamList = () => {
                     <select
                         className="form-select text-secondary font-weight-bold"
                         value={roleFilter}
-                        onChange={(e) => setRoleFilter(e.target.value)}
+                        onChange={(e) => { setRoleFilter(e.target.value); setPage(1); }}
                     >
                         <option value="">All Roles</option>
                         <option value="SUPERADMIN">Superadmin</option>
@@ -325,7 +332,7 @@ const TeamList = () => {
                     <select
                         className="form-select text-secondary font-weight-bold"
                         value={statusFilter}
-                        onChange={(e) => setStatusFilter(e.target.value)}
+                        onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
                     >
                         <option value="">All Statuses</option>
                         <option value="true">Active</option>

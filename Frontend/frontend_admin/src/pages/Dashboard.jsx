@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart,
@@ -7,7 +7,9 @@ import {
 import API from '../api/axios';
 import { useToast } from '../context/ToastContext';
 import StatusBadge from '../components/common/StatusBadge';
+import { masterDataService } from '../services/masterDataService';
 import { getCurrentFinancialYear } from '../utils/financialYear';
+import { formatINR } from '../utils/formatters';
 
 const CHART_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#f97316', '#64748b', '#06b6d4'];
 
@@ -84,14 +86,15 @@ const Dashboard = () => {
     const { showToast } = useToast();
     const navigate = useNavigate();
     const [loading, setLoading] = useState(true);
+    const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
     const [financialYears, setFinancialYears] = useState([]);
     const [selectedFy, setSelectedFy] = useState(() => getCurrentFinancialYear());
+    const abortControllerRef = useRef(null);
     const [data, setData] = useState({
         kpis: {
             totalEnquiryCount: 0,
             overallPendingCount: 0,
             quoted90Days: '0/0/0',
-            budgetaryCount: 0,
             budgetaryQuoteCount: 0,
             openL1Count: 0,
             wonCount: 0,
@@ -99,7 +102,6 @@ const Dashboard = () => {
             lostCount: 0,
             holdCount: 0,
             quotedValue: 0,
-            budgetaryValue: 0,
             budgetaryQuoteValue: 0,
             poValue: 0,
             openL1Value: 0,
@@ -129,46 +131,63 @@ const Dashboard = () => {
         recentQuotes: []
     });
 
-    useEffect(() => {
-        const fetchFinancialYears = async () => {
-            try {
-                const res = await API.get('/financial-years/');
-                if (res.data?.success && res.data?.data?.financial_years) {
-                    setFinancialYears(res.data.data.financial_years);
-                }
-            } catch (err) {
-                console.error('Failed to load financial years', err);
-            }
-        };
-        fetchFinancialYears();
-    }, []);
-
-    useEffect(() => {
-        fetchDashboardData();
-    }, [selectedFy]);
-
-    const fetchDashboardData = async (forceRefresh = false) => {
+    const fetchDashboardData = useCallback(async (forceRefresh = false, signal = undefined) => {
         setLoading(true);
         try {
             const params = selectedFy ? { financial_year: selectedFy } : {};
             if (forceRefresh === true) {
                 params.refresh = 'true';
             }
-            const res = await API.get('/dashboard/stats/', { params });
+            const res = await API.get('/dashboard/stats/', { params, ...(signal ? { signal } : {}) });
+            if (signal?.aborted) return;
             if (res.data.success && res.data.data) {
-                setData({
-                    kpis: { ...data.kpis, ...res.data.data.kpis },
-                    charts: { ...data.charts, ...res.data.data.charts },
-                    recentQuotes: res.data.data.recentQuotes || []
-                });
+                setData((prev) => ({
+                    kpis: { ...prev.kpis, ...res.data.data.kpis },
+                    charts: { ...prev.charts, ...res.data.data.charts },
+                    recentQuotes: res.data.data.recentQuotes || [],
+                }));
+                setHasLoadedOnce(true);
             }
         } catch (err) {
+            if (err?.name === 'CanceledError' || err?.name === 'AbortError' || err?.code === 'ERR_CANCELED') {
+                return;
+            }
             showToast('Failed to load dashboard data', 'error');
             console.error(err);
         } finally {
-            setLoading(false);
+            if (!signal?.aborted) {
+                setLoading(false);
+            }
         }
-    };
+    }, [selectedFy, showToast]);
+
+    useEffect(() => {
+        let active = true;
+        masterDataService.getFinancialYears()
+            .then((fyData) => {
+                if (active && fyData?.financial_years) {
+                    setFinancialYears(fyData.financial_years);
+                }
+            })
+            .catch((err) => {
+                console.error('Failed to load financial years', err);
+            });
+        return () => {
+            active = false;
+        };
+    }, []);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        abortControllerRef.current = controller;
+        const timer = setTimeout(() => {
+            fetchDashboardData(false, controller.signal);
+        }, 0);
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
+    }, [fetchDashboardData]);
 
     const [mailing, setMailing] = useState(false);
     const [mailCooldown, setMailCooldown] = useState(0);
@@ -211,7 +230,7 @@ const Dashboard = () => {
     };
 
 
-    if (loading) {
+    if (loading && !hasLoadedOnce) {
         return (
             <div className="d-flex flex-column align-items-center justify-content-center vh-100 bg-light">
                 <div className="spinner-border text-primary" style={{ width: '3rem', height: '3rem' }} role="status"></div>
@@ -242,11 +261,7 @@ const Dashboard = () => {
         }
     };
 
-    const formatCurrency = (val) => {
-        const num = Math.trunc(Number(val));
-        if (isNaN(num)) return '₹0';
-        return '₹' + num.toLocaleString('en-IN');
-    };
+    const formatCurrency = formatINR;
 
     const icons = {
         chart: <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>,
@@ -276,6 +291,9 @@ const Dashboard = () => {
                     <p className="text-muted mb-0 small">Executive performance metrics and real-time pipeline status</p>
                 </div>
                 <div className="d-flex gap-2 align-items-center flex-wrap">
+                    {loading && (
+                        <span className="spinner-border spinner-border-sm text-primary" role="status" aria-label="Updating dashboard" />
+                    )}
                     <select 
                         className="form-select form-select-sm border shadow-sm rounded-pill px-3 py-1 bg-white text-dark font-weight-bold"
                         style={{ width: 'auto', minWidth: '180px', cursor: 'pointer', fontSize: '0.85rem' }}

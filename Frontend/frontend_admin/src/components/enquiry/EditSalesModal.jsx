@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useToast } from '../../context/ToastContext';
 import { enquiryService } from '../../services/enquiryService';
 import { userService } from '../../services/userService';
 import { masterDataService } from '../../services/masterDataService';
+import { buildEnquiryUpdatePayload, resolveDisplayProjectName } from '../../utils/formatters';
 import DocumentsTab from './DocumentsTab';
 import AuditHistoryTab from './AuditHistoryTab';
 import ActivityFeedTab from './ActivityFeedTab';
@@ -20,140 +21,82 @@ const mapFgDetails = (list) => (list || []).map(fg => {
     };
 });
 
-const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, viewOnly, title }) => {
+const EditSalesModalContent = ({ enq, onClose, onSuccess, onRefresh, canEdit, viewOnly, title }) => {
     const { showToast } = useToast();
     const [activeTab, setActiveTab] = useState('details');
-    
+
     const [rfqFile, setRfqFile] = useState(null);
     const [poFile, setPoFile] = useState(null);
     const [submitting, setSubmitting] = useState(false);
-    
+
     const [salesReps, setSalesReps] = useState([]);
     const [customers, setCustomers] = useState([]);
     const [sbus, setSbus] = useState([]);
     const [divisions, setDivisions] = useState([]);
     const [rfqTypes, setRfqTypes] = useState([]);
 
-    const [selectedCustomer, setSelectedCustomer] = useState('');
-    const [projectName, setProjectName] = useState(() => enq?.project_name || '');
-    const [selectedSbu, setSelectedSbu] = useState('');
-    const [selectedDivision, setSelectedDivision] = useState('');
-    const [selectedRfqType, setSelectedRfqType] = useState('');
-    const [rfqNo, setRfqNo] = useState('');
-    const [rfqDate, setRfqDate] = useState('');
-    const [rfqDueDate, setRfqDueDate] = useState('');
+    const [selectedCustomer, setSelectedCustomer] = useState(() => enq.customer?.id || '');
+    const [projectName, setProjectName] = useState(() => resolveDisplayProjectName(enq, enq.project_number || ''));
+    const [selectedSbu, setSelectedSbu] = useState(() => enq.sbu?.id || '');
+    const [selectedDivision, setSelectedDivision] = useState(() => enq.division?.id || '');
+    const [selectedRfqType, setSelectedRfqType] = useState(() => enq.rfq_type?.id || '');
+    const [rfqNo, setRfqNo] = useState(() => enq.rfq_no || '');
+    const [rfqDate, setRfqDate] = useState(() => enq.rfq_date || '');
+    const [rfqDueDate, setRfqDueDate] = useState(() => enq.rfq_due_date || '');
 
-    const [edOfEngg, setEdOfEngg] = useState('');
-    const [actualDateOfEngg, setActualDateOfEngg] = useState('');
-    const [enggRemarks, setEnggRemarks] = useState('');
-    const [edOfCosting, setEdOfCosting] = useState('');
-    const [actualDateOfCosting, setActualDateOfCosting] = useState('');
-    const [costingRemarks, setCostingRemarks] = useState('');
+    const [edOfEngg, setEdOfEngg] = useState(() => enq.ed_of_engg || '');
+    const [actualDateOfEngg, setActualDateOfEngg] = useState(() => enq.actual_date_of_engg || '');
+    const [enggRemarks, setEnggRemarks] = useState(() => enq.engg_remarks || '');
+    const [edOfCosting, setEdOfCosting] = useState(() => enq.ed_of_costing || '');
+    const [actualDateOfCosting, setActualDateOfCosting] = useState(() => enq.actual_date_of_costing || '');
+    const [costingRemarks, setCostingRemarks] = useState(() => enq.costing_remarks || '');
 
-    const [edOfSales, setEdOfSales] = useState('');
-    const [actualDateOfSales, setActualDateOfSales] = useState('');
-    const [salesRemarks, setSalesRemarks] = useState('');
-    const [selectedSalesRep, setSelectedSalesRep] = useState('');
-    const [status, setStatus] = useState(enq?.status || 'Sales to Quote');
+    const [edOfSales, setEdOfSales] = useState(() => enq.ed_of_sales || '');
+    const [actualDateOfSales, setActualDateOfSales] = useState(() => enq.actual_date_of_sales || '');
+    const [salesRemarks, setSalesRemarks] = useState(() => enq.sales_remarks || '');
+    const [selectedSalesRep, setSelectedSalesRep] = useState(() => enq.sales_rep?.id || '');
+    const [status, setStatus] = useState(() => enq.status || 'Sales to Quote');
 
-    const [quoteDate, setQuoteDate] = useState('');
-    const [quoteValue, setQuoteValue] = useState('');
-    const [openL1Value, setOpenL1Value] = useState('');
-    const [openL1Date, setOpenL1Date] = useState('');
-    const [lostValue, setLostValue] = useState('');
-    const [poNo, setPoNo] = useState('');
-    const [poReceiptDate, setPoReceiptDate] = useState('');
-    const [poValue, setPoValue] = useState('');
-    const [clarificationToCs, setClarificationToCs] = useState('');
-    const [clarificationFromCs, setClarificationFromCs] = useState('');
-    const [remarks, setRemarks] = useState('');
+    const [quoteDate, setQuoteDate] = useState(() => enq.quote_date || '');
+    const [quoteValue, setQuoteValue] = useState(() => enq.quote_value || '');
+    const [openL1Value, setOpenL1Value] = useState(() => enq.open_l1_value || '');
+    const [openL1Date, setOpenL1Date] = useState(() => enq.open_l1_date || '');
+    const [lostValue, setLostValue] = useState(() => enq.lost_value || '');
+    const [poNo, setPoNo] = useState(() => enq.po_no || '');
+    const [poReceiptDate, setPoReceiptDate] = useState(() => enq.po_receipt_date || '');
+    const [poValue, setPoValue] = useState(() => enq.po_value || '');
+    const [clarificationToCs, setClarificationToCs] = useState(() => enq.clarification_to_cs || '');
+    const [clarificationFromCs, setClarificationFromCs] = useState(() => enq.clarification_from_cs || '');
+    const [remarks, setRemarks] = useState(() => enq.remarks || '');
 
-    const [fgDetails, setFgDetails] = useState([]);
-
-    const prevEnqRef = useRef(null);
+    const [fgDetails, setFgDetails] = useState(() => mapFgDetails(enq.fg_details));
 
     useEffect(() => {
-        if (enq && show) {
-            const isNewEnquiry = prevEnqRef.current?.id !== enq.id;
-            const isEnquiryUpdated = prevEnqRef.current !== enq;
-
-            const initialProjName = (enq.project_name && !['.', '_', 'n/a', 'na', '-', '--'].includes(enq.project_name?.trim().toLowerCase()))
-                ? enq.project_name
-                : (enq.project_number || '');
-
-            if (isNewEnquiry) {
-                setActiveTab('details');
-                setRfqFile(null);
-                setPoFile(null);
-                setProjectName(initialProjName);
+        let active = true;
+        const loadMasterData = async () => {
+            try {
+                const [salesRes, custRes, sbuRes, divRes, rfqRes] = await Promise.all([
+                    userService.getSalesReps(),
+                    masterDataService.getCustomers({ all: 'true' }),
+                    masterDataService.getSBUs({ all: 'true' }),
+                    masterDataService.getDivisions({ all: 'true' }),
+                    masterDataService.getRFQs({ all: 'true' }),
+                ]);
+                if (!active) return;
+                setSalesReps(Array.isArray(salesRes) ? salesRes : (salesRes?.results || []));
+                setCustomers(Array.isArray(custRes) ? custRes : (custRes?.results || []));
+                setSbus(Array.isArray(sbuRes) ? sbuRes : (sbuRes?.results || []));
+                setDivisions(Array.isArray(divRes) ? divRes : (divRes?.results || []));
+                setRfqTypes(Array.isArray(rfqRes) ? rfqRes : (rfqRes?.results || []));
+            } catch (err) {
+                console.error(err);
             }
-
-            if (isEnquiryUpdated) {
-                prevEnqRef.current = enq;
-
-                setSelectedCustomer(enq.customer?.id || '');
-                setProjectName(initialProjName);
-                setSelectedSbu(enq.sbu?.id || '');
-                setSelectedDivision(enq.division?.id || '');
-                setSelectedRfqType(enq.rfq_type?.id || '');
-                setRfqNo(enq.rfq_no || '');
-                setRfqDate(enq.rfq_date || '');
-                setRfqDueDate(enq.rfq_due_date || '');
-
-                setEdOfEngg(enq.ed_of_engg || '');
-                setActualDateOfEngg(enq.actual_date_of_engg || '');
-                setEnggRemarks(enq.engg_remarks || '');
-                setEdOfCosting(enq.ed_of_costing || '');
-                setActualDateOfCosting(enq.actual_date_of_costing || '');
-                setCostingRemarks(enq.costing_remarks || '');
-
-                setEdOfSales(enq.ed_of_sales || '');
-                setActualDateOfSales(enq.actual_date_of_sales || '');
-                setSalesRemarks(enq.sales_remarks || '');
-                setSelectedSalesRep(enq.sales_rep?.id || '');
-                setStatus(enq.status || 'Sales to Quote');
-                
-                setQuoteDate(enq.quote_date || '');
-                setQuoteValue(enq.quote_value || '');
-                setOpenL1Value(enq.open_l1_value || '');
-                setOpenL1Date(enq.open_l1_date || '');
-                setLostValue(enq.lost_value || '');
-                setPoNo(enq.po_no || '');
-                setPoReceiptDate(enq.po_receipt_date || '');
-                setPoValue(enq.po_value || '');
-                setClarificationToCs(enq.clarification_to_cs || '');
-                setClarificationFromCs(enq.clarification_from_cs || '');
-                setRemarks(enq.remarks || '');
-
-                setFgDetails(mapFgDetails(enq.fg_details));
-            } else if (fgDetails.length === 0 && (enq.fg_details || []).length > 0) {
-                setFgDetails(mapFgDetails(enq.fg_details));
-            }
-
-            fetchMasterData();
-        } else if (!show) {
-            prevEnqRef.current = null;
-        }
-    }, [enq, show]);
-
-    const fetchMasterData = async () => {
-        try {
-            const [salesRes, custRes, sbuRes, divRes, rfqRes] = await Promise.all([
-                userService.getSalesReps(),
-                masterDataService.getCustomers({ all: 'true' }),
-                masterDataService.getSBUs({ all: 'true' }),
-                masterDataService.getDivisions({ all: 'true' }),
-                masterDataService.getRFQs({ all: 'true' }),
-            ]);
-            setSalesReps(Array.isArray(salesRes) ? salesRes : (salesRes?.results || []));
-            setCustomers(Array.isArray(custRes) ? custRes : (custRes?.results || []));
-            setSbus(Array.isArray(sbuRes) ? sbuRes : (sbuRes?.results || []));
-            setDivisions(Array.isArray(divRes) ? divRes : (divRes?.results || []));
-            setRfqTypes(Array.isArray(rfqRes) ? rfqRes : (rfqRes?.results || []));
-        } catch (err) {
-            console.error(err);
-        }
-    };
+        };
+        loadMasterData();
+        return () => {
+            active = false;
+        };
+    }, []);
 
     const updateFgField = (idx, field, value) => {
         setFgDetails(prev => prev.map((fg, i) => i === idx ? { ...fg, [field]: value } : fg));
@@ -233,8 +176,7 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
             }
         }
 
-        const payload = {
-            ...enq,
+        const payload = buildEnquiryUpdatePayload(enq, {
             project_name: projectName ? projectName.trim() : '',
             customer: parseInt(selectedCustomer) || enq.customer?.id,
             sbu: parseInt(selectedSbu) || enq.sbu?.id,
@@ -243,15 +185,7 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
             rfq_date: rfqDate || enq.rfq_date,
             rfq_due_date: rfqDueDate || enq.rfq_due_date,
             rfq_type: selectedRfqType ? parseInt(selectedRfqType) : (enq.rfq_type?.id || null),
-            fg_type: enq.fg_type?.id,
-            fg_details: fgDetails.map(fg => ({
-                id: fg.id,
-                fg_part_no: fg.fg_part_no,
-                description: fg.description,
-                qty: fg.qty,
-                transcon_value: (fg.transcon_value !== '' && fg.transcon_value !== null && fg.transcon_value !== undefined && !isNaN(fg.transcon_value)) ? Number(fg.transcon_value) : null,
-                l1_value: (fg.l1_value !== '' && fg.l1_value !== null && fg.l1_value !== undefined && !isNaN(fg.l1_value)) ? Number(fg.l1_value) : null,
-            })),
+            fg_details: fgDetails,
             ed_of_engg: edOfEngg || null,
             actual_date_of_engg: actualDateOfEngg || null,
             engg_remarks: enggRemarks || '',
@@ -273,18 +207,12 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
             status: newStatus,
             clarification_to_cs: clarificationToCs || '',
             clarification_from_cs: clarificationFromCs || '',
-            remarks: remarks || ''
-        };
+            remarks: remarks || '',
+        });
 
         try {
             await enquiryService.update(enq.id, payload);
-            
-            if (rfqFile || poFile) {
-                const formData = new FormData();
-                if (rfqFile) formData.append('rfq_document', rfqFile);
-                if (poFile) formData.append('po_document', poFile);
-                await enquiryService.patch(enq.id, formData);
-            }
+            await enquiryService.uploadDocuments(enq.id, rfqFile, poFile);
 
             showToast('Sales details saved successfully!', 'success');
             onSuccess();
@@ -294,8 +222,6 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
             setSubmitting(false);
         }
     };
-
-    if (!show || !enq) return null;
 
     return (
         <div className="modal fade show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.45)', backdropFilter: 'blur(4px)', zIndex: 1050 }}>
@@ -813,6 +739,11 @@ const EditSalesModal = ({ enq, show, onClose, onSuccess, onRefresh, canEdit, vie
             </div>
         </div>
     );
+};
+
+const EditSalesModal = (props) => {
+    if (!props.show || !props.enq) return null;
+    return <EditSalesModalContent key={props.enq.id} {...props} />;
 };
 
 export default EditSalesModal;

@@ -1,5 +1,3 @@
-import React from 'react';
-
 const AuditHistoryTab = ({ auditLogs }) => {
     if (!auditLogs || auditLogs.length === 0) {
         return (

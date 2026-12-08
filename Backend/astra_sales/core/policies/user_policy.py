@@ -42,6 +42,9 @@ class UserAuthorizationPolicy:
         if getattr(requestor, "access_level", None) == AccessLevelChoices.VIEW:
             raise PermissionDenied("Users with view-only access cannot update users.")
 
+        if data.get("is_active") is False and requestor.pk == target_user.pk:
+            raise ValueError("You cannot deactivate yourself.")
+
         if "access_level" in data and requestor.role != RoleChoices.SUPERADMIN:
             raise PermissionDenied("Only Superadmin can change user access level.")
 

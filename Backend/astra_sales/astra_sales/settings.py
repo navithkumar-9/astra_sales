@@ -25,12 +25,34 @@ load_dotenv(BASE_DIR / ".env")
 load_dotenv()
 
 
+def _env_bool(name: str, default: bool = False) -> bool:
+    """Parse boolean environment flags consistently."""
+    return os.getenv(name, str(default)).strip().lower() in ("true", "1", "yes")
+
+
+def _can_resolve_host(hostname: str) -> bool:
+    """Return True when a Docker service hostname resolves in the current network."""
+    try:
+        socket.gethostbyname(hostname)
+        return True
+    except OSError:
+        return False
+
+
+def _resolve_redis_url(env_var: str, default: str) -> str:
+    """Fall back to 127.0.0.1 when running locally outside Docker Compose."""
+    url = os.getenv(env_var, default).strip()
+    if "//redis:" in url and not _can_resolve_host("redis"):
+        url = url.replace("//redis:", "//127.0.0.1:")
+    return url
+
+
 SECRET_KEY = os.getenv(
     "DJANGO_SECRET_KEY",
     "django-insecure-i6)y0t6c)!3l9efuc)q*x+l07!2di0$1&8%#u$r-ps)^#xh9w(",
 ).strip()
 
-DEBUG = os.getenv("DJANGO_DEBUG", "True").strip().lower() in ("true", "1", "yes")
+DEBUG = _env_bool("DJANGO_DEBUG", True)
 
 ALLOWED_HOSTS = [
     h.strip() for h in os.getenv("DJANGO_ALLOWED_HOSTS", "*").split(",") if h.strip()
@@ -90,11 +112,8 @@ WSGI_APPLICATION = "astra_sales.wsgi.application"
 
 
 _db_host = os.getenv("MYSQL_HOST", default="127.0.0.1").strip()
-if _db_host == "mysql":
-    try:
-        socket.gethostbyname("mysql")
-    except Exception:
-        _db_host = "127.0.0.1"
+if _db_host == "mysql" and not _can_resolve_host("mysql"):
+    _db_host = "127.0.0.1"
 
 DATABASES = {
     "default": {
@@ -104,7 +123,7 @@ DATABASES = {
         "PASSWORD": os.getenv("MYSQL_PASSWORD", default="password").strip(),
         "HOST": _db_host,
         "PORT": os.getenv("MYSQL_PORT", default="3306").strip(),
-        "CONN_MAX_AGE": 600,
+        "CONN_MAX_AGE": 240,
         "CONN_HEALTH_CHECKS": True,
     }
 }
@@ -140,15 +159,20 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+DATA_UPLOAD_MAX_MEMORY_SIZE = 30 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 
-_redis_url = os.getenv("REDIS_URL", "redis://127.0.0.1:6379/1").strip()
-if "//redis:" in _redis_url:
-    try:
-        socket.gethostbyname("redis")
-    except Exception:
-        _redis_url = _redis_url.replace("//redis:", "//127.0.0.1:")
-REDIS_URL = _redis_url
-os.environ["REDIS_URL"] = _redis_url
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = "DENY"
+if not DEBUG:
+    SESSION_COOKIE_SECURE = _env_bool("DJANGO_SESSION_COOKIE_SECURE", True)
+    CSRF_COOKIE_SECURE = _env_bool("DJANGO_CSRF_COOKIE_SECURE", True)
+    SECURE_HSTS_SECONDS = int(os.getenv("DJANGO_SECURE_HSTS_SECONDS", 31536000))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+
+REDIS_URL = _resolve_redis_url("REDIS_URL", "redis://127.0.0.1:6379/1")
+os.environ["REDIS_URL"] = REDIS_URL
 CACHES = {
     "default": {
         "BACKEND": "django_prometheus.cache.backends.redis.RedisCache",
@@ -199,37 +223,22 @@ else:
 CORS_ALLOW_CREDENTIALS = True
 
 
-_celery_broker = os.getenv(
+_celery_broker = _resolve_redis_url(
     "CELERY_BROKER_URL", "redis://127.0.0.1:6379/2"
-).strip()
-if "//redis:" in _celery_broker:
+)
+if "@rabbitmq:" in _celery_broker and not _can_resolve_host("rabbitmq"):
     try:
-        socket.gethostbyname("redis")
-    except Exception:
-        _celery_broker = _celery_broker.replace("//redis:", "//127.0.0.1:")
-elif "@rabbitmq:" in _celery_broker:
-    try:
-        socket.gethostbyname("rabbitmq")
-    except Exception:
-        _s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        _s.settimeout(0.5)
-        try:
-            _s.connect(("127.0.0.1", 5672))
-            _s.close()
+        with socket.create_connection(("127.0.0.1", 5672), timeout=0.5):
             _celery_broker = _celery_broker.replace("@rabbitmq:", "@127.0.0.1:")
-        except Exception:
-            _celery_broker = "redis://127.0.0.1:6379/2"
+    except OSError:
+        _celery_broker = "redis://127.0.0.1:6379/2"
 CELERY_BROKER_URL = _celery_broker
 os.environ["CELERY_BROKER_URL"] = _celery_broker
 
-_celery_backend = os.getenv("CELERY_RESULT_BACKEND", "redis://localhost:6379/0").strip()
-if "//redis:" in _celery_backend:
-    try:
-        socket.gethostbyname("redis")
-    except Exception:
-        _celery_backend = _celery_backend.replace("//redis:", "//127.0.0.1:")
-CELERY_RESULT_BACKEND = _celery_backend
-os.environ["CELERY_RESULT_BACKEND"] = _celery_backend
+CELERY_RESULT_BACKEND = _resolve_redis_url(
+    "CELERY_RESULT_BACKEND", "redis://localhost:6379/0"
+)
+os.environ["CELERY_RESULT_BACKEND"] = CELERY_RESULT_BACKEND
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
@@ -278,8 +287,6 @@ CELERY_TASK_ROUTES = {
     "core.tasks.mail_tasks.auto_trigger_mail_report_task": {"queue": "default", "routing_key": "default"},
     "core.tasks.sla_tasks.check_sla_violations": {"queue": "default", "routing_key": "default"},
     "core.tasks.cache_tasks.refresh_dashboard_cache": {"queue": "default", "routing_key": "default"},
-    "core.tasks.cache_tasks.refresh_enquiries_cache": {"queue": "default", "routing_key": "default"},
-    "core.tasks.cache_tasks.refresh_all_caches": {"queue": "default", "routing_key": "default"},
     "core.tasks.export_tasks.run_export_task": {"queue": "default", "routing_key": "default"},
     "core.tasks.import_tasks.run_import_task": {"queue": "default", "routing_key": "default"},
 }
@@ -315,17 +322,13 @@ EMAIL_HOST = os.getenv("EMAIL_HOST", "localhost").strip()
 EMAIL_PORT = int(os.getenv("EMAIL_PORT", 1025))
 EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "").strip()
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "").strip()
-EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "False").strip().lower() in ("true", "1", "yes")
+EMAIL_USE_TLS = _env_bool("EMAIL_USE_TLS", False)
 EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", 15))
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@astracrm.com").strip()
 
 PROMETHEUS_EXPORT_MIGRATIONS = False
 
-ENABLE_PERFORMANCE_LOGS = os.getenv("ENABLE_PERFORMANCE_LOGS", "False").lower() in (
-    "true",
-    "1",
-    "yes",
-)
+ENABLE_PERFORMANCE_LOGS = _env_bool("ENABLE_PERFORMANCE_LOGS", False)
 
 def _resolve_log_dir():
     candidates = []

@@ -1,14 +1,15 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { getAvatarStyle } from '../utils/avatar';
 import EnquiryTable from '../components/common/EnquiryTable';
 import FilterPanel from '../components/common/FilterPanel';
 import Pagination from '../components/common/Pagination';
 import StatusBadge from '../components/common/StatusBadge';
+import FgDetailsReadOnlyTable from '../components/enquiry/FgDetailsReadOnlyTable';
 import { enquiryService } from '../services/enquiryService';
 import { userService } from '../services/userService';
-import { getCurrentFinancialYear } from '../utils/financialYear';
+import { useEnquiryList } from '../hooks/useEnquiryList';
+import { buildEnquiryUpdatePayload, resolveDisplayProjectName } from '../utils/formatters';
 
 const SALES_TO_QUOTE_CONTEXT = { status: 'Sales to Quote' };
 
@@ -16,21 +17,33 @@ const SalesToQuote = () => {
     const { user } = useAuth();
     const { showToast } = useToast();
 
-    const isSuperAdmin = user?.role === 'SUPERADMIN';
-    const isAdmin = user?.role === 'ADMIN';
     const isRfqTracker = user?.role === 'RFQ_TRACKER';
     const isSalesRep = user?.role === 'SALES_REP';
     const canEdit = (isRfqTracker || isSalesRep) && user?.access_level !== 'VIEW';
 
-    const [enquiries, setEnquiries] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [page, setPage] = useState(1);
-    const [pageSize, setPageSize] = useState(10);
-    const [totalCount, setTotalCount] = useState(0);
-    const [filters, setFilters] = useState(() => ({ financial_year: getCurrentFinancialYear() }));
-    const [filterRefreshKey, setFilterRefreshKey] = useState(0);
-    const [sortField, setSortField] = useState('created_at');
-    const [sortDirection, setSortDirection] = useState('desc');
+    const {
+        enquiries,
+        loading,
+        page,
+        setPage,
+        pageSize,
+        totalCount,
+        filters,
+        handleFilterChange,
+        sortField,
+        sortDirection,
+        handleSort,
+        handlePageSizeChange,
+        filterRefreshKey,
+        refresh,
+    } = useEnquiryList({
+        buildParams: (params) => ({
+            ...params,
+            ...(!params.status ? { status: 'Sales to Quote' } : {}),
+        }),
+        errorMessage: 'Failed to fetch Sales to Quote enquiries.',
+    });
+
     const [salesReps, setSalesReps] = useState([]);
 
     const [showModal, setShowModal] = useState(false);
@@ -52,65 +65,27 @@ const SalesToQuote = () => {
     const [poReceiptDate, setPoReceiptDate] = useState('');
     const [poValue, setPoValue] = useState('');
 
-    const fetchEnquiries = async () => {
-        try {
-            const params = {
-                page,
-                page_size: pageSize,
-                ordering: sortField ? `${sortDirection === 'desc' ? '-' : ''}${sortField}` : undefined,
-                ...filters
-            };
-            if (!params.status) params.status = 'Sales to Quote';
-            const list = await enquiryService.getAll(params);
-            if (list && list.results) {
-                setEnquiries(list.results);
-                setTotalCount(list.count || 0);
-            } else {
-                setEnquiries(Array.isArray(list) ? list : []);
-                setTotalCount(Array.isArray(list) ? list.length : 0);
-            }
-        } catch (err) {
-            showToast('Failed to fetch Sales to Quote enquiries.', 'error');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const fetchSalesReps = async () => {
-        try {
-            const list = await userService.getSalesReps();
-            setSalesReps(Array.isArray(list) ? list : (list?.results || []));
-        } catch (err) {
-            showToast('Failed to load Sales Representatives.', 'error');
-        }
-    };
-
     useEffect(() => {
-        fetchSalesReps();
-    }, []);
-
-    useEffect(() => {
-        setPage(1);
-    }, [filters, sortField, sortDirection, pageSize]);
-
-    useEffect(() => {
-        setLoading(true);
-        const delayDebounce = setTimeout(() => {
-            fetchEnquiries();
-        }, 300);
-        return () => clearTimeout(delayDebounce);
-    }, [page, pageSize, filters, sortField, sortDirection]);
+        let active = true;
+        userService.getSalesReps()
+            .then((list) => {
+                if (active) setSalesReps(Array.isArray(list) ? list : (list?.results || []));
+            })
+            .catch(() => {
+                if (active) showToast('Failed to load Sales Representatives.', 'error');
+            });
+        return () => {
+            active = false;
+        };
+    }, [showToast]);
 
     const handleActionClick = (enq, viewOnlyMode = false) => {
         setSelectedEnq(enq);
-        const initialProjName = (enq.project_name && !['.', '_', 'n/a', 'na', '-', '--'].includes(enq.project_name?.trim().toLowerCase()))
-            ? enq.project_name
-            : (enq.project_number || '');
-        setProjectName(initialProjName);
+        setProjectName(resolveDisplayProjectName(enq, enq.project_number || ''));
         setSalesRemarks(enq.sales_remarks || '');
         setSelectedSalesRep(enq.sales_rep?.id || '');
         setStatus(enq.status || 'Sales to Quote');
-        
+
         setQuoteDate(enq.quote_date || '');
         setQuoteValue(enq.quote_value || '');
         setOpenL1Value(enq.open_l1_value || '');
@@ -141,15 +116,8 @@ const SalesToQuote = () => {
             }
         }
 
-        const payload = {
-            ...selectedEnq,
+        const payload = buildEnquiryUpdatePayload(selectedEnq, {
             project_name: projectName ? projectName.trim() : '',
-            customer: selectedEnq.customer?.id,
-            sbu: selectedEnq.sbu?.id,
-            division: selectedEnq.division?.id,
-            rfq_type: selectedEnq.rfq_type?.id,
-            fg_type: selectedEnq.fg_type?.id,
-            fg_details: selectedEnq.fg_details || [],
             sales_rep: parseInt(selectedSalesRep),
             sales_remarks: salesRemarks || '',
             quote_date: quoteDate || null,
@@ -160,15 +128,14 @@ const SalesToQuote = () => {
             po_no: poNo || '',
             po_receipt_date: poReceiptDate || null,
             po_value: poValue || null,
-            status: newStatus
-        };
+            status: newStatus,
+        });
 
         try {
             await enquiryService.update(selectedEnq.id, payload);
             showToast('Sales details saved successfully!', 'success');
             setShowModal(false);
-            setFilterRefreshKey(prev => prev + 1);
-            fetchEnquiries();
+            refresh(true);
         } catch (err) {
             showToast(err.response?.data?.message || 'Failed to update sales details.', 'error');
         } finally {
@@ -189,7 +156,7 @@ const SalesToQuote = () => {
                 <div className="col-12">
                     <FilterPanel
                         filters={filters}
-                        onFilterChange={setFilters}
+                        onFilterChange={handleFilterChange}
                         showStatusFilter={false}
                         showFinancialYearFilter={true}
                         contextFilters={SALES_TO_QUOTE_CONTEXT}
@@ -201,10 +168,7 @@ const SalesToQuote = () => {
             <EnquiryTable 
                 sortField={sortField}
                 sortDirection={sortDirection}
-                onSort={(field, dir) => {
-                    setSortField(field);
-                    setSortDirection(dir);
-                }} 
+                onSort={handleSort} 
                 columns={[
                     { label: 'S.No', className: 'ps-4' },
                     { label: 'Project No', sortField: 'project_number' },
@@ -274,7 +238,7 @@ const SalesToQuote = () => {
                 page={page}
                 pageSize={pageSize}
                 onPageChange={setPage}
-                onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
+                onPageSizeChange={handlePageSizeChange}
             />
 
             {showModal && selectedEnq && (
@@ -444,49 +408,7 @@ const SalesToQuote = () => {
                                     </div>
                                 </div>
 
-                                <h6 className="font-weight-bold text-primary mb-3 pb-2 border-bottom">Finished Goods (FG) List</h6>
-                                <div className="table-responsive bg-light rounded shadow-sm border mb-2">
-                                    <table className="table table-sm table-hover mb-0">
-                                        <thead>
-                                            <tr>
-                                                <th className="ps-3 text-secondary py-2">FG Part No</th>
-                                                <th className="text-secondary py-2">Description</th>
-                                                <th className="text-secondary text-end py-2">Quantity</th>
-                                                <th className="text-secondary text-end py-2">Transcon Value (₹)</th>
-                                                <th className="text-secondary pe-3 text-end py-2">L1 Value (₹)</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {selectedEnq.fg_details?.length === 0 ? (
-                                                <tr>
-                                                    <td colSpan="5" className="text-center p-3 text-muted">No FG details associated.</td>
-                                                </tr>
-                                            ) : (
-                                                selectedEnq.fg_details?.map((detail, idx) => {
-                                                    const transconVal = (detail.transcon_value !== null && detail.transcon_value !== undefined && detail.transcon_value !== '' && Number(detail.transcon_value) > 0)
-                                                        ? detail.transcon_value
-                                                        : null;
-                                                    const l1Val = (detail.l1_value !== null && detail.l1_value !== undefined && detail.l1_value !== '' && Number(detail.l1_value) > 0)
-                                                        ? detail.l1_value
-                                                        : null;
-                                                    return (
-                                                        <tr key={detail.id || idx}>
-                                                            <td className="ps-3 font-weight-semibold text-dark py-2">{detail.fg_part_no}</td>
-                                                            <td className="text-muted py-2">{detail.description || 'N/A'}</td>
-                                                            <td className="text-end font-weight-bold py-2">{detail.qty}</td>
-                                                            <td className="text-end font-weight-semibold text-dark py-2">
-                                                                {transconVal ? `₹${Number(transconVal).toLocaleString('en-IN')}` : '-'}
-                                                            </td>
-                                                            <td className="pe-3 text-end font-weight-semibold text-dark py-2">
-                                                                {l1Val ? `₹${Number(l1Val).toLocaleString('en-IN')}` : '-'}
-                                                            </td>
-                                                        </tr>
-                                                    );
-                                                })
-                                            )}
-                                        </tbody>
-                                    </table>
-                                </div>
+                                <FgDetailsReadOnlyTable fgDetails={selectedEnq.fg_details || []} />
 
                                 <div className="d-flex gap-2 justify-content-end mt-4 pt-3 border-top">
                                     <button

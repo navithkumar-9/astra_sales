@@ -1,13 +1,13 @@
-from django.db import transaction
-from django.db.models import ProtectedError
+from django.db import IntegrityError, transaction
+from django.db.models import ProtectedError, Q
+from django.core.exceptions import PermissionDenied
+from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
 
 from core.models.user import User, RoleChoices, AccessLevelChoices
 from core.models.enquiry import Enquiry
 from core.metrics import record_user_operation
 from core.policies import UserAuthorizationPolicy
-from core.services.enquiry_service import refresh_enquiry_caches_after_commit
-from django.db.models import Q
-from django.core.exceptions import PermissionDenied
+from core.services.enquiry_service import schedule_enquiry_cache_refresh
 
 
 class UserHasEnquiriesError(Exception):
@@ -28,6 +28,7 @@ class UserService:
     @classmethod
     def create_user(cls, creator, username, password, role, name="", access_level=None):
         try:
+            username = (username or "").strip().lower()
             cls.policy.assert_can_create(creator, role)
             cls._assert_username_available(username)
 
@@ -37,20 +38,23 @@ class UserService:
                 else:
                     access_level = AccessLevelChoices.EDIT
 
-            user = User.objects.create_user(
-                username=username,
-                password=password,
-                role=role,
-                name=name,
-                access_level=access_level,
-            )
+            with transaction.atomic():
+                try:
+                    user = User.objects.create_user(
+                        username=username,
+                        password=password,
+                        role=role,
+                        name=name,
+                        access_level=access_level,
+                    )
+                except IntegrityError:
+                    raise ValueError("User with this username already exists.")
+                schedule_enquiry_cache_refresh()
             record_user_operation("create", True)
-            refresh_enquiry_caches_after_commit()
             return user
         except Exception:
             record_user_operation("create", False)
             raise
-
 
     @classmethod
     def list_users(
@@ -73,7 +77,6 @@ class UserService:
             )
 
         if search:
-
             queryset = queryset.filter(
                 Q(username__icontains=search) | Q(name__icontains=search)
             )
@@ -100,14 +103,23 @@ class UserService:
         return queryset
 
     @classmethod
-    def update_user(cls, requestor, user_id, data):
+    def update_user(cls, requestor, user_id, data, target_user=None):
         try:
-            target_user = cls._get_user(user_id)
+            target_user = target_user or cls._get_user(user_id)
             cls.policy.assert_can_update(requestor, target_user, data)
-            cls._apply_updates(target_user, data)
-            target_user.save()
+            should_revoke_tokens = (
+                data.get("is_active") is False or bool(data.get("password"))
+            )
+            with transaction.atomic():
+                cls._apply_updates(target_user, data)
+                try:
+                    target_user.save()
+                except IntegrityError:
+                    raise ValueError("User with this username already exists.")
+                if should_revoke_tokens:
+                    cls._revoke_user_tokens(target_user)
+                schedule_enquiry_cache_refresh()
             record_user_operation("update", True)
-            refresh_enquiry_caches_after_commit()
             return target_user
         except Exception:
             record_user_operation("update", False)
@@ -118,16 +130,17 @@ class UserService:
         try:
             target_user = cls._get_user(user_id)
             cls.policy.assert_can_delete(requestor, target_user)
-            try:
-                target_user.delete()
-            except ProtectedError:
-                enquiry_count = Enquiry.objects.filter(sales_rep=target_user).count()
-                raise UserHasEnquiriesError(
-                    user=target_user,
-                    enquiry_count=enquiry_count,
-                )
+            with transaction.atomic():
+                try:
+                    target_user.delete()
+                except ProtectedError:
+                    enquiry_count = Enquiry.objects.filter(sales_rep=target_user).count()
+                    raise UserHasEnquiriesError(
+                        user=target_user,
+                        enquiry_count=enquiry_count,
+                    )
+                schedule_enquiry_cache_refresh()
             record_user_operation("delete", True)
-            refresh_enquiry_caches_after_commit()
             return True
         except UserHasEnquiriesError:
             raise
@@ -150,7 +163,7 @@ class UserService:
 
             target_user.delete()
             record_user_operation("delete", True)
-            refresh_enquiry_caches_after_commit()
+            schedule_enquiry_cache_refresh()
             return reassigned_count
         except Exception:
             record_user_operation("delete", False)
@@ -162,10 +175,12 @@ class UserService:
         try:
             target_user = cls._get_user(user_id)
             cls.policy.assert_can_delete(requestor, target_user)
-            target_user.is_active = False
-            target_user.save(update_fields=["is_active"])
+            with transaction.atomic():
+                target_user.is_active = False
+                target_user.save(update_fields=["is_active"])
+                cls._revoke_user_tokens(target_user)
+                schedule_enquiry_cache_refresh()
             record_user_operation("deactivate", True)
-            refresh_enquiry_caches_after_commit()
             return target_user
         except Exception:
             record_user_operation("deactivate", False)
@@ -197,11 +212,25 @@ class UserService:
         if query.exists():
             raise ValueError("User with this username already exists.")
 
+    @staticmethod
+    def _revoke_user_tokens(target_user):
+        """Blacklist all outstanding JWT refresh tokens when deactivating or rotating credentials."""
+        try:
+            tokens = list(OutstandingToken.objects.filter(user=target_user))
+            if tokens:
+                BlacklistedToken.objects.bulk_create(
+                    [BlacklistedToken(token=token) for token in tokens],
+                    ignore_conflicts=True,
+                )
+        except Exception:
+            pass
+
     @classmethod
     def _apply_updates(cls, target_user, data):
         if "username" in data:
-            cls._assert_username_available(data["username"], target_user.pk)
-            target_user.username = data["username"]
+            normalized_username = (data["username"] or "").strip().lower()
+            cls._assert_username_available(normalized_username, target_user.pk)
+            target_user.username = normalized_username
 
         if "name" in data:
             target_user.name = data["name"]
@@ -217,4 +246,3 @@ class UserService:
 
         if data.get("password"):
             target_user.set_password(data["password"])
-

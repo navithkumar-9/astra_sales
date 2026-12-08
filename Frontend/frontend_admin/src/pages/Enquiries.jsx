@@ -1,9 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import API from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { getAvatarStyle } from '../utils/avatar';
 import EnquiryTable from '../components/common/EnquiryTable';
 import { enquiryService } from '../services/enquiryService';
 import { masterDataService } from '../services/masterDataService';
@@ -16,7 +14,9 @@ import ImportButton from '../components/common/ImportButton';
 import FilterPanel from '../components/common/FilterPanel';
 import Pagination from '../components/common/Pagination';
 import StatusBadge from '../components/common/StatusBadge';
+import { useEnquiryList } from '../hooks/useEnquiryList';
 import { getCurrentFinancialYear } from '../utils/financialYear';
+import { resolveDisplayProjectName } from '../utils/formatters';
 
 const URL_FILTER_KEYS = ['status', 'rfq_type', 'rfq_due_date', 'fg_part_no', 'customer', 'sales_rep', 'division', 'sbu'];
 
@@ -54,55 +54,67 @@ const Enquiries = () => {
         return false;
     };
 
-    const today = new Date().toISOString().split('T')[0];
-
-    const [enquiries, setEnquiries] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [page, setPage] = useState(1);
-    const [pageSize, setPageSize] = useState(10);
-    const [totalCount, setTotalCount] = useState(0);
-    const [filters, setFilters] = useState(() => getFiltersFromSearch(location.search));
-    const [sortField, setSortField] = useState('created_at');
-    const [sortDirection, setSortDirection] = useState('desc');
+    const [initialFilters] = useState(() => getFiltersFromSearch(location.search));
+    const {
+        enquiries,
+        loading,
+        page,
+        setPage,
+        pageSize,
+        totalCount,
+        filters,
+        handleFilterChange: updateFilters,
+        sortField,
+        sortDirection,
+        handleSort,
+        handlePageSizeChange,
+        filterRefreshKey,
+        refresh,
+    } = useEnquiryList({
+        initialFilters,
+        errorMessage: 'Failed to fetch enquiries.',
+    });
 
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [showViewModal, setShowViewModal] = useState(false);
     const [selectedEnquiry, setSelectedEnquiry] = useState(null);
     const [showEditModal, setShowEditModal] = useState(false);
     const [selectedEditEnquiry, setSelectedEditEnquiry] = useState(null);
-    const [filterRefreshKey, setFilterRefreshKey] = useState(0);
 
     useEffect(() => {
-        const params = new URLSearchParams(location.search);
-        const urlFilters = {};
-        URL_FILTER_KEYS.forEach(k => {
-            const v = params.get(k);
-            if (v) urlFilters[k] = v;
-        });
-        const urlFy = params.get('financial_year');
-        if (urlFy) urlFilters.financial_year = urlFy;
-
-        setFilters(prev => {
-            const updated = { ...prev };
-            URL_FILTER_KEYS.forEach(k => {
-                if (urlFilters[k]) {
-                    updated[k] = urlFilters[k];
-                } else if (params.toString() !== '') {
-                    delete updated[k];
-                }
+        const timer = setTimeout(() => {
+            const params = new URLSearchParams(location.search);
+            const urlFilters = {};
+            URL_FILTER_KEYS.forEach((k) => {
+                const v = params.get(k);
+                if (v) urlFilters[k] = v;
             });
-            if (urlFilters.financial_year) {
-                updated.financial_year = urlFilters.financial_year;
-            }
-            return updated;
-        });
-    }, [location.search]);
+            const urlFy = params.get('financial_year');
+            if (urlFy) urlFilters.financial_year = urlFy;
+
+            updateFilters((prev) => {
+                const updated = { ...prev };
+                URL_FILTER_KEYS.forEach((k) => {
+                    if (urlFilters[k]) {
+                        updated[k] = urlFilters[k];
+                    } else if (params.toString() !== '') {
+                        delete updated[k];
+                    }
+                });
+                if (urlFilters.financial_year) {
+                    updated.financial_year = urlFilters.financial_year;
+                }
+                return updated;
+            });
+        }, 0);
+        return () => clearTimeout(timer);
+    }, [location.search, updateFilters]);
 
     const handleFilterChange = (newFilters) => {
         if (location.search) {
             const params = new URLSearchParams(location.search);
             let hasChangedUrlKeys = false;
-            [...URL_FILTER_KEYS, 'financial_year'].forEach(k => {
+            [...URL_FILTER_KEYS, 'financial_year'].forEach((k) => {
                 if (params.has(k) && String(newFilters[k] ?? '') !== String(params.get(k) ?? '')) {
                     hasChangedUrlKeys = true;
                 }
@@ -111,53 +123,17 @@ const Enquiries = () => {
                 navigate('/enquiries', { replace: true });
             }
         }
-        setFilters(newFilters);
+        updateFilters(newFilters);
     };
-
-    const fetchEnquiries = async () => {
-        try {
-            const params = {
-                page,
-                page_size: pageSize,
-                ordering: sortField ? `${sortDirection === 'desc' ? '-' : ''}${sortField}` : undefined,
-                ...filters
-            };
-            const responseData = await enquiryService.getAll(params);
-            if (responseData && responseData.results) {
-                setEnquiries(responseData.results);
-                setTotalCount(responseData.count || 0);
-            } else {
-                setEnquiries(Array.isArray(responseData) ? responseData : []);
-                setTotalCount(Array.isArray(responseData) ? responseData.length : 0);
-            }
-        } catch (err) {
-            showToast('Failed to fetch enquiries.', 'error');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        setPage(1);
-    }, [filters, sortField, sortDirection, pageSize]);
-
-    useEffect(() => {
-        setLoading(true);
-        const delayDebounce = setTimeout(() => {
-            fetchEnquiries();
-        }, 300);
-        return () => clearTimeout(delayDebounce);
-    }, [page, pageSize, filters, sortField, sortDirection]);
 
     const handleDeleteEnquiry = async (id) => {
-        if (window.confirm("Are you sure you want to delete this enquiry? All associated items will be deleted cascade.")) {
+        if (window.confirm('Are you sure you want to delete this enquiry? All associated items will be deleted cascade.')) {
             try {
                 await enquiryService.delete(id);
-                showToast("Enquiry deleted successfully.", "success");
-                setFilterRefreshKey(prev => prev + 1);
-                fetchEnquiries();
-            } catch (err) {
-                showToast("Failed to delete enquiry.", "error");
+                showToast('Enquiry deleted successfully.', 'success');
+                refresh(true);
+            } catch {
+                showToast('Failed to delete enquiry.', 'error');
             }
         }
     };
@@ -172,12 +148,12 @@ const Enquiries = () => {
         try {
             const detail = await enquiryService.getById(enquiry.id);
             setSelectedEnquiry(detail);
-        } catch (err) {
+        } catch {
             showToast('Failed to load full enquiry details.', 'error');
         }
     };
 
-    const handleEditEnquiry = async (enquiry) => {
+    const handleEditEnquiry = useCallback(async (enquiry) => {
         setSelectedEditEnquiry(enquiry);
         setShowEditModal(true);
         try {
@@ -186,16 +162,16 @@ const Enquiries = () => {
         } catch (err) {
             console.error('Failed to load full enquiry details for edit.', err);
         }
-    };
+    }, []);
 
     const handleRefreshEnquiry = async () => {
+        refresh(false);
         if (selectedEnquiry) {
             try {
                 const updatedEnq = await enquiryService.getById(selectedEnquiry.id);
                 setSelectedEnquiry(updatedEnq);
-                setEnquiries(prev => prev.map(e => e.id === selectedEnquiry.id ? updatedEnq : e));
             } catch (err) {
-                console.error("Failed to refresh enquiry details", err);
+                console.error('Failed to refresh enquiry details', err);
             }
         }
     };
@@ -214,8 +190,7 @@ const Enquiries = () => {
                         onImportSuccess={() => {
                             masterDataService.invalidate();
                             userService.invalidateSalesReps();
-                            setFilterRefreshKey(prev => prev + 1);
-                            fetchEnquiries();
+                            refresh(true);
                         }}
                     />
                     {canCreate && (
@@ -265,10 +240,7 @@ const Enquiries = () => {
                         emptyMessage="No enquiries found matching your search."
                         sortField={sortField}
                         sortDirection={sortDirection}
-                        onSort={(field, dir) => {
-                            setSortField(field);
-                            setSortDirection(dir);
-                        }}
+                        onSort={handleSort}
                         renderRow={(enq, idx) => (
                             <tr key={enq.id} className="modern-table-row">
                                 <td className="ps-4 py-3 align-middle text-secondary font-weight-medium">
@@ -280,9 +252,7 @@ const Enquiries = () => {
                                     {enq.project_number}
                                 </td>
                                 <td className="py-3 align-middle font-weight-medium text-dark">
-                                    {enq.project_name && !['.', '_', 'n/a', 'na', '-', '--'].includes(enq.project_name?.trim().toLowerCase()) 
-                                        ? enq.project_name 
-                                        : (enq.project_number || '-')}
+                                    {resolveDisplayProjectName(enq, enq.project_number || '-')}
                                 </td>
                                 <td className="py-3 align-middle">
                                     <div className="d-flex align-items-center gap-1 text-secondary">
@@ -350,7 +320,7 @@ const Enquiries = () => {
                         page={page} 
                         pageSize={pageSize} 
                         onPageChange={setPage} 
-                        onPageSizeChange={setPageSize} 
+                        onPageSizeChange={handlePageSizeChange} 
                     />
                 </div>
             </div>
@@ -360,8 +330,7 @@ const Enquiries = () => {
                 onClose={() => setShowCreateModal(false)} 
                 onSuccess={() => {
                     setShowCreateModal(false);
-                    setFilterRefreshKey(prev => prev + 1);
-                    fetchEnquiries();
+                    refresh(true);
                 }} 
             />
 
@@ -389,10 +358,9 @@ const Enquiries = () => {
                     onSuccess={() => {
                         setShowEditModal(false);
                         setSelectedEditEnquiry(null);
-                        setFilterRefreshKey(prev => prev + 1);
-                        fetchEnquiries();
+                        refresh(true);
                     }} 
-                    onRefresh={fetchEnquiries}
+                    onRefresh={() => refresh(false)}
                     canEdit={true}
                     viewOnly={false}
                     title="Edit Enquiry Details"

@@ -1,5 +1,3 @@
-import React from 'react';
-
 const Pagination = ({ count, page, pageSize, onPageChange, onPageSizeChange }) => {
     const totalPages = Math.ceil(count / pageSize) || 1;
 

@@ -28,6 +28,7 @@ from core.models.enquiry import Enquiry
 from core.services.financial_year_service import FinancialYearService
 from core.models.mail_cc import MailCC
 from core.services.attachment_service import AttachmentService
+from core.services.workflow_engine import WorkflowEngine
 
 logger = logging.getLogger(__name__)
 
@@ -108,8 +109,7 @@ class EmailService:
             quoted_90 = kpis.get("quoted90Count", kpis.get("quotedOver90", 0))
             kpis["quoted90Days"] = f"{quoted_total}/{quoted_active}/{quoted_90}"
 
-        pending_statuses = ['Pending with Engg', 'Pending with Costing', 'Pending with Sales', 'Sales to Quote']
-        enquiries = Enquiry.objects.filter(status__in=pending_statuses).order_by("-created_at").select_related(
+        enquiries = Enquiry.objects.filter(status__in=WorkflowEngine.PENDING_STATUSES).order_by("-created_at").select_related(
             "customer", "sbu", "division", "rfq_type", "fg_type", "sales_rep"
         )
         if financial_year and financial_year.lower() != 'all':
@@ -269,7 +269,14 @@ class EmailService:
         connection = get_connection(fail_silently=False, timeout=timeout)
 
         logs_to_update = []
-        now = timezone.now()
+        preloaded_attachments = []
+        if attachments:
+            for attach_path in attachments:
+                try:
+                    preloaded_attachments.append(AttachmentService.load_attachment(attach_path))
+                except Exception as ae:
+                    logger.error(f"Failed to load attachment {attach_path}: {ae}")
+        fallback_body = None
 
         try:
             connection.open()
@@ -287,7 +294,12 @@ class EmailService:
                         if c and str(c).strip().lower() != clean_recipient.strip().lower()
                     ]
 
-                    body = log.campaign.body_html if log.campaign and log.campaign.body_html else cls.compose_crm_report_body()
+                    if log.campaign and log.campaign.body_html:
+                        body = log.campaign.body_html
+                    else:
+                        if fallback_body is None:
+                            fallback_body = cls.compose_crm_report_body()
+                        body = fallback_body
 
                     msg = EmailMessage(
                         subject=clean_subject,
@@ -299,12 +311,8 @@ class EmailService:
                     )
                     msg.content_subtype = "html"
 
-                    if attachments:
-                        for attach_path in attachments:
-                            try:
-                                AttachmentService.attach_file(msg, attach_path)
-                            except Exception as ae:
-                                logger.error(f"Failed to attach {attach_path}: {ae}")
+                    for filename, content, mime in preloaded_attachments:
+                        msg.attach(filename, content, mime)
 
                     msg.send(fail_silently=False)
 

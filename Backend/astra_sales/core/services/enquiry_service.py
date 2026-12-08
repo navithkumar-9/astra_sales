@@ -29,6 +29,11 @@ def refresh_enquiry_caches_after_commit():
         except Exception:
             logger.exception("Unable to queue enquiry cache refresh task.")
 
+
+def schedule_enquiry_cache_refresh():
+    """Schedule cache invalidation and async refresh once the current DB transaction commits."""
+    transaction.on_commit(refresh_enquiry_caches_after_commit)
+
 class EnquiryService:
     @staticmethod
     def apply_filters(queryset, params, exclude_fields=None, apply_default_fy=True, user=None):
@@ -49,39 +54,13 @@ class EnquiryService:
         is_pipeline = get_str("is_pipeline").lower()
 
         if is_budgetary == "true" or status == "Budgetary Quote":
-            budgetary_statuses = [
-                "Quote Submitted",
-                "Open - L1",
-                "Won",
-                "Lost",
-                "Quote Regretted",
-                "Regretted",
-                "On Hold",
-                "Budgetary Quote",
-            ]
-            if status and status != "Budgetary Quote":
-                queryset = queryset.filter(
-                    Q(rfq_type__name__icontains="Budget") | Q(status="Budgetary Quote"),
-                    status=status,
-                )
-            else:
-                queryset = queryset.filter(
-                    Q(rfq_type__name__icontains="Budget", status__in=budgetary_statuses) | Q(status="Budgetary Quote")
-                )
+            queryset = queryset.filter(WorkflowEngine.get_budgetary_filter_q(status))
         elif status == "Regretted":
             queryset = queryset.filter(status__in=["Regretted", "Quote Regretted"])
         elif status:
             queryset = queryset.filter(status=status)
         elif is_pipeline == "true":
-            queryset = queryset.filter(
-                status__in=[
-                    "Pending with Engg",
-                    "Pending with Costing",
-                    "Pending with Sales",
-                    "Sales to Quote",
-                    "Quote Submitted",
-                ]
-            )
+            queryset = queryset.filter(status__in=WorkflowEngine.PIPELINE_STATUSES)
 
         rfq_no = get_str("rfq_no")
         if rfq_no:
@@ -226,11 +205,16 @@ class EnquiryService:
                         validated_data['status'] = WorkflowEngine.determine_pipeline_status(validated_data)
 
                     enquiry = Enquiry.objects.create(**validated_data)
-                    for detail_data in fg_details_data:
-                        detail_copy = detail_data.copy()
-                        detail_copy.pop('id', None)
-                        EnquiryFGDetail.objects.create(enquiry=enquiry, **detail_copy)
-                        
+                    if fg_details_data:
+                        fg_objects = [
+                            EnquiryFGDetail(
+                                enquiry=enquiry,
+                                **{k: v for k, v in detail_data.items() if k != 'id'},
+                            )
+                            for detail_data in fg_details_data
+                        ]
+                        EnquiryFGDetail.objects.bulk_create(fg_objects)
+
                     creator_name = user.name or user.username if user else 'System'
                     Activity.objects.create(
                         enquiry=enquiry,
@@ -279,19 +263,18 @@ class EnquiryService:
         fg_details_data = validated_data.pop('fg_details', None)
 
         WorkflowEngine.enforce_field_permissions(instance, validated_data, user)
-        
-        AuditService.log_enquiry_changes(instance, validated_data, user)
-        
+        before_values = AuditService.capture_snapshot(instance)
+
         old_status = instance.status
         explicit_status_requested = 'status' in validated_data and validated_data['status'] != old_status
         new_status = validated_data.get('status', old_status)
 
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
-            
+
         if explicit_status_requested:
             WorkflowEngine.validate_transition(instance, old_status, new_status, user)
-            
+
             if new_status == 'Pending with Engg':
                 instance.ed_of_engg = None
                 instance.actual_date_of_engg = None
@@ -317,6 +300,12 @@ class EnquiryService:
                 instance.status = WorkflowEngine.determine_pipeline_status(instance)
 
         instance.save()
+        AuditService.log_enquiry_changes(
+            instance,
+            validated_data,
+            user=user,
+            before_values=before_values,
+        )
 
         user_name = user.name or user.username if user else 'System'
         if old_status != instance.status:
@@ -334,10 +323,12 @@ class EnquiryService:
 
         if fg_details_data is not None:
             existing_fgs = {fg.id: fg for fg in instance.fg_details.all()}
-            sent_ids = []
-            
+            sent_ids = set()
+            to_update = []
+            to_create = []
+
             for detail_data in fg_details_data:
-                fg_id = detail_data.get('id', None)
+                fg_id = detail_data.get('id')
                 if fg_id and fg_id in existing_fgs:
                     fg = existing_fgs[fg_id]
                     fg.fg_part_no = detail_data.get('fg_part_no', fg.fg_part_no)
@@ -347,17 +338,28 @@ class EnquiryService:
                         fg.transcon_value = detail_data['transcon_value']
                     if 'l1_value' in detail_data:
                         fg.l1_value = detail_data['l1_value']
-                    fg.save()
-                    sent_ids.append(fg_id)
+                    to_update.append(fg)
+                    sent_ids.add(fg_id)
                 else:
-                    detail_data.pop('id', None)
-                    new_fg = EnquiryFGDetail.objects.create(enquiry=instance, **detail_data)
-                    sent_ids.append(new_fg.id)
-            
-            for fg_id, fg in existing_fgs.items():
-                if fg_id not in sent_ids:
-                    fg.delete()
+                    to_create.append(
+                        EnquiryFGDetail(
+                            enquiry=instance,
+                            **{k: v for k, v in detail_data.items() if k != 'id'},
+                        )
+                    )
 
-        transaction.on_commit(refresh_enquiry_caches_after_commit)
+            if to_update:
+                EnquiryFGDetail.objects.bulk_update(
+                    to_update,
+                    ['fg_part_no', 'description', 'qty', 'transcon_value', 'l1_value'],
+                )
+            if to_create:
+                EnquiryFGDetail.objects.bulk_create(to_create)
+
+            to_delete_ids = [fg_id for fg_id in existing_fgs if fg_id not in sent_ids]
+            if to_delete_ids:
+                EnquiryFGDetail.objects.filter(enquiry=instance, id__in=to_delete_ids).delete()
+
+        schedule_enquiry_cache_refresh()
 
         return instance

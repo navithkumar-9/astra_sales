@@ -52,4 +52,4 @@ CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
 # --- Production Stage ---
 FROM base AS production
 # Default command for production (WSGI server with gunicorn gthread)
-CMD ["gunicorn", "astra_sales.wsgi:application", "--bind", "0.0.0.0:8000", "--worker-class", "gthread", "--workers", "4", "--threads", "16", "--worker-connections", "1000", "--backlog", "4096", "--max-requests", "5000", "--max-requests-jitter", "500", "--timeout", "30"]
+CMD ["gunicorn", "astra_sales.wsgi:application", "--bind", "0.0.0.0:8000", "--worker-class", "gthread", "--workers", "4", "--threads", "16", "--backlog", "4096", "--max-requests", "5000", "--max-requests-jitter", "500", "--timeout", "120"]

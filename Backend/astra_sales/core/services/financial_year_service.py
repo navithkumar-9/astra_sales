@@ -22,6 +22,26 @@ class FinancialYearService:
         return f"{start_year}-{str(end_year)[2:]}"
 
     @classmethod
+    def normalize_fy_code(
+        cls,
+        fy_code=None,
+        all_years: bool = False,
+        default_to_current: bool = False,
+    ) -> str:
+        """Normalize incoming financial year parameters across list, count, and dashboard APIs."""
+        if all_years:
+            return "all"
+        raw = str(fy_code).strip() if fy_code is not None else ""
+        if not raw:
+            return cls.get_current_fy_code() if default_to_current else "all"
+        lower = raw.lower()
+        if lower == "all":
+            return "all"
+        if lower == "current":
+            return cls.get_current_fy_code()
+        return raw
+
+    @classmethod
     def get_fy_date_range(cls, fy_code: str):
         if not fy_code or fy_code.lower() == "all":
             return None, None
@@ -40,6 +60,8 @@ class FinancialYearService:
                     end_year = int(end_str)
                     if end_year < 100:
                         end_year += 2000
+                if end_year != start_year + 1:
+                    raise ValueError(f"Invalid FY span: {fy_code}")
             else:
                 end_year = start_year + 1
 

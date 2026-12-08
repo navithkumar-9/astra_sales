@@ -1,9 +1,11 @@
+from django.core.exceptions import PermissionDenied
 from rest_framework import viewsets, permissions
 from core.models.activity import Activity
 from core.models.user import RoleChoices
 from core.serializers.activity import ActivitySerializer
 from core.permissions import IsActivityOwnerOrAdmin
-from core.services.enquiry_service import refresh_enquiry_caches_after_commit
+from core.services.enquiry_service import schedule_enquiry_cache_refresh
+
 
 class ActivityViewSet(viewsets.ModelViewSet):
     serializer_class = ActivitySerializer
@@ -20,13 +22,20 @@ class ActivityViewSet(viewsets.ModelViewSet):
         return queryset
 
     def perform_create(self, serializer):
+        enquiry = serializer.validated_data.get('enquiry')
+        if (
+            getattr(self.request.user, 'role', None) == RoleChoices.SALES_REP
+            and enquiry
+            and enquiry.sales_rep_id != self.request.user.id
+        ):
+            raise PermissionDenied("You do not have permission to log activities on another sales rep's enquiry.")
         serializer.save(user=self.request.user)
-        refresh_enquiry_caches_after_commit()
+        schedule_enquiry_cache_refresh()
 
     def perform_update(self, serializer):
         serializer.save()
-        refresh_enquiry_caches_after_commit()
+        schedule_enquiry_cache_refresh()
 
     def perform_destroy(self, instance):
         instance.delete()
-        refresh_enquiry_caches_after_commit()
+        schedule_enquiry_cache_refresh()

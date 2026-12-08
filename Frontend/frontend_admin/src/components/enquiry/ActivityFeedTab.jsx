@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { activityService } from '../../services/activityService';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';

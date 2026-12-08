@@ -1,4 +1,3 @@
-import logging
 import threading
 from django.conf import settings
 from django.core.cache import cache
@@ -30,7 +29,7 @@ from core.serializers.master_data import (
     MailCCSerializer,
     OfficialHolidaySerializer,
 )
-from core.services.enquiry_service import refresh_enquiry_caches_after_commit
+from core.services.enquiry_service import schedule_enquiry_cache_refresh
 from core.services.financial_year_service import FinancialYearService
 from core.tasks.mail_tasks import (
     send_mail_all_task,
@@ -38,8 +37,6 @@ from core.tasks.mail_tasks import (
     MAIL_COOLDOWN_CACHE_KEY,
     MAIL_COOLDOWN_SECONDS,
 )
-
-logger = logging.getLogger(__name__)
 
 
 class BaseModelViewSet(viewsets.ModelViewSet):
@@ -74,15 +71,15 @@ class BaseModelViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save()
-        refresh_enquiry_caches_after_commit()
+        schedule_enquiry_cache_refresh()
 
     def perform_update(self, serializer):
         serializer.save()
-        refresh_enquiry_caches_after_commit()
+        schedule_enquiry_cache_refresh()
 
     def perform_destroy(self, instance):
         instance.delete()
-        refresh_enquiry_caches_after_commit()
+        schedule_enquiry_cache_refresh()
 
 
 class SBUViewSet(BaseModelViewSet):
@@ -153,7 +150,7 @@ class MailViewSet(BaseModelViewSet):
             )
 
         acquired = cache.add(MAIL_COOLDOWN_CACHE_KEY, True, timeout=MAIL_COOLDOWN_SECONDS)
-        if not acquired:
+        if acquired is False:
             return Response(
                 {
                     "success": False,

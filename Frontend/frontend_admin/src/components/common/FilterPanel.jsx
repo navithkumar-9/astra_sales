@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from 'react';
-import API from '../../api/axios';
 import { enquiryService } from '../../services/enquiryService';
 import { masterDataService } from '../../services/masterDataService';
 import { userService } from '../../services/userService';
@@ -70,13 +69,13 @@ const FilterPanel = ({
     useEffect(() => {
         if (!showFinancialYearFilter) return;
         let active = true;
-        API.get('/financial-years/')
-            .then((fyRes) => {
+        masterDataService.getFinancialYears()
+            .then((fyData) => {
                 if (!active) return;
-                if (fyRes.data?.success && fyRes.data?.data?.financial_years) {
+                if (fyData?.financial_years) {
                     const dynamicOpts = [
                         { value: 'all', label: 'All Financial Years' },
-                        ...fyRes.data.data.financial_years.map((f) => ({
+                        ...fyData.financial_years.map((f) => ({
                             value: f.code,
                             label: f.label,
                             isCurrent: f.is_current,

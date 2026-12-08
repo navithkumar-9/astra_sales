@@ -1,23 +1,12 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import StatusBadge from '../common/StatusBadge';
 import DocumentsTab from './DocumentsTab';
 import AuditHistoryTab from './AuditHistoryTab';
 import ActivityFeedTab from './ActivityFeedTab';
+import { hasDistinctProjectName, resolveDisplayProjectName } from '../../utils/formatters';
 
-const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, onEdit }) => {
+const ViewEnquiryModalContent = ({ onClose, selectedEnquiry, onRefresh, canEdit, onEdit }) => {
     const [activeTab, setActiveTab] = useState('details');
-
-    if (!show || !selectedEnquiry) return null;
-
-    const getStatusStyle = (status) => {
-        const s = (status || '').toLowerCase();
-        if (s.includes('won')) return { bg: 'rgba(16, 185, 129, 0.1)', color: '#10b981' };
-        if (s.includes('lost') || s.includes('regretted')) return { bg: 'rgba(239, 68, 68, 0.1)', color: '#ef4444' };
-        if (s.includes('hold')) return { bg: 'rgba(245, 158, 11, 0.1)', color: '#f59e0b' };
-        return { bg: 'rgba(154, 85, 255, 0.1)', color: '#9a55ff' };
-    };
-
-    const statusStyle = getStatusStyle(selectedEnquiry.status);
 
     return (
         <div className="modal fade show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.45)', backdropFilter: 'blur(4px)', zIndex: 1050 }}>
@@ -39,7 +28,7 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
                                 <h5 className="modal-title font-weight-bold mb-0" style={{ letterSpacing: '0.5px' }}>Enquiry Details</h5>
                                 <span className="small text-white-50" style={{ fontSize: '0.85rem' }}>
                                     {selectedEnquiry.project_number}
-                                    {selectedEnquiry.project_name && selectedEnquiry.project_name !== selectedEnquiry.project_number && !['.', '_', 'n/a', 'na', '-', '--'].includes(selectedEnquiry.project_name?.trim().toLowerCase()) ? ` — ${selectedEnquiry.project_name}` : ''}
+                                    {hasDistinctProjectName(selectedEnquiry) ? ` — ${selectedEnquiry.project_name}` : ''}
                                 </span>
                             </div>
                         </div>
@@ -106,9 +95,7 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
                                     <div className="enq-details-card bg-white border-0 shadow-sm" style={{ borderLeft: '4px solid #07cdae' }}>
                                         <div className="enq-details-label" style={{ color: '#07cdae' }}>Project Name</div>
                                         <div className="enq-details-value text-dark font-weight-bold">
-                                            {selectedEnquiry.project_name && !['.', '_', 'n/a', 'na', '-', '--'].includes(selectedEnquiry.project_name?.trim().toLowerCase()) 
-                                                ? selectedEnquiry.project_name 
-                                                : (selectedEnquiry.project_number || '-')}
+                                            {resolveDisplayProjectName(selectedEnquiry, selectedEnquiry.project_number || '-')}
                                         </div>
                                     </div>
                                 </div>
@@ -522,6 +509,11 @@ const ViewEnquiryModal = ({ show, onClose, selectedEnquiry, onRefresh, canEdit, 
             </div>
         </div>
     );
+};
+
+const ViewEnquiryModal = (props) => {
+    if (!props.show || !props.selectedEnquiry) return null;
+    return <ViewEnquiryModalContent key={props.selectedEnquiry.id} {...props} />;
 };
 
 export default ViewEnquiryModal;

@@ -106,7 +106,10 @@ class UserDetailView(APIView):
         if serializer.is_valid():
             try:
                 user = UserService.update_user(
-                    requestor=request.user, user_id=pk, data=serializer.validated_data
+                    requestor=request.user,
+                    user_id=pk,
+                    data=serializer.validated_data,
+                    target_user=target_user,
                 )
                 response_serializer = UserSerializer(user)
                 return success_response(

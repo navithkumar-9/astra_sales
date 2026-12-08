@@ -1,17 +1,13 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import API from '../api/axios';
 import { useToast } from '../context/ToastContext';
 import { getCurrentFinancialYear } from '../utils/financialYear';
+import { formatINR, getStatusBadgeStyle } from '../utils/formatters';
 import FilterPanel from '../components/common/FilterPanel';
 
 const calcPercent = (part, total) => {
     if (!total || !part) return 0;
-    return Math.round((part / total) * 100);
-};
-
-const roundPercent = (part, total) => {
-    if (!total) return 0;
     return Math.round((part / total) * 100);
 };
 
@@ -74,9 +70,9 @@ const SalesRepPerformance = () => {
         rfq_date_to: '',
     }));
 
-    const fetchPerformanceData = async (customParams = null) => {
+    const fetchPerformanceData = useCallback(async (customParams = null, signal = undefined) => {
+        setLoading(true);
         try {
-            setLoading(true);
             const params = {};
             const activeFilters = { ...filters, ...(customParams || {}) };
 
@@ -117,23 +113,40 @@ const SalesRepPerformance = () => {
 
             if (customParams?.refresh) params.refresh = 'true';
 
-            const res = await API.get('/dashboard/sales-rep-performance/', { params });
+            const res = await API.get('/dashboard/sales-rep-performance/', {
+                params,
+                ...(signal ? { signal } : {}),
+            });
+            if (signal?.aborted) return;
+
             if (res.data.success) {
                 setPerformanceData(res.data.data);
             } else {
                 showToast(res.data.error || 'Failed to fetch performance data.', 'error');
             }
         } catch (err) {
+            if (err?.name === 'CanceledError' || err?.name === 'AbortError' || err?.code === 'ERR_CANCELED') {
+                return;
+            }
             console.error('Error fetching sales rep performance:', err);
             showToast('An error occurred while loading performance stats.', 'error');
         } finally {
-            setLoading(false);
+            if (!signal?.aborted) {
+                setLoading(false);
+            }
         }
-    };
+    }, [filters, showToast]);
 
     useEffect(() => {
-        fetchPerformanceData();
-    }, [filters]);
+        const controller = new AbortController();
+        const timer = setTimeout(() => {
+            fetchPerformanceData(null, controller.signal);
+        }, 250);
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
+    }, [fetchPerformanceData]);
 
     const toggleRow = (repId) => {
         setExpandedReps(prev => ({
@@ -142,15 +155,7 @@ const SalesRepPerformance = () => {
         }));
     };
 
-    const formatCurrency = (value) => {
-        const num = Number(value);
-        return new Intl.NumberFormat('en-IN', {
-            style: 'currency',
-            currency: 'INR',
-            minimumFractionDigits: 0,
-            maximumFractionDigits: 0
-        }).format(Number.isFinite(num) ? num : 0);
-    };
+    const formatCurrency = formatINR;
 
     const filteredResults = useMemo(() => {
         const query = (tableSearch || '').toLowerCase();
@@ -600,7 +605,7 @@ const SalesRepPerformance = () => {
                                             <div className="small font-weight-bold text-uppercase tracking-wider mb-2" style={{ fontSize: '0.8rem', opacity: 0.85 }}>Total Regretted</div>
                                             <h2 className="mb-2 font-weight-bold" style={{ fontSize: '1.8rem', textShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>{summary.regrettedCount}</h2>
                                             <div className="small mt-2" style={{ opacity: 0.8, fontSize: '0.75rem' }}>
-                                                Regretted + Quote Regretted ({summary.totalEnquiries ? roundPercent(summary.regrettedCount, summary.totalEnquiries) : 0}%)
+                                                Regretted + Quote Regretted ({summary.totalEnquiries ? calcPercent(summary.regrettedCount, summary.totalEnquiries) : 0}%)
                                             </div>
                                         </div>
                                         <div style={{ opacity: 0.85 }}>
@@ -627,7 +632,7 @@ const SalesRepPerformance = () => {
                                             <div className="small font-weight-bold text-uppercase tracking-wider mb-2" style={{ fontSize: '0.8rem', opacity: 0.85 }}>Total Lost</div>
                                             <h2 className="mb-2 font-weight-bold" style={{ fontSize: '1.8rem', textShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>{summary.lostCount}</h2>
                                             <div className="small mt-2" style={{ opacity: 0.8, fontSize: '0.75rem' }}>
-                                                Lost outcomes ({summary.totalEnquiries ? roundPercent(summary.lostCount, summary.totalEnquiries) : 0}%)
+                                                Lost outcomes ({summary.totalEnquiries ? calcPercent(summary.lostCount, summary.totalEnquiries) : 0}%)
                                             </div>
                                         </div>
                                         <div style={{ opacity: 0.85 }}>
@@ -1042,26 +1047,6 @@ const SalesRepPerformance = () => {
     );
 };
 
-const getStatusBadgeStyle = (status) => {
-    const s = (status || '').toLowerCase();
-    if (s.includes('po received') || s.includes('order expected') || s === 'won') {
-        return { bg: '#ecfdf5', text: '#065f46', border: '#a7f3d0' };
-    }
-    if (s.includes('budgetary')) {
-        return { bg: '#f5f3ff', text: '#5b21b6', border: '#ddd6fe' };
-    }
-    if (s.includes('quote submitted') || s.includes('price finalized') || s.includes('costing received')) {
-        return { bg: '#eff6ff', text: '#1e40af', border: '#bfdbfe' };
-    }
-    if (s.includes('pending') || s === 'new') {
-        return { bg: '#fffbeb', text: '#92400e', border: '#fde68a' };
-    }
-    if (s.includes('lost')) {
-        return { bg: '#fef2f2', text: '#991b1b', border: '#fecaca' };
-    }
-    return { bg: '#f1f5f9', text: '#475569', border: '#e2e8f0' };
-};
-
 const SalesRepCustomerTable = ({ customers = [], formatCurrency, navigate, repId, financialYear }) => {
     const [searchTerm, setSearchTerm] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
@@ -1233,7 +1218,7 @@ const SalesRepCustomerTable = ({ customers = [], formatCurrency, navigate, repId
                                                                     className="badge rounded-pill d-inline-flex align-items-center gap-1 px-2 py-1"
                                                                     style={{
                                                                         backgroundColor: badgeStyle.bg,
-                                                                        color: badgeStyle.text,
+                                                                        color: badgeStyle.color,
                                                                         border: `1px solid ${badgeStyle.border}`,
                                                                         fontSize: '0.67rem',
                                                                         fontWeight: '600'
@@ -1408,7 +1393,7 @@ const SalesRepCustomerTable = ({ customers = [], formatCurrency, navigate, repId
                                                                                             className="badge rounded-pill px-2 py-0.5"
                                                                                             style={{
                                                                                                 backgroundColor: bStyle.bg,
-                                                                                                color: bStyle.text,
+                                                                                                color: bStyle.color,
                                                                                                 border: `1px solid ${bStyle.border}`,
                                                                                                 fontSize: '0.67rem'
                                                                                             }}

@@ -1,7 +1,9 @@
 import os
 import logging
+import uuid
 from datetime import datetime
 from typing import Dict, Any
+from django.conf import settings
 from django.utils import timezone
 from django.core.exceptions import PermissionDenied
 from core.models.user import User, RoleChoices
@@ -110,7 +112,7 @@ class ImportService:
 
         storage = LocalStorageProvider()
         timestamp = int(timezone.now().timestamp())
-        secure_filename = f"import_{entity_type}_{user.id}_{timestamp}.{ext}"
+        secure_filename = f"import_{entity_type}_{user.id}_{timestamp}_{uuid.uuid4().hex[:8]}.{ext}"
         saved_path = storage.save(file_obj, secure_filename)
 
         parser = cls.get_parser(ext)
@@ -221,5 +223,9 @@ class ImportService:
             })
             job.save(update_fields=["status", "completed_at", "error_log"])
             raise
+        finally:
+            imports_root = os.path.join(str(settings.MEDIA_ROOT), "imports")
+            if getattr(job, "file_path", None) and job.file_path.startswith(imports_root):
+                LocalStorageProvider().delete(job.file_path)
 
         return job

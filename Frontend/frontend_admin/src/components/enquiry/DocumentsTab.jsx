@@ -1,5 +1,3 @@
-import React from 'react';
-
 const DocumentsTab = ({ enq, canEdit, rfqFile, setRfqFile, poFile, setPoFile, currentStatus }) => {
     
     const status = currentStatus || enq?.status;

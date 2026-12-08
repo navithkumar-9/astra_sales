@@ -1,11 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { enquiryService } from '../../services/enquiryService';
 import { useToast } from '../../context/ToastContext';
 import API from '../../api/axios';
 import { masterDataService } from '../../services/masterDataService';
 import { userService } from '../../services/userService';
 
-const CreateEnquiryModal = ({ show, onClose, onSuccess }) => {
+const CreateEnquiryModalContent = ({ onClose, onSuccess }) => {
     const { showToast } = useToast();
     const today = new Date().toISOString().split('T')[0];
 
@@ -19,12 +19,10 @@ const CreateEnquiryModal = ({ show, onClose, onSuccess }) => {
     const [selectedDivision, setSelectedDivision] = useState('');
     const [rfqDueDate, setRfqDueDate] = useState('');
     const [rfqDueTime, setRfqDueTime] = useState('');
-    const [rfqAssignDate, setRfqAssignDate] = useState(today);
+    const [rfqAssignDate] = useState(today);
     const [selectedRfqType, setSelectedRfqType] = useState('');
     const [selectedFgType, setSelectedFgType] = useState('');
     const [selectedSalesRep, setSelectedSalesRep] = useState('');
-    const [rfqDocument, setRfqDocument] = useState(null);
-    const [poDocument, setPoDocument] = useState(null);
     const [fgDetails, setFgDetails] = useState([{ fg_part_no: '', description: '', qty: '' }]);
     const [previousProjectNumber, setPreviousProjectNumber] = useState('');
     const [submitting, setSubmitting] = useState(false);
@@ -38,70 +36,51 @@ const CreateEnquiryModal = ({ show, onClose, onSuccess }) => {
     const [salesReps, setSalesReps] = useState([]);
 
     useEffect(() => {
-        if (show) {
-            fetchDropdowns();
-            fetchLatestProjectNumber();
-            resetForm();
-        }
-    }, [show]);
+        let active = true;
 
-    const resetForm = () => {
-        setIsProjectNumEditable(false);
-        setRfqDate(today);
-        setRfqNo('');
-        setSelectedCustomer('');
-        setSelectedSbu('');
-        setProjectName('');
-        setSelectedDivision('');
-        setRfqDueDate('');
-        setRfqDueTime('');
-        setRfqAssignDate(today);
-        setSelectedRfqType('');
-        setSelectedFgType('');
-        setSelectedSalesRep('');
-        setFgDetails([{ fg_part_no: '', description: '', qty: '' }]);
-        setRfqDocument(null);
-        setPoDocument(null);
-        setValidationErrors({});
-    };
+        Promise.all([
+            masterDataService.getCustomers({ all: 'true' }),
+            masterDataService.getSBUs({ all: 'true' }),
+            masterDataService.getDivisions({ all: 'true' }),
+            masterDataService.getRFQs({ all: 'true' }),
+            masterDataService.getFGs({ all: 'true' }),
+            userService.getSalesReps(),
+        ])
+            .then(([custRes, sbuRes, divRes, rfqRes, fgRes, salesRes]) => {
+                if (!active) return;
+                setCustomers(Array.isArray(custRes) ? custRes : (custRes?.results || []));
+                setSbus(Array.isArray(sbuRes) ? sbuRes : (sbuRes?.results || []));
+                setDivisions(Array.isArray(divRes) ? divRes : (divRes?.results || []));
+                setRfqTypes(Array.isArray(rfqRes) ? rfqRes : (rfqRes?.results || []));
+                setFgTypes(Array.isArray(fgRes) ? fgRes : (fgRes?.results || []));
+                setSalesReps(Array.isArray(salesRes) ? salesRes : (salesRes?.results || []));
+            })
+            .catch(() => {
+                if (active) showToast('Failed to load lookup configurations.', 'error');
+            });
 
-    const fetchDropdowns = async () => {
-        try {
-            const [custRes, sbuRes, divRes, rfqRes, fgRes, salesRes] = await Promise.all([
-                masterDataService.getCustomers({ all: 'true' }),
-                masterDataService.getSBUs({ all: 'true' }),
-                masterDataService.getDivisions({ all: 'true' }),
-                masterDataService.getRFQs({ all: 'true' }),
-                masterDataService.getFGs({ all: 'true' }),
-                userService.getSalesReps()
-            ]);
-            setCustomers(Array.isArray(custRes) ? custRes : (custRes?.results || []));
-            setSbus(Array.isArray(sbuRes) ? sbuRes : (sbuRes?.results || []));
-            setDivisions(Array.isArray(divRes) ? divRes : (divRes?.results || []));
-            setRfqTypes(Array.isArray(rfqRes) ? rfqRes : (rfqRes?.results || []));
-            setFgTypes(Array.isArray(fgRes) ? fgRes : (fgRes?.results || []));
-            setSalesReps(Array.isArray(salesRes) ? salesRes : (salesRes?.results || []));
-        } catch (err) {
-            showToast('Failed to load lookup configurations.', 'error');
-        }
-    };
+        API.get('/enquiries/next-project-number/')
+            .then((res) => {
+                if (!active) return;
+                const responseData = res.data.success ? res.data.data : res.data;
+                if (responseData && responseData.next_project_number) {
+                    setPreviousProjectNumber(responseData.previous_project_number || 'None');
+                    setProjectNumber(responseData.next_project_number);
+                } else {
+                    setPreviousProjectNumber('None (First Enquiry)');
+                    setProjectNumber('TISPL-4001');
+                }
+            })
+            .catch(() => {
+                if (!active) return;
+                setPreviousProjectNumber('N/A');
+                setProjectNumber('');
+            });
 
-    const fetchLatestProjectNumber = async () => {
-        try {
-            const res = await API.get('/enquiries/next-project-number/');
-            const responseData = res.data.success ? res.data.data : res.data;
-            if (responseData && responseData.next_project_number) {
-                setPreviousProjectNumber(responseData.previous_project_number || 'None');
-                setProjectNumber(responseData.next_project_number);
-            } else {
-                setPreviousProjectNumber('None (First Enquiry)');
-                setProjectNumber('TISPL-4001');
-            }
-        } catch (err) {
-            setPreviousProjectNumber('N/A');
-            setProjectNumber('');
-        }
-    };
+        return () => {
+            active = false;
+        };
+    }, [showToast]);
 
     const handleFgDetailChange = (index, field, value) => {
         const newDetails = [...fgDetails];
@@ -156,24 +135,8 @@ const CreateEnquiryModal = ({ show, onClose, onSuccess }) => {
             }))
         };
 
-        const formData = new FormData();
-        Object.keys(payloadData).forEach(key => {
-            if (key === 'fg_details') {
-                formData.append('fg_details', JSON.stringify(payloadData[key]));
-            } else {
-                formData.append(key, payloadData[key]);
-            }
-        });
-
-        if (rfqDocument) {
-            formData.append('rfq_document', rfqDocument);
-        }
-        if (poDocument) {
-            formData.append('po_document', poDocument);
-        }
-
         try {
-            await enquiryService.create(formData);
+            await enquiryService.create(payloadData);
             showToast('New enquiry created successfully!', 'success');
             onSuccess();
         } catch (err) {
@@ -190,8 +153,6 @@ const CreateEnquiryModal = ({ show, onClose, onSuccess }) => {
             setSubmitting(false);
         }
     };
-
-    if (!show) return null;
 
     return (
         <div className="modal fade show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.45)', backdropFilter: 'blur(4px)', zIndex: 1050 }}>
@@ -576,6 +537,11 @@ const CreateEnquiryModal = ({ show, onClose, onSuccess }) => {
             </div>
         </div>
     );
+};
+
+const CreateEnquiryModal = ({ show, ...props }) => {
+    if (!show) return null;
+    return <CreateEnquiryModalContent {...props} />;
 };
 
 export default CreateEnquiryModal;
