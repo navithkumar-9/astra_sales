@@ -87,7 +87,7 @@ TEMPLATES = [
 WSGI_APPLICATION = "astra_sales.wsgi.application"
 
 
-_db_host = os.getenv("MYSQL_HOST", default="127.0.0.1")
+_db_host = os.getenv("MYSQL_HOST", default="127.0.0.1").strip()
 if _db_host == "mysql":
     try:
         socket.gethostbyname("mysql")
@@ -97,11 +97,11 @@ if _db_host == "mysql":
 DATABASES = {
     "default": {
         "ENGINE": "django_prometheus.db.backends.mysql",
-        "NAME": os.getenv("MYSQL_DB", default="astra_sales"),
-        "USER": os.getenv("MYSQL_USER", default="root"),
-        "PASSWORD": os.getenv("MYSQL_PASSWORD", default="password"),
+        "NAME": os.getenv("MYSQL_DB", default="astra_sales").strip(),
+        "USER": os.getenv("MYSQL_USER", default="root").strip(),
+        "PASSWORD": os.getenv("MYSQL_PASSWORD", default="password").strip(),
         "HOST": _db_host,
-        "PORT": os.getenv("MYSQL_PORT", default="3306"),
+        "PORT": os.getenv("MYSQL_PORT", default="3306").strip(),
         "CONN_MAX_AGE": 600,
         "CONN_HEALTH_CHECKS": True,
     }
@@ -139,7 +139,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
-_redis_url = os.getenv("REDIS_URL", "redis://127.0.0.1:6379/1")
+_redis_url = os.getenv("REDIS_URL", "redis://127.0.0.1:6379/1").strip()
 if "//redis:" in _redis_url:
     try:
         socket.gethostbyname("redis")
@@ -198,9 +198,14 @@ CORS_ALLOW_CREDENTIALS = True
 
 
 _celery_broker = os.getenv(
-    "CELERY_BROKER_URL", "amqp://guest:guest@localhost:5672//"
-)
-if "@rabbitmq:" in _celery_broker:
+    "CELERY_BROKER_URL", "redis://127.0.0.1:6379/2"
+).strip()
+if "//redis:" in _celery_broker:
+    try:
+        socket.gethostbyname("redis")
+    except Exception:
+        _celery_broker = _celery_broker.replace("//redis:", "//127.0.0.1:")
+elif "@rabbitmq:" in _celery_broker:
     try:
         socket.gethostbyname("rabbitmq")
     except Exception:
@@ -211,11 +216,11 @@ if "@rabbitmq:" in _celery_broker:
             _s.close()
             _celery_broker = _celery_broker.replace("@rabbitmq:", "@127.0.0.1:")
         except Exception:
-            _celery_broker = "redis://127.0.0.1:6379/0"
+            _celery_broker = "redis://127.0.0.1:6379/2"
 CELERY_BROKER_URL = _celery_broker
 os.environ["CELERY_BROKER_URL"] = _celery_broker
 
-_celery_backend = os.getenv("CELERY_RESULT_BACKEND", "redis://localhost:6379/0")
+_celery_backend = os.getenv("CELERY_RESULT_BACKEND", "redis://localhost:6379/0").strip()
 if "//redis:" in _celery_backend:
     try:
         socket.gethostbyname("redis")
@@ -226,9 +231,12 @@ os.environ["CELERY_RESULT_BACKEND"] = _celery_backend
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
-CELERY_TIMEZONE = os.getenv("CELERY_TIMEZONE", "Asia/Kolkata")
+CELERY_TIMEZONE = os.getenv("CELERY_TIMEZONE", "Asia/Kolkata").strip()
 AUTO_MAIL_REPORT_HOUR = int(os.getenv("AUTO_MAIL_REPORT_HOUR", 9))
 AUTO_MAIL_REPORT_MINUTE = int(os.getenv("AUTO_MAIL_REPORT_MINUTE", 0))
+AUTO_MAIL_CATCHUP_INTERVAL_SECONDS = max(
+    60, int(os.getenv("AUTO_MAIL_CATCHUP_INTERVAL_SECONDS", 180))
+)
 
 CELERY_TASK_SOFT_TIME_LIMIT = 300
 CELERY_TASK_TIME_LIMIT = 360
@@ -236,6 +244,13 @@ CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_BROKER_CONNECTION_MAX_RETRIES = None
+CELERY_BROKER_TRANSPORT_OPTIONS = {
+    "visibility_timeout": 3600,
+    "socket_connect_timeout": 5,
+    "socket_timeout": 5,
+    "retry_on_timeout": True,
+}
 
 default_exchange = Exchange("default", type="direct")
 email_exchange = Exchange("email", type="direct")
@@ -246,18 +261,23 @@ CELERY_TASK_QUEUES = (
     Queue("email_bulk", email_exchange, routing_key="email.bulk"),
     Queue("email_dlq", email_exchange, routing_key="email.dlq"),
 )
-CELERY_QUEUES = CELERY_TASK_QUEUES
 
 CELERY_TASK_DEFAULT_QUEUE = "default"
 CELERY_TASK_DEFAULT_EXCHANGE = "default"
-CELERY_TASK_DEFAULT_ROUTINGKEY = "default"
+CELERY_TASK_DEFAULT_ROUTING_KEY = "default"
 
 CELERY_TASK_ROUTES = {
-    "core.tasks.mail_tasks.send_single_email_task": {"queue": "default"},
-    "core.tasks.mail_tasks.send_email_batch_task": {"queue": "default"},
-    "core.tasks.mail_tasks.dispatch_campaign_task": {"queue": "default"},
-    "core.tasks.mail_tasks.send_mail_all_task": {"queue": "default"},
-    "core.tasks.mail_tasks.auto_trigger_mail_report_task": {"queue": "default"},
+    "core.tasks.mail_tasks.send_single_email_task": {"queue": "default", "routing_key": "default"},
+    "core.tasks.mail_tasks.send_email_batch_task": {"queue": "default", "routing_key": "default"},
+    "core.tasks.mail_tasks.dispatch_campaign_task": {"queue": "default", "routing_key": "default"},
+    "core.tasks.mail_tasks.send_mail_all_task": {"queue": "default", "routing_key": "default"},
+    "core.tasks.mail_tasks.auto_trigger_mail_report_task": {"queue": "default", "routing_key": "default"},
+    "core.tasks.sla_tasks.check_sla_violations": {"queue": "default", "routing_key": "default"},
+    "core.tasks.cache_tasks.refresh_dashboard_cache": {"queue": "default", "routing_key": "default"},
+    "core.tasks.cache_tasks.refresh_enquiries_cache": {"queue": "default", "routing_key": "default"},
+    "core.tasks.cache_tasks.refresh_all_caches": {"queue": "default", "routing_key": "default"},
+    "core.tasks.export_tasks.run_export_task": {"queue": "default", "routing_key": "default"},
+    "core.tasks.import_tasks.run_import_task": {"queue": "default", "routing_key": "default"},
 }
 
 CELERY_BEAT_SCHEDULE = {
@@ -276,6 +296,11 @@ CELERY_BEAT_SCHEDULE = {
             minute=AUTO_MAIL_REPORT_MINUTE,
             day_of_week="1-6",
         ),
+    },
+    "catchup-business-day-mail-report": {
+        "task": "core.tasks.mail_tasks.auto_trigger_mail_report_task",
+        "schedule": float(AUTO_MAIL_CATCHUP_INTERVAL_SECONDS),
+        "kwargs": {"require_after_schedule_time": True},
     },
 }
 

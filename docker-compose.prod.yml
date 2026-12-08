@@ -123,7 +123,7 @@ services:
     env_file: .env.docker
     environment:
       - SKIP_MIGRATIONS=1
-    command: celery -A astra_sales worker -Q default,email_high_priority,email_bulk,email_dlq --loglevel=info
+    command: celery -A astra_sales worker -Q default,email_high_priority,email_bulk,email_dlq --concurrency=2 --max-tasks-per-child=200 --without-gossip --without-mingle --loglevel=info
     volumes:
       - media_volume_prod:/app/media
     deploy:
@@ -134,8 +134,6 @@ services:
       mysql:
         condition: service_healthy
       redis:
-        condition: service_healthy
-      rabbitmq:
         condition: service_healthy
     networks:
       - astra_network_prod
@@ -288,10 +286,8 @@ services:
     env_file: .env.docker
     environment:
       - SKIP_MIGRATIONS=1
-    command: celery-prometheus-exporter --broker amqp://guest:guest@rabbitmq:5672//
+    command: celery-prometheus-exporter --broker redis://redis:6379/2 --queue-list default email_high_priority email_bulk email_dlq
     depends_on:
-      rabbitmq:
-        condition: service_healthy
       redis:
         condition: service_healthy
     ports:

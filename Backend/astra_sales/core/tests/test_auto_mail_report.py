@@ -193,7 +193,7 @@ class AutoMailScheduleTimezoneTestCase(TestCase):
         self.assertEqual(entry["task"], "core.tasks.mail_tasks.auto_trigger_mail_report_task")
         self.assertEqual(
             settings.CELERY_TASK_ROUTES["core.tasks.mail_tasks.auto_trigger_mail_report_task"],
-            {"queue": "default"},
+            {"queue": "default", "routing_key": "default"},
         )
 
         ist = ZoneInfo("Asia/Kolkata")
@@ -245,4 +245,69 @@ class AutoMailScheduleTimezoneTestCase(TestCase):
         campaign = EmailCampaign.objects.get(pk=result["campaign_id"])
         self.assertEqual(campaign.name, "Auto Business Day Report - 07-12-2026 09:00")
         self.assertEqual(campaign.status, EmailCampaign.Status.COMPLETED)
+
+    def test_catchup_schedule_config_and_window_enforcement(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        from unittest.mock import patch
+        from django.conf import settings
+        from django.core import mail
+
+        self.assertEqual(settings.CELERY_TASK_DEFAULT_ROUTING_KEY, "default")
+        self.assertIn("catchup-business-day-mail-report", settings.CELERY_BEAT_SCHEDULE)
+        catchup_entry = settings.CELERY_BEAT_SCHEDULE["catchup-business-day-mail-report"]
+        self.assertEqual(catchup_entry["task"], "core.tasks.mail_tasks.auto_trigger_mail_report_task")
+        self.assertEqual(catchup_entry["schedule"], float(settings.AUTO_MAIL_CATCHUP_INTERVAL_SECONDS))
+        self.assertEqual(catchup_entry["kwargs"], {"require_after_schedule_time": True})
+        self.assertEqual(
+            settings.CELERY_TASK_ROUTES["core.tasks.sla_tasks.check_sla_violations"],
+            {"queue": "default", "routing_key": "default"},
+        )
+
+        # Before 09:00 IST -> catchup skips (02:59 UTC == 08:29 IST on Monday Dec 7)
+        before_window_utc = datetime(2026, 12, 7, 2, 59, 0, tzinfo=ZoneInfo("UTC"))
+        with patch("core.tasks.mail_tasks.timezone.now", return_value=before_window_utc):
+            early = execute_auto_trigger_mail_report(require_after_schedule_time=True)
+        self.assertTrue(early["skipped"])
+        self.assertEqual(early["reason"], "Before scheduled window")
+        self.assertEqual(len(mail.outbox), 0)
+
+        # After 09:00 IST -> catchup delivers once, second tick is skipped as duplicate
+        after_window_utc = datetime(2026, 12, 7, 6, 0, 0, tzinfo=ZoneInfo("UTC"))
+        with patch("core.tasks.mail_tasks.timezone.now", return_value=after_window_utc):
+            sent = execute_auto_trigger_mail_report(require_after_schedule_time=True)
+            dup = execute_auto_trigger_mail_report(require_after_schedule_time=True)
+        self.assertTrue(sent["success"])
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertTrue(dup["skipped"])
+        self.assertIn("Already executed", dup["reason"])
+
+    def test_distributed_lock_prevents_concurrent_duplicate_dispatch(self):
+        from django.core.cache import cache
+        from django.core import mail
+
+        target_date = date(2026, 12, 8)
+        lock_key = f"lock:auto_mail_report:{target_date.isoformat()}"
+        cache.set(lock_key, "other-worker", timeout=60)
+        try:
+            res = execute_auto_trigger_mail_report(target_date=target_date)
+        finally:
+            cache.delete(lock_key)
+
+        self.assertTrue(res["skipped"])
+        self.assertEqual(res["reason"], "Concurrent lock active")
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_settings_env_urls_have_no_trailing_cr_or_whitespace(self):
+        from django.conf import settings
+
+        for val in (
+            settings.REDIS_URL,
+            settings.CELERY_BROKER_URL,
+            settings.CELERY_RESULT_BACKEND,
+            settings.CELERY_TIMEZONE,
+        ):
+            self.assertEqual(val, val.strip())
+            self.assertNotIn("\r", val)
+            self.assertNotIn("\n", val)
 

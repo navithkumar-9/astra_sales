@@ -1,10 +1,14 @@
 import logging
 import os
+import uuid
+from datetime import time as dt_time, timedelta
 from typing import List, Optional
 from smtplib import SMTPException
+from zoneinfo import ZoneInfo
 from celery import shared_task
+from django.conf import settings
 from django.utils import timezone
-from django.db import close_old_connections
+from django.db import close_old_connections, transaction
 from django.core.cache import cache
 
 from core.services.email_service import EmailService
@@ -169,12 +173,13 @@ def execute_send_mail_all_task(triggered_by_id=None, financial_year=None):
         except Exception:
             logger.exception("Failed to generate RFQ report attachment. Dispatching email summary without attachment.")
 
+        now_local = _get_business_now()
         fy_suffix = f" (FY {financial_year})" if financial_year and str(financial_year).lower() != "all" else ""
-        subject = f"RFQ Update{fy_suffix} - {timezone.now().strftime('%d-%m-%Y')}"
-        body = EmailService.compose_crm_report_body(financial_year=financial_year)
+        subject = f"RFQ Update{fy_suffix} - {now_local.strftime('%d-%m-%Y')}"
+        body = EmailService.compose_crm_report_body(financial_year=financial_year, use_cache=False)
 
         campaign = CampaignService.create_campaign(
-            name=f"CRM Report{fy_suffix} - {timezone.now().strftime('%d-%m-%Y %H:%M')}",
+            name=f"CRM Report{fy_suffix} - {now_local.strftime('%d-%m-%Y %H:%M')}",
             subject=subject,
             body_html=body,
             created_by_id=triggered_by_id,
@@ -223,72 +228,124 @@ def send_mail_all_task(self=None, triggered_by_id=None, financial_year=None):
     return execute_send_mail_all_task(triggered_by_id=triggered_by_id, financial_year=financial_year)
 
 
-def execute_auto_trigger_mail_report(force=False, financial_year=None, target_date=None):
-    from zoneinfo import ZoneInfo
-    from django.conf import settings
-
-    close_old_connections()
+def _get_business_now():
     business_tz = ZoneInfo(getattr(settings, "CELERY_TIMEZONE", "Asia/Kolkata"))
-    now_local = timezone.localtime(timezone.now(), business_tz)
+    return timezone.localtime(timezone.now(), business_tz)
+
+
+def execute_auto_trigger_mail_report(
+    force=False,
+    financial_year=None,
+    target_date=None,
+    require_after_schedule_time=False,
+):
+    close_old_connections()
+    now_local = _get_business_now()
     check_date = target_date or now_local.date()
-    if not force:
-        if not HolidayService.is_business_day(check_date):
-            holiday_name = HolidayService.get_holiday_name(check_date)
-            msg = f"Auto mail report skipped: {check_date} is not a business day ({holiday_name or 'Non-working day'})."
+    scheduled_hour = int(getattr(settings, "AUTO_MAIL_REPORT_HOUR", 9))
+    scheduled_minute = int(getattr(settings, "AUTO_MAIL_REPORT_MINUTE", 0))
+    lock_key = f"lock:auto_mail_report:{check_date.isoformat()}"
+    lock_token = None
+    acquired = None
+    campaign = None
+
+    try:
+        if not force:
+            if not HolidayService.is_business_day(check_date):
+                holiday_name = HolidayService.get_holiday_name(check_date)
+                msg = f"Auto mail report skipped: {check_date} is not a business day ({holiday_name or 'Non-working day'})."
+                logger.info(msg)
+                return {"success": False, "skipped": True, "reason": holiday_name or "Non-working day", "message": msg}
+
+            if require_after_schedule_time and now_local.time() < dt_time(scheduled_hour, scheduled_minute):
+                msg = (
+                    f"Auto mail catch-up skipped: current time {now_local.strftime('%H:%M')} is before "
+                    f"scheduled {scheduled_hour:02d}:{scheduled_minute:02d} {settings.CELERY_TIMEZONE}."
+                )
+                logger.debug(msg)
+                return {"success": False, "skipped": True, "reason": "Before scheduled window", "message": msg}
+
+        lock_token = uuid.uuid4().hex
+        try:
+            acquired = cache.add(lock_key, lock_token, timeout=600)
+        except Exception:
+            acquired = None
+
+        if acquired is False:
+            msg = f"Auto mail report for {check_date} is currently locked by another worker. Skipping duplicate run."
             logger.info(msg)
-            return {"success": False, "skipped": True, "reason": holiday_name or "Non-working day", "message": msg}
+            return {"success": False, "skipped": True, "reason": "Concurrent lock active", "message": msg}
 
         campaign_prefix = f"Auto Business Day Report - {check_date.strftime('%d-%m-%Y')}"
-        already_sent = EmailCampaign.objects.filter(
-            name__startswith=campaign_prefix,
-            status=EmailCampaign.Status.COMPLETED
-        ).exists()
-        if already_sent:
-            msg = f"Auto mail report for {check_date} already successfully sent. Skipping duplicate run."
+        if not force:
+            stale_cutoff = timezone.now() - timedelta(minutes=10)
+            with transaction.atomic():
+                already_sent = EmailCampaign.objects.select_for_update().filter(
+                    name__startswith=campaign_prefix,
+                    status=EmailCampaign.Status.COMPLETED,
+                ).exists()
+                in_flight = EmailCampaign.objects.select_for_update().filter(
+                    name__startswith=campaign_prefix,
+                    status=EmailCampaign.Status.PROCESSING,
+                    updated_at__gte=stale_cutoff,
+                ).exists()
+
+            if already_sent or in_flight:
+                reason = f"Already executed for date {check_date}" if already_sent else f"In progress for date {check_date}"
+                msg = f"Auto mail report for {check_date}: {reason}. Skipping duplicate run."
+                logger.info(msg)
+                return {"success": False, "skipped": True, "reason": reason, "message": msg}
+
+        recipients = EmailService.get_all_recipient_emails()
+        cc_emails = EmailService.get_all_cc_emails()
+        if not recipients:
+            msg = f"No registered notification recipients in Mail settings for {check_date}. Skipping auto report."
             logger.info(msg)
-            return {"success": False, "skipped": True, "reason": f"Already executed for date {check_date}", "message": msg}
+            return {"success": False, "skipped": True, "reason": "No notification email recipients configured in Mail model", "message": msg}
 
-    recipients = EmailService.get_all_recipient_emails()
-    cc_emails = EmailService.get_all_cc_emails()
-    if not recipients:
-        msg = f"No registered notification recipients in Mail settings for {check_date}. Skipping auto report."
-        logger.info(msg)
-        return {"success": False, "skipped": True, "reason": "No notification email recipients configured in Mail model", "message": msg}
+        report_path = None
+        attachments = []
+        try:
+            report_path = ReportService.generate_latest_rfq_report(financial_year=financial_year)
+            if report_path:
+                attachments.append(report_path)
+        except Exception:
+            logger.exception("Failed to generate RFQ report attachment for auto trigger. Dispatching email summary without attachment.")
 
-    report_path = None
-    attachments = []
-    try:
-        report_path = ReportService.generate_latest_rfq_report(financial_year=financial_year)
-        if report_path:
-            attachments.append(report_path)
-    except Exception:
-        logger.exception("Failed to generate RFQ report attachment for auto trigger. Dispatching email summary without attachment.")
+        fy_suffix = f" (FY {financial_year})" if financial_year and str(financial_year).lower() != "all" else ""
+        subject = f"RFQ Business Day Update{fy_suffix} - {check_date.strftime('%d-%m-%Y')}"
+        body = EmailService.compose_crm_report_body(financial_year=financial_year, use_cache=False)
 
-    fy_suffix = f" (FY {financial_year})" if financial_year and str(financial_year).lower() != "all" else ""
-    subject = f"RFQ Business Day Update{fy_suffix} - {check_date.strftime('%d-%m-%Y')}"
-    body = EmailService.compose_crm_report_body(financial_year=financial_year)
+        campaign = CampaignService.create_campaign(
+            name=f"{campaign_prefix} {now_local.strftime('%H:%M')}",
+            subject=subject,
+            body_html=body,
+            created_by_id=None,
+            attachment_path=report_path or "",
+        )
 
-    campaign = CampaignService.create_campaign(
-        name=f"Auto Business Day Report - {check_date.strftime('%d-%m-%Y')} {now_local.strftime('%H:%M')}",
-        subject=subject,
-        body_html=body,
-        created_by_id=None,
-        attachment_path=report_path or "",
-    )
-
-    try:
         res = CampaignService.execute_campaign(campaign.id, recipient_emails=recipients, cc_emails=cc_emails)
+        if res.get("sent", 0) == 0 and res.get("failed", 0) > 0:
+            raise SMTPException(f"Campaign id={campaign.id} failed to deliver to all {res['failed']} recipients.")
+
         msg = f"Auto business day report id={campaign.id} delivered: sent={res['sent']}, failed={res['failed']} for {len(recipients)} recipients with {len(cc_emails)} CCs."
         logger.info(msg)
         return {"success": True, "skipped": False, "campaign_id": campaign.id, "sent": res["sent"], "failed": res["failed"], "message": msg}
     except Exception:
-        logger.exception(f"Error executing auto_trigger_mail_report for campaign id={campaign.id}")
-        EmailCampaign.objects.filter(pk=campaign.id).update(
-            status=EmailCampaign.Status.FAILED,
-            updated_at=timezone.now(),
-        )
+        if campaign and getattr(campaign, "id", None):
+            logger.exception(f"Error executing auto_trigger_mail_report for campaign id={campaign.id}")
+            EmailCampaign.objects.filter(pk=campaign.id).update(
+                status=EmailCampaign.Status.FAILED,
+                updated_at=timezone.now(),
+            )
         raise
     finally:
+        if acquired and lock_token:
+            try:
+                if cache.get(lock_key) == lock_token:
+                    cache.delete(lock_key)
+            except Exception:
+                pass
         close_old_connections()
 
 
@@ -305,9 +362,20 @@ def execute_auto_trigger_mail_report(force=False, financial_year=None, target_da
     acks_late=True,
     reject_on_worker_lost=True,
 )
-def auto_trigger_mail_report_task(self, force=False, financial_year=None, target_date=None):
+def auto_trigger_mail_report_task(
+    self,
+    force=False,
+    financial_year=None,
+    target_date=None,
+    require_after_schedule_time=False,
+):
     try:
-        return execute_auto_trigger_mail_report(force=force, financial_year=financial_year, target_date=target_date)
+        return execute_auto_trigger_mail_report(
+            force=force,
+            financial_year=financial_year,
+            target_date=target_date,
+            require_after_schedule_time=require_after_schedule_time,
+        )
     except Exception as exc:
         if EmailService.is_transient_error(exc) and self.request.retries < self.max_retries:
             logger.warning(f"Transient error in auto_trigger_mail_report_task. Retrying ({self.request.retries + 1}/{self.max_retries})...")

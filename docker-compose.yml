@@ -124,7 +124,7 @@ services:
     environment:
       - PYTHONDONTWRITEBYTECODE=1
       - SKIP_MIGRATIONS=1
-    command: celery -A astra_sales worker -Q default,email_high_priority,email_bulk,email_dlq --loglevel=info
+    command: celery -A astra_sales worker -Q default,email_high_priority,email_bulk,email_dlq --concurrency=2 --max-tasks-per-child=200 --without-gossip --without-mingle --loglevel=info
     volumes:
       - ./Backend/astra_sales:/app
     deploy:
@@ -294,10 +294,8 @@ services:
     container_name: astra_celery_exporter
     restart: unless-stopped
     env_file: .env.docker
-    command: celery-prometheus-exporter --broker amqp://guest:guest@rabbitmq:5672//
+    command: celery-prometheus-exporter --broker redis://redis:6379/2 --queue-list default email_high_priority email_bulk email_dlq
     depends_on:
-      rabbitmq:
-        condition: service_healthy
       redis:
         condition: service_healthy
     ports:

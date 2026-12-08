@@ -11,6 +11,7 @@ from smtplib import (
     SMTPAuthenticationError,
 )
 from typing import List, Optional, Tuple, Dict, Any
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.core.mail import get_connection, EmailMessage
@@ -75,16 +76,17 @@ class EmailService:
         return False
 
     @classmethod
-    def compose_crm_report_body(cls, financial_year: Optional[str] = None) -> str:
+    def compose_crm_report_body(cls, financial_year: Optional[str] = None, use_cache: bool = True) -> str:
         """
         Compile the CRM KPI report HTML body.
-        Uses cached dashboard stats when available to avoid database load.
+        Uses cached dashboard stats when available to avoid database load unless use_cache=False.
         Filters summary KPIs and open RFQ status according to the requested financial year.
         """
 
-        stats = CacheService.get_dashboard_stats(fy=financial_year)
+        stats = CacheService.get_dashboard_stats(fy=financial_year) if use_cache else None
         if not stats:
             stats = DashboardService.calculate_stats(financial_year=financial_year)
+            CacheService.set_dashboard_stats(stats, fy=financial_year)
 
         kpis = stats.get("kpis", {})
         if not kpis.get("quoted90Days"):
@@ -111,9 +113,10 @@ class EmailService:
             fy_label = "All Financial Years"
             fy_note = "Displaying data across all Financial Years."
 
+        business_tz = ZoneInfo(getattr(settings, "CELERY_TIMEZONE", "Asia/Kolkata"))
         context = {
             "kpis": kpis,
-            "current_date": timezone.now().strftime("%d-%m-%Y"),
+            "current_date": timezone.localtime(timezone.now(), business_tz).strftime("%d-%m-%Y"),
             "enquiries": enquiries,
             "financial_year": financial_year,
             "fy_label": fy_label,
