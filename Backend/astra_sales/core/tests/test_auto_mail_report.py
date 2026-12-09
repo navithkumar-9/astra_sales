@@ -339,7 +339,7 @@ class AutoMailScheduleTimezoneTestCase(TestCase):
         from django.conf import settings
 
         backend_root = Path(settings.BASE_DIR)
-        for rel in ("requirements.txt", "Dockerfile", "entrypoint.sh", "cron/run_cron_job.sh"):
+        for rel in ("requirements.txt", "Dockerfile", "entrypoint.sh"):
             raw = (backend_root / rel).read_bytes()
             self.assertNotIn(b"\r", raw, f"CR byte found in {rel}")
         reqs_txt = (backend_root / "requirements.txt").read_text()
@@ -350,8 +350,7 @@ class AutoMailScheduleTimezoneTestCase(TestCase):
         dockerfile_txt = (backend_root / "Dockerfile").read_text()
         self.assertIn("tzdata", dockerfile_txt)
         self.assertIn("gosu", dockerfile_txt)
-        self.assertIn("cron", dockerfile_txt)
-        self.assertIn("/app/cron/run_cron_job.sh", dockerfile_txt)
+        self.assertNotIn("cron\n", dockerfile_txt)
 
     def test_root_logs_folder_and_auto_mail_file_logging(self):
         import logging
@@ -405,21 +404,21 @@ class AutoMailScheduleTimezoneTestCase(TestCase):
 
         entrypoint_txt = (Path(settings.BASE_DIR) / "entrypoint.sh").read_text(encoding="utf-8")
         self.assertIn("should_start_internal_cron", entrypoint_txt)
-        self.assertIn("configure_and_start_cron", entrypoint_txt)
-        self.assertIn("astra_sales.cron_config", entrypoint_txt)
-        self.assertIn("/etc/cron.d/astra-auto-mail", entrypoint_txt)
+        self.assertIn("start_internal_scheduler", entrypoint_txt)
+        self.assertIn("astra_sales.cron_scheduler", entrypoint_txt)
 
-    def test_cron_config_schedule_env_serialization_and_timezone_safety(self):
+    def test_cron_config_schedule_helpers_and_timezone_safety(self):
         import tempfile
+        from datetime import datetime
         from pathlib import Path
         from unittest.mock import patch
+        from zoneinfo import ZoneInfo
         from django.core.management import call_command
         from astra_sales.cron_config import (
             build_auto_mail_cron_times,
-            render_crontab_content,
+            parse_dow_set,
+            resolve_test_target,
             resolve_zoneinfo_path,
-            serialize_env_exports,
-            sync_system_timezone,
         )
 
         self.assertEqual(
@@ -430,88 +429,104 @@ class AutoMailScheduleTimezoneTestCase(TestCase):
             build_auto_mail_cron_times(8, 55),
             [(55, 8, "1-6"), (0, 9, "1-6"), (10, 9, "1-6")],
         )
+        self.assertEqual(parse_dow_set("1-6"), {1, 2, 3, 4, 5, 6})
+
+        ist = ZoneInfo("Asia/Kolkata")
         self.assertEqual(
-            build_auto_mail_cron_times(23, 50),
-            [(50, 23, "1-6"), (55, 23, "1-6"), (5, 0, "0,2,3,4,5,6")],
+            resolve_test_target(now=datetime(2026, 12, 9, 12, 12, tzinfo=ist), test_delay_minutes=3),
+            datetime(2026, 12, 9, 12, 15, tzinfo=ist),
+        )
+        self.assertIsNone(
+            resolve_test_target(now=datetime(2026, 12, 10, 9, 0, tzinfo=ist), test_at="2026-12-09T12:05")
         )
 
-        crontab_txt = render_crontab_content(hour=9, minute=0)
-        self.assertTrue(crontab_txt.endswith("\n"))
-        self.assertIn("/usr/sbin", crontab_txt)
-        self.assertIn("0 9 * * 1-6 root gosu astra /app/cron/run_cron_job.sh python manage.py trigger_auto_mail --require-window", crontab_txt)
-        self.assertIn("*/30 * * * * root gosu astra /app/cron/run_cron_job.sh python manage.py check_sla_violations", crontab_txt)
-
-        env_txt = serialize_env_exports({
-            "MYSQL_PASSWORD": "root@123 $special*",
-            "DJANGO_ALLOWED_HOSTS": "*",
-            "UID": "0",
-            "BAD-KEY": "skip",
-        })
-        self.assertIn("export MYSQL_PASSWORD='root@123 $special*'", env_txt)
-        self.assertIn("export DJANGO_ALLOWED_HOSTS='*'", env_txt)
-        self.assertNotIn("UID=", env_txt)
-        self.assertNotIn("BAD-KEY", env_txt)
-
         with tempfile.TemporaryDirectory() as tmp_dir:
-            root = Path(tmp_dir)
-            zone_root = root / "zoneinfo"
+            zone_root = Path(tmp_dir) / "zoneinfo"
             (zone_root / "Asia").mkdir(parents=True)
             (zone_root / "Asia" / "Kolkata").write_text("IST", encoding="utf-8")
             name, path = resolve_zoneinfo_path("../../etc/passwd", zoneinfo_root=zone_root)
             self.assertEqual(name, "Asia/Kolkata")
             self.assertEqual(path, (zone_root / "Asia" / "Kolkata").resolve())
 
-            localtime_file = root / "localtime"
-            tz_file = root / "timezone"
-            synced = sync_system_timezone(
-                "Asia/Kolkata",
-                zoneinfo_root=zone_root,
-                localtime_path=localtime_file,
-                timezone_file=tz_file,
-            )
-            self.assertEqual(synced, "Asia/Kolkata")
-            self.assertEqual(tz_file.read_text(encoding="utf-8"), "Asia/Kolkata\n")
-            self.assertTrue(localtime_file.is_symlink())
-
         with patch("core.management.commands.check_sla_violations.check_sla_violations", return_value="SLA ok") as mock_sla:
             call_command("check_sla_violations")
             mock_sla.assert_called_once()
 
-    def test_post_build_test_delay_cron_line_and_env_setting(self):
+    def test_python_cron_scheduler_daily_catchup_post_start_test_and_sla(self):
         from datetime import datetime
         from pathlib import Path
         from zoneinfo import ZoneInfo
         from django.conf import settings
-        from astra_sales.cron_config import render_crontab_content
+        from astra_sales.cron_scheduler import CronScheduler
 
         ist = ZoneInfo("Asia/Kolkata")
-        boot_time = datetime(2026, 12, 9, 11, 50, 12, tzinfo=ist)
-        tab = render_crontab_content(hour=9, minute=0, test_delay_minutes=3, now=boot_time)
-        self.assertIn("0 9 * * 1-6 root gosu astra /app/cron/run_cron_job.sh python manage.py trigger_auto_mail --require-window", tab)
-        self.assertIn("53 11 9 12 * root gosu astra /app/cron/run_cron_job.sh python manage.py trigger_auto_mail --force", tab)
+        calls = []
 
-        year_end_boot = datetime(2026, 12, 31, 23, 58, 0, tzinfo=ist)
-        rollover_tab = render_crontab_content(hour=9, minute=0, test_delay_minutes=3, now=year_end_boot)
-        self.assertIn("1 0 1 1 * root gosu astra /app/cron/run_cron_job.sh python manage.py trigger_auto_mail --force", rollover_tab)
+        def fake_runner(args):
+            calls.append(list(args))
+            return (0, "delivered")
 
-        explicit_tab = render_crontab_content(
-            hour=9,
-            minute=0,
-            test_at="2026-12-09 12:05",
-            now=datetime(2026, 12, 9, 12, 1, 0, tzinfo=ist),
+        sched = CronScheduler(
+            app_dir=Path(settings.BASE_DIR),
+            startup_now=datetime(2026, 12, 7, 8, 59, tzinfo=ist),
+            test_delay_minutes=0,
+            runner=fake_runner,
         )
-        self.assertIn("5 12 9 12 * root gosu astra /app/cron/run_cron_job.sh python manage.py trigger_auto_mail --force", explicit_tab)
+        self.assertEqual(sched.step(datetime(2026, 12, 7, 8, 59, tzinfo=ist)), [])
+        sched.step(datetime(2026, 12, 7, 9, 0, 5, tzinfo=ist))
+        self.assertEqual(calls, [["trigger_auto_mail", "--require-window"], ["check_sla_violations"]])
 
-        expired_tab = render_crontab_content(
-            hour=9,
-            minute=0,
-            test_at="2026-12-09 12:05",
-            now=datetime(2026, 12, 10, 9, 0, 0, tzinfo=ist),
+        # Catch-up at 09:05 / 09:15 skips spawning once day is completed; 09:30 runs SLA only.
+        sched.step(datetime(2026, 12, 7, 9, 5, tzinfo=ist))
+        sched.step(datetime(2026, 12, 7, 9, 30, tzinfo=ist))
+        self.assertEqual(calls[-1], ["check_sla_violations"])
+        self.assertEqual(sum(1 for c in calls if c[0] == "trigger_auto_mail"), 1)
+
+        # Sunday skips daily report completely.
+        calls.clear()
+        sched.step(datetime(2026, 12, 13, 9, 0, tzinfo=ist))
+        self.assertEqual(calls, [["check_sla_violations"]])
+
+        # Transient failure triggers retry after 180s catchup interval.
+        retry_calls = []
+        outcomes = iter([(1, "SMTP timeout"), (0, "delivered")])
+
+        def flaky_runner(args):
+            retry_calls.append(list(args))
+            if args[0] == "trigger_auto_mail":
+                return next(outcomes)
+            return (0, "SLA ok")
+
+        retry_sched = CronScheduler(
+            app_dir=Path(settings.BASE_DIR),
+            startup_now=datetime(2026, 12, 8, 8, 59, tzinfo=ist),
+            catchup_interval_seconds=180,
+            runner=flaky_runner,
         )
-        self.assertNotIn("--force", expired_tab)
+        retry_sched.step(datetime(2026, 12, 8, 9, 0, tzinfo=ist))
+        retry_sched.step(datetime(2026, 12, 8, 9, 3, tzinfo=ist))
+        self.assertEqual(
+            [c for c in retry_calls if c[0] == "trigger_auto_mail"],
+            [["trigger_auto_mail", "--require-window"], ["trigger_auto_mail", "--require-window"]],
+        )
+
+        # Post-start explicit test trigger fires cleanly at configured time (12:20 IST today).
+        test_calls = []
+        target_sched = CronScheduler(
+            app_dir=Path(settings.BASE_DIR),
+            startup_now=datetime(2026, 12, 9, 12, 18, tzinfo=ist),
+            test_at="2026-12-09T12:20",
+            runner=lambda args: test_calls.append(list(args)) or (0, "delivered"),
+        )
+        target_sched.step(datetime(2026, 12, 9, 12, 18, 10, tzinfo=ist))
+        self.assertEqual(test_calls, [])
+        target_sched.step(datetime(2026, 12, 9, 12, 20, 2, tzinfo=ist))
+        target_sched.step(datetime(2026, 12, 9, 12, 21, 2, tzinfo=ist))
+        self.assertEqual(test_calls, [["trigger_auto_mail", "--force"]])
 
         env_txt = (Path(settings.BASE_DIR).parent.parent / ".env.docker").read_text(encoding="utf-8")
-        self.assertIn("AUTO_MAIL_TEST_AT=2026-12-09 12:05", env_txt)
+        self.assertIn("AUTO_MAIL_TEST_AT=2026-12-09T12:20", env_txt)
+        self.assertIn("AUTO_MAIL_TEST_DELAY_MINUTES=0", env_txt)
 
     def test_permanent_vs_transient_smtp_failure_and_pre_campaign_error_logging(self):
         from smtplib import SMTPAuthenticationError, SMTPServerDisconnected

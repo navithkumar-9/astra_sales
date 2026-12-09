@@ -37,23 +37,13 @@ should_start_internal_cron() {
     return 1
 }
 
-configure_and_start_cron() {
-    if [ "$(id -u)" != "0" ] || ! command -v cron >/dev/null 2>&1; then
-        return 0
-    fi
-    chmod +x /app/cron/run_cron_job.sh 2>/dev/null || true
-    if python3 -m astra_sales.cron_config \
-        --write-env /tmp/astra_cron.env \
-        --write-crontab /etc/cron.d/astra-auto-mail \
-        --sync-timezone; then
-        chown astra:astra /tmp/astra_cron.env && chmod 0600 /tmp/astra_cron.env
-        chown root:root /etc/cron.d/astra-auto-mail && chmod 0644 /etc/cron.d/astra-auto-mail
-        rm -f /var/run/crond.pid
-        cron
-        echo "Internal cron scheduler started (TZ=${CELERY_TIMEZONE:-Asia/Kolkata})."
+start_internal_scheduler() {
+    if [ "$(id -u)" = "0" ]; then
+        gosu astra python3 -u -m astra_sales.cron_scheduler &
     else
-        echo "WARNING: Failed to configure internal cron scheduler."
+        python3 -u -m astra_sales.cron_scheduler &
     fi
+    echo "Internal scheduler started (TZ=${CELERY_TIMEZONE:-Asia/Kolkata})."
 }
 
 # If invoked for celery worker or exporter, do NOT run migrations or collect static
@@ -78,7 +68,7 @@ else
 fi
 
 if should_start_internal_cron "$@"; then
-    configure_and_start_cron
+    start_internal_scheduler
 fi
 
 # Start server or execute passed command

@@ -10,7 +10,7 @@ ENV PYTHONUNBUFFERED=1
 # Set working directory
 WORKDIR /app
 
-# Install system dependencies required for mysqlclient, tini, gosu, tzdata, cron, and dos2unix
+# Install system dependencies required for mysqlclient, tini, gosu, tzdata, and dos2unix
 RUN apt-get update && apt-get install -y --no-install-recommends \
     default-libmysqlclient-dev \
     build-essential \
@@ -19,7 +19,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     tini \
     gosu \
     tzdata \
-    cron \
     && rm -rf /var/lib/apt/lists/*
 
 # Create a non-root user
@@ -34,8 +33,8 @@ COPY . .
 
 # Create persistent mount targets & fix line endings/permissions
 RUN mkdir -p /app/logs /app/media \
-    && dos2unix /app/entrypoint.sh /app/cron/run_cron_job.sh \
-    && chmod +x /app/entrypoint.sh /app/cron/run_cron_job.sh \
+    && dos2unix /app/entrypoint.sh \
+    && chmod +x /app/entrypoint.sh \
     && chown -R astra:astra /app
 
 # Expose server port
