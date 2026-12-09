@@ -584,10 +584,11 @@ class AutoMailScheduleTimezoneTestCase(TestCase):
         self.assertEqual(test_calls, [["trigger_auto_mail", "--force"]])
 
         env_txt = (Path(settings.BASE_DIR).parent.parent / ".env.docker").read_text(encoding="utf-8")
+        self.assertIn("CELERY_TIMEZONE=Asia/Kolkata", env_txt)
         self.assertIn("AUTO_MAIL_REPORT_HOUR=9", env_txt)
         self.assertIn("AUTO_MAIL_REPORT_MINUTE=0", env_txt)
         self.assertIn("AUTO_MAIL_TEST_DELAY_MINUTES=0", env_txt)
-        self.assertIn("AUTO_MAIL_TEST_AT=2026-12-09T12:58", env_txt)
+        self.assertRegex(env_txt, r"(?m)^AUTO_MAIL_TEST_AT=\s*$")
 
     def test_permanent_vs_transient_smtp_failure_and_pre_campaign_error_logging(self):
         from smtplib import SMTPAuthenticationError, SMTPServerDisconnected
