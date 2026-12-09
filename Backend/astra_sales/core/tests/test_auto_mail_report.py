@@ -510,22 +510,22 @@ class AutoMailScheduleTimezoneTestCase(TestCase):
             [["trigger_auto_mail", "--require-window"], ["trigger_auto_mail", "--require-window"]],
         )
 
-        # Post-start explicit test trigger fires cleanly at configured time (12:20 IST today).
+        # Post-start explicit test trigger fires cleanly at configured time (12:43 IST today).
         test_calls = []
         target_sched = CronScheduler(
             app_dir=Path(settings.BASE_DIR),
-            startup_now=datetime(2026, 12, 9, 12, 18, tzinfo=ist),
-            test_at="2026-12-09T12:20",
+            startup_now=datetime(2026, 12, 9, 12, 41, tzinfo=ist),
+            test_at="2026-12-09T12:43",
             runner=lambda args: test_calls.append(list(args)) or (0, "delivered"),
         )
-        target_sched.step(datetime(2026, 12, 9, 12, 18, 10, tzinfo=ist))
+        target_sched.step(datetime(2026, 12, 9, 12, 41, 10, tzinfo=ist))
         self.assertEqual(test_calls, [])
-        target_sched.step(datetime(2026, 12, 9, 12, 20, 2, tzinfo=ist))
-        target_sched.step(datetime(2026, 12, 9, 12, 21, 2, tzinfo=ist))
+        target_sched.step(datetime(2026, 12, 9, 12, 43, 2, tzinfo=ist))
+        target_sched.step(datetime(2026, 12, 9, 12, 44, 2, tzinfo=ist))
         self.assertEqual(test_calls, [["trigger_auto_mail", "--force"]])
 
         env_txt = (Path(settings.BASE_DIR).parent.parent / ".env.docker").read_text(encoding="utf-8")
-        self.assertIn("AUTO_MAIL_TEST_AT=2026-12-09T12:20", env_txt)
+        self.assertIn("AUTO_MAIL_TEST_AT=2026-12-09T12:43", env_txt)
         self.assertIn("AUTO_MAIL_TEST_DELAY_MINUTES=0", env_txt)
 
     def test_permanent_vs_transient_smtp_failure_and_pre_campaign_error_logging(self):
