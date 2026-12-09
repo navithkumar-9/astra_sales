@@ -54,12 +54,44 @@ def _get_tzinfo(tz_name: str):
         return dt_timezone(timedelta(hours=5, minutes=30), name="IST")
 
 
+def _parse_test_at(test_at: str, tzinfo) -> Optional[datetime]:
+    raw = (test_at or "").strip()
+    if not raw:
+        return None
+    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M"):
+        try:
+            parsed = datetime.strptime(raw, fmt)
+            return parsed.replace(tzinfo=tzinfo)
+        except ValueError:
+            continue
+    return None
+
+
+def _resolve_test_target(
+    *,
+    now: datetime,
+    test_delay_minutes: int = 0,
+    test_at: str = "",
+) -> Optional[datetime]:
+    explicit = _parse_test_at(test_at, now.tzinfo)
+    if explicit is not None:
+        if explicit > now:
+            return explicit
+        if (now - explicit) <= timedelta(minutes=30):
+            return now + timedelta(minutes=1)
+        return None
+    if test_delay_minutes > 0:
+        return now + timedelta(minutes=int(test_delay_minutes))
+    return None
+
+
 def render_crontab_content(
     hour: int = 9,
     minute: int = 0,
     runner_path: str = "/app/cron/run_cron_job.sh",
     include_sla: bool = True,
     test_delay_minutes: int = 0,
+    test_at: str = "",
     now: Optional[datetime] = None,
     tz_name: str = DEFAULT_CRON_TIMEZONE,
 ) -> str:
@@ -74,9 +106,9 @@ def render_crontab_content(
             f"{entry_minute} {entry_hour} * * {dow_expr} root "
             f"gosu astra {runner_path} python manage.py trigger_auto_mail --require-window"
         )
-    if test_delay_minutes > 0:
-        ref_now = now if now is not None else datetime.now(_get_tzinfo(tz_name))
-        target = ref_now + timedelta(minutes=int(test_delay_minutes))
+    ref_now = now if now is not None else datetime.now(_get_tzinfo(tz_name))
+    target = _resolve_test_target(now=ref_now, test_delay_minutes=test_delay_minutes, test_at=test_at)
+    if target is not None:
         lines.append(
             f"{target.minute} {target.hour} {target.day} {target.month} * root "
             f"gosu astra {runner_path} python manage.py trigger_auto_mail --force"
@@ -161,6 +193,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         hour = int(os.getenv("AUTO_MAIL_REPORT_HOUR", "9").strip() or "9")
         minute = int(os.getenv("AUTO_MAIL_REPORT_MINUTE", "0").strip() or "0")
         test_delay = max(0, int(os.getenv("AUTO_MAIL_TEST_DELAY_MINUTES", "0").strip() or "0"))
+        test_at = os.getenv("AUTO_MAIL_TEST_AT", "").strip()
         ref_now = datetime.now(_get_tzinfo(tz_name))
         _write_text_file(
             args.write_crontab,
@@ -168,13 +201,14 @@ def main(argv: Optional[List[str]] = None) -> int:
                 hour=hour,
                 minute=minute,
                 test_delay_minutes=test_delay,
+                test_at=test_at,
                 now=ref_now,
                 tz_name=tz_name,
             ),
             mode=0o644,
         )
-        if test_delay > 0:
-            target = ref_now + timedelta(minutes=test_delay)
+        target = _resolve_test_target(now=ref_now, test_delay_minutes=test_delay, test_at=test_at)
+        if target is not None:
             print(
                 f"Scheduled post-start verification mail at "
                 f"{target.strftime('%Y-%m-%d %H:%M:00 %Z')} ({tz_name})."

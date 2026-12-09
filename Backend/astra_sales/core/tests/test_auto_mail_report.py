@@ -494,8 +494,24 @@ class AutoMailScheduleTimezoneTestCase(TestCase):
         rollover_tab = render_crontab_content(hour=9, minute=0, test_delay_minutes=3, now=year_end_boot)
         self.assertIn("1 0 1 1 * root gosu astra /app/cron/run_cron_job.sh python manage.py trigger_auto_mail --force", rollover_tab)
 
+        explicit_tab = render_crontab_content(
+            hour=9,
+            minute=0,
+            test_at="2026-12-09 12:05",
+            now=datetime(2026, 12, 9, 12, 1, 0, tzinfo=ist),
+        )
+        self.assertIn("5 12 9 12 * root gosu astra /app/cron/run_cron_job.sh python manage.py trigger_auto_mail --force", explicit_tab)
+
+        expired_tab = render_crontab_content(
+            hour=9,
+            minute=0,
+            test_at="2026-12-09 12:05",
+            now=datetime(2026, 12, 10, 9, 0, 0, tzinfo=ist),
+        )
+        self.assertNotIn("--force", expired_tab)
+
         env_txt = (Path(settings.BASE_DIR).parent.parent / ".env.docker").read_text(encoding="utf-8")
-        self.assertIn("AUTO_MAIL_TEST_DELAY_MINUTES=3", env_txt)
+        self.assertIn("AUTO_MAIL_TEST_AT=2026-12-09 12:05", env_txt)
 
     def test_permanent_vs_transient_smtp_failure_and_pre_campaign_error_logging(self):
         from smtplib import SMTPAuthenticationError, SMTPServerDisconnected
