@@ -131,6 +131,65 @@ class AutoTriggerMailReportTestCase(TestCase):
         self.assertEqual(result.get("reason"), "No notification email recipients configured in Mail model")
         self.assertEqual(len(mail.outbox), 0)
 
+    def test_auto_and_manual_reports_match_subject_fy_and_payload(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        from unittest.mock import patch
+        from core.tasks.mail_tasks import execute_send_mail_all_task
+
+        Enquiry.objects.create(
+            project_number="PRJ-OLD-FY-001",
+            rfq_date=date(2025, 11, 1),
+            rfq_no="RFQ-OLD-001",
+            customer=self.customer,
+            sbu=self.sbu,
+            project_name="Prior FY Project",
+            division=self.division,
+            rfq_due_date=date(2025, 11, 10),
+            rfq_due_time="17:00:00",
+            rfq_assign_date=date(2025, 11, 1),
+            rfq_type=self.rfq_type,
+            fg_type=self.fg_type,
+            sales_rep=self.user,
+            status=Enquiry.StatusChoices.PENDING_ENGG,
+            quote_value=100000.00,
+        )
+        pending_current = Enquiry.objects.create(
+            project_number="PRJ-CURR-FY-001",
+            rfq_date=date(2026, 11, 25),
+            rfq_no="RFQ-CURR-001",
+            customer=self.customer,
+            sbu=self.sbu,
+            project_name="Current FY Project",
+            division=self.division,
+            rfq_due_date=date(2026, 12, 15),
+            rfq_due_time="17:00:00",
+            rfq_assign_date=date(2026, 11, 25),
+            rfq_type=self.rfq_type,
+            fg_type=self.fg_type,
+            sales_rep=self.user,
+            status=Enquiry.StatusChoices.PENDING_ENGG,
+            quote_value=250000.00,
+        )
+
+        mock_now_utc = datetime(2026, 12, 9, 3, 30, 0, tzinfo=ZoneInfo("UTC"))
+        with patch("core.tasks.mail_tasks.timezone.now", return_value=mock_now_utc):
+            auto_res = execute_auto_trigger_mail_report()
+            manual_res = execute_send_mail_all_task(financial_year="2026-27")
+
+        self.assertTrue(auto_res["success"])
+        self.assertIn("queued successfully", manual_res)
+        self.assertEqual(len(mail.outbox), 2)
+
+        auto_msg, manual_msg = mail.outbox[0], mail.outbox[1]
+        self.assertEqual(auto_msg.subject, "RFQ Update (FY 2026-27) - 09-12-2026")
+        self.assertEqual(auto_msg.subject, manual_msg.subject)
+        self.assertEqual(auto_msg.body, manual_msg.body)
+        self.assertEqual(auto_msg.attachments, manual_msg.attachments)
+        self.assertIn(pending_current.project_number, auto_msg.body)
+        self.assertNotIn("PRJ-OLD-FY-001", auto_msg.body)
+        self.assertEqual(auto_msg.attachments[0][0], "Daily-Tracker-FY2026-27-09-12-2026.csv")
+
 
 class OfficialHolidayAPITestCase(TestCase):
     def setUp(self):
@@ -525,8 +584,10 @@ class AutoMailScheduleTimezoneTestCase(TestCase):
         self.assertEqual(test_calls, [["trigger_auto_mail", "--force"]])
 
         env_txt = (Path(settings.BASE_DIR).parent.parent / ".env.docker").read_text(encoding="utf-8")
-        self.assertIn("AUTO_MAIL_TEST_AT=2026-12-09T12:43", env_txt)
+        self.assertIn("AUTO_MAIL_REPORT_HOUR=9", env_txt)
+        self.assertIn("AUTO_MAIL_REPORT_MINUTE=0", env_txt)
         self.assertIn("AUTO_MAIL_TEST_DELAY_MINUTES=0", env_txt)
+        self.assertRegex(env_txt, r"(?m)^AUTO_MAIL_TEST_AT=\s*$")
 
     def test_permanent_vs_transient_smtp_failure_and_pre_campaign_error_logging(self):
         from smtplib import SMTPAuthenticationError, SMTPServerDisconnected

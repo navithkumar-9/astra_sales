@@ -12,6 +12,7 @@ from django.core.cache import cache
 
 from core.services.email_service import EmailService
 from core.services.campaign_service import CampaignService
+from core.services.financial_year_service import FinancialYearService
 from core.services.report_service import ReportService
 from core.services.holiday_service import HolidayService
 from core.models.email_log import EmailLog
@@ -136,6 +137,18 @@ def dispatch_campaign_task(self, campaign_id: int):
         raise
 
 
+def _resolve_report_fy_and_subject(financial_year, report_date):
+    """Default empty/unspecified FY to the active business FY so auto and manual reports match."""
+    raw_fy = str(financial_year).strip() if financial_year is not None else ""
+    if not raw_fy or raw_fy.lower() == "current":
+        effective_fy = FinancialYearService.get_current_fy_code(as_of_date=report_date)
+    else:
+        effective_fy = FinancialYearService.normalize_fy_code(raw_fy)
+    fy_suffix = f" (FY {effective_fy})" if effective_fy and effective_fy.lower() != "all" else ""
+    subject = f"RFQ Update{fy_suffix} - {report_date.strftime('%d-%m-%Y')}"
+    return effective_fy, fy_suffix, subject
+
+
 def _dispatch_crm_report_campaign(
     *,
     financial_year,
@@ -195,12 +208,11 @@ def execute_send_mail_all_task(triggered_by_id=None, financial_year=None):
             return "No recipients found."
 
         now_local = _get_business_now()
-        fy_suffix = f" (FY {financial_year})" if financial_year and str(financial_year).lower() != "all" else ""
-        subject = f"RFQ Update{fy_suffix} - {now_local.strftime('%d-%m-%Y')}"
+        effective_fy, fy_suffix, subject = _resolve_report_fy_and_subject(financial_year, now_local.date())
         campaign_name = f"CRM Report{fy_suffix} - {now_local.strftime('%d-%m-%Y %H:%M')}"
 
         campaign, res = _dispatch_crm_report_campaign(
-            financial_year=financial_year,
+            financial_year=effective_fy,
             subject=subject,
             campaign_name=campaign_name,
             triggered_by_id=triggered_by_id,
@@ -330,12 +342,11 @@ def execute_auto_trigger_mail_report(
             logger.info(msg)
             return {"success": False, "skipped": True, "reason": "No notification email recipients configured in Mail model", "message": msg}
 
-        fy_suffix = f" (FY {financial_year})" if financial_year and str(financial_year).lower() != "all" else ""
-        subject = f"RFQ Business Day Update{fy_suffix} - {check_date.strftime('%d-%m-%Y')}"
+        effective_fy, _, subject = _resolve_report_fy_and_subject(financial_year, check_date)
         campaign_name = f"{campaign_prefix} {now_local.strftime('%H:%M')}"
 
         campaign, res = _dispatch_crm_report_campaign(
-            financial_year=financial_year,
+            financial_year=effective_fy,
             subject=subject,
             campaign_name=campaign_name,
             triggered_by_id=None,
