@@ -587,7 +587,7 @@ class AutoMailScheduleTimezoneTestCase(TestCase):
         self.assertIn("AUTO_MAIL_REPORT_HOUR=9", env_txt)
         self.assertIn("AUTO_MAIL_REPORT_MINUTE=0", env_txt)
         self.assertIn("AUTO_MAIL_TEST_DELAY_MINUTES=0", env_txt)
-        self.assertRegex(env_txt, r"(?m)^AUTO_MAIL_TEST_AT=\s*$")
+        self.assertIn("AUTO_MAIL_TEST_AT=2026-12-09T12:58", env_txt)
 
     def test_permanent_vs_transient_smtp_failure_and_pre_campaign_error_logging(self):
         from smtplib import SMTPAuthenticationError, SMTPServerDisconnected
