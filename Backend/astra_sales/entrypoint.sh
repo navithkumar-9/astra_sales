@@ -12,11 +12,11 @@ echo "Waiting for MySQL at ${MYSQL_HOST:-mysql}:${MYSQL_PORT:-3306}..."
 # This prevents the entrypoint from misidentifying MySQL as "ready" too early.
 
 # Drop privileges safely after ensuring volume and bind-mounted log dirs are writable by astra
-mkdir -p /app/logs /app/media /app/celerybeat_data 2>/dev/null || true
+mkdir -p /app/logs /app/media 2>/dev/null || true
 if [ "$(id -u)" = "0" ]; then
     chmod 0777 /app/logs 2>/dev/null || true
     find /app/logs -maxdepth 1 -name '*.log*' -exec chmod 0666 {} + 2>/dev/null || true
-    chown -R astra:astra /app/media /app/celerybeat_data 2>/dev/null || true
+    chown -R astra:astra /app/media 2>/dev/null || true
     run_as_astra() { gosu astra "$@"; }
     exec_as_astra() { exec gosu astra "$@"; }
 else
@@ -24,76 +24,44 @@ else
     exec_as_astra() { exec "$@"; }
 fi
 
-# If invoked for celery worker, beat, or exporter, do NOT run migrations or collect static
+should_start_internal_cron() {
+    case "${ENABLE_INTERNAL_CRON:-true}" in
+        false|FALSE|0|no|NO) return 1 ;;
+    esac
+    if [ "$#" -eq 0 ] || [ "$1" = "gunicorn" ]; then
+        return 0
+    fi
+    if [ "$1" = "python" ] && [ "${2:-}" = "manage.py" ] && [ "${3:-}" = "runserver" ]; then
+        return 0
+    fi
+    return 1
+}
+
+configure_and_start_cron() {
+    if [ "$(id -u)" != "0" ] || ! command -v cron >/dev/null 2>&1; then
+        return 0
+    fi
+    chmod +x /app/cron/run_cron_job.sh 2>/dev/null || true
+    if python3 -m astra_sales.cron_config \
+        --write-env /tmp/astra_cron.env \
+        --write-crontab /etc/cron.d/astra-auto-mail \
+        --sync-timezone; then
+        chown astra:astra /tmp/astra_cron.env && chmod 0600 /tmp/astra_cron.env
+        chown root:root /etc/cron.d/astra-auto-mail && chmod 0644 /etc/cron.d/astra-auto-mail
+        rm -f /var/run/crond.pid
+        cron
+        echo "Internal cron scheduler started (TZ=${CELERY_TIMEZONE:-Asia/Kolkata})."
+    else
+        echo "WARNING: Failed to configure internal cron scheduler."
+    fi
+}
+
+# If invoked for celery worker or exporter, do NOT run migrations or collect static
 case "$1" in
     celery*|celery-prometheus-exporter*)
         SKIP_MIGRATIONS="1"
         ;;
 esac
-
-if [ "$1" = "celery" ]; then
-    rm -f /tmp/celerybeat.pid
-    # Ensure Celery Beat never crashes on a root-owned legacy schedule volume
-    is_beat="0"
-    for arg in "$@"; do
-        if [ "$arg" = "beat" ]; then
-            is_beat="1"
-            break
-        fi
-    done
-    if [ "$is_beat" = "1" ]; then
-        adjusted_args=()
-        skip_next="0"
-        for ((i=1; i<=$#; i++)); do
-            if [ "$skip_next" = "1" ]; then
-                skip_next="0"
-                continue
-            fi
-            arg="${!i}"
-            sched_path=""
-            sep_form="0"
-            case "$arg" in
-                --schedule=*)
-                    sched_path="${arg#--schedule=}"
-                    ;;
-                --schedule|-s)
-                    next_idx=$((i + 1))
-                    if [ "$next_idx" -le "$#" ]; then
-                        sched_path="${!next_idx}"
-                        sep_form="1"
-                        skip_next="1"
-                    fi
-                    ;;
-            esac
-            if [ -n "$sched_path" ]; then
-                sched_dir="$(dirname "$sched_path")"
-                writable="1"
-                if ! mkdir -p "$sched_dir" 2>/dev/null || [ ! -w "$sched_dir" ]; then
-                    writable="0"
-                else
-                    for existing in "${sched_path}"*; do
-                        if [ -e "$existing" ] && [ ! -w "$existing" ]; then
-                            writable="0"
-                            break
-                        fi
-                    done
-                fi
-                if [ "$writable" = "0" ]; then
-                    echo "WARNING: Celery Beat schedule path '$sched_path' is not writable; falling back to /tmp/celerybeat-schedule."
-                    sched_path="/tmp/celerybeat-schedule"
-                fi
-                if [ "$sep_form" = "1" ]; then
-                    adjusted_args+=("$arg" "$sched_path")
-                else
-                    adjusted_args+=("--schedule=$sched_path")
-                fi
-            else
-                adjusted_args+=("$arg")
-            fi
-        done
-        set -- "${adjusted_args[@]}"
-    fi
-fi
 
 if [ "$SKIP_MIGRATIONS" != "1" ] && [ "$SKIP_MIGRATIONS" != "true" ]; then
     # Run Django migrations
@@ -107,6 +75,10 @@ if [ "$SKIP_MIGRATIONS" != "1" ] && [ "$SKIP_MIGRATIONS" != "true" ]; then
     echo "Static files collected!"
 else
     echo "SKIP_MIGRATIONS is set. Bypassing database migrations and static file collection."
+fi
+
+if should_start_internal_cron "$@"; then
+    configure_and_start_cron
 fi
 
 # Start server or execute passed command

@@ -344,7 +344,18 @@ def execute_auto_trigger_mail_report(
             attachment_failure_log="Failed to generate RFQ report attachment for auto trigger. Dispatching email summary without attachment.",
         )
         if res.get("sent", 0) == 0 and res.get("failed", 0) > 0:
-            raise SMTPException(f"Campaign id={campaign.id} failed to deliver to all {res['failed']} recipients.")
+            has_transient_failure = EmailLog.objects.filter(
+                campaign=campaign,
+                status=EmailLog.Status.FAILED,
+                is_transient_failure=True,
+            ).exists()
+            if has_transient_failure:
+                raise SMTPException(
+                    f"Campaign id={campaign.id} failed to deliver to all {res['failed']} recipients."
+                )
+            raise RuntimeError(
+                f"Campaign id={campaign.id} permanently failed to deliver to all {res['failed']} recipients."
+            )
 
         msg = f"Auto business day report id={campaign.id} delivered: sent={res['sent']}, failed={res['failed']} for {len(recipients)} recipients with {len(cc_emails)} CCs."
         logger.info(msg)
@@ -356,6 +367,8 @@ def execute_auto_trigger_mail_report(
                 status=EmailCampaign.Status.FAILED,
                 updated_at=timezone.now(),
             )
+        else:
+            logger.exception("Error executing auto_trigger_mail_report before campaign creation")
         raise
     finally:
         if acquired and lock_token:
@@ -370,7 +383,7 @@ def execute_auto_trigger_mail_report(
 @shared_task(
     name="core.tasks.mail_tasks.auto_trigger_mail_report_task",
     bind=True,
-    autoretry_for=(ConnectionError, OSError, TimeoutError, SMTPException),
+    autoretry_for=(ConnectionError, OSError, TimeoutError),
     retry_backoff=60,
     retry_backoff_max=600,
     retry_jitter=True,
@@ -396,6 +409,9 @@ def auto_trigger_mail_report_task(
         )
     except Exception as exc:
         if EmailService.is_transient_error(exc) and self.request.retries < self.max_retries:
-            logger.warning(f"Transient error in auto_trigger_mail_report_task. Retrying ({self.request.retries + 1}/{self.max_retries})...")
-            raise self.retry(exc=exc)
+            countdown = min(60 * (2 ** self.request.retries), 600)
+            logger.warning(
+                f"Transient error in auto_trigger_mail_report_task. Retrying ({self.request.retries + 1}/{self.max_retries}) in {countdown}s..."
+            )
+            raise self.retry(exc=exc, countdown=countdown)
         raise

@@ -139,35 +139,6 @@ services:
       - astra_network_prod
 
   # ──────────────────────────────────────────────
-  # Celery Beat (Periodic Task Scheduler)
-  # ──────────────────────────────────────────────
-  celery_beat:
-    build:
-      context: ./Backend/astra_sales
-      dockerfile: Dockerfile
-      target: production
-    container_name: astra_celery_beat_prod
-    restart: always
-    env_file: .env.docker
-    environment:
-      - SKIP_MIGRATIONS=1
-    command: celery -A astra_sales beat --schedule=/app/celerybeat_data/celerybeat-schedule --loglevel=info
-    volumes:
-      - celery_beat_schedule_prod:/app/celerybeat_data
-      - ./logs:/app/logs
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-    depends_on:
-      mysql:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    networks:
-      - astra_network_prod
-
-  # ──────────────────────────────────────────────
   # React Frontend + Nginx SPA Proxy
   # ──────────────────────────────────────────────
   frontend:
@@ -353,8 +324,6 @@ volumes:
   grafana_data_prod:
     driver: local
   media_volume_prod:
-    driver: local
-  celery_beat_schedule_prod:
     driver: local
 
 # ──────────────────────────────────────────────

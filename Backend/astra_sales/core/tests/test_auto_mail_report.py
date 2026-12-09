@@ -339,7 +339,7 @@ class AutoMailScheduleTimezoneTestCase(TestCase):
         from django.conf import settings
 
         backend_root = Path(settings.BASE_DIR)
-        for rel in ("requirements.txt", "Dockerfile", "entrypoint.sh"):
+        for rel in ("requirements.txt", "Dockerfile", "entrypoint.sh", "cron/run_cron_job.sh"):
             raw = (backend_root / rel).read_bytes()
             self.assertNotIn(b"\r", raw, f"CR byte found in {rel}")
         reqs_txt = (backend_root / "requirements.txt").read_text()
@@ -350,6 +350,8 @@ class AutoMailScheduleTimezoneTestCase(TestCase):
         dockerfile_txt = (backend_root / "Dockerfile").read_text()
         self.assertIn("tzdata", dockerfile_txt)
         self.assertIn("gosu", dockerfile_txt)
+        self.assertIn("cron", dockerfile_txt)
+        self.assertIn("/app/cron/run_cron_job.sh", dockerfile_txt)
 
     def test_root_logs_folder_and_auto_mail_file_logging(self):
         import logging
@@ -391,5 +393,164 @@ class AutoMailScheduleTimezoneTestCase(TestCase):
                 for h in list(test_logger.handlers):
                     h.close()
                     test_logger.removeHandler(h)
+
+    def test_compose_and_entrypoint_configure_internal_cron_without_beat(self):
+        from pathlib import Path
+        from django.conf import settings
+
+        repo_root = Path(settings.BASE_DIR).parent.parent
+        for compose_file in ("docker-compose.yml", "docker-compose.prod.yml"):
+            txt = (repo_root / compose_file).read_text(encoding="utf-8")
+            self.assertNotIn("celery_beat:", txt)
+
+        entrypoint_txt = (Path(settings.BASE_DIR) / "entrypoint.sh").read_text(encoding="utf-8")
+        self.assertIn("should_start_internal_cron", entrypoint_txt)
+        self.assertIn("configure_and_start_cron", entrypoint_txt)
+        self.assertIn("astra_sales.cron_config", entrypoint_txt)
+        self.assertIn("/etc/cron.d/astra-auto-mail", entrypoint_txt)
+
+    def test_cron_config_schedule_env_serialization_and_timezone_safety(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from django.core.management import call_command
+        from astra_sales.cron_config import (
+            build_auto_mail_cron_times,
+            render_crontab_content,
+            resolve_zoneinfo_path,
+            serialize_env_exports,
+            sync_system_timezone,
+        )
+
+        self.assertEqual(
+            build_auto_mail_cron_times(9, 0),
+            [(0, 9, "1-6"), (5, 9, "1-6"), (15, 9, "1-6")],
+        )
+        self.assertEqual(
+            build_auto_mail_cron_times(8, 55),
+            [(55, 8, "1-6"), (0, 9, "1-6"), (10, 9, "1-6")],
+        )
+        self.assertEqual(
+            build_auto_mail_cron_times(23, 50),
+            [(50, 23, "1-6"), (55, 23, "1-6"), (5, 0, "0,2,3,4,5,6")],
+        )
+
+        crontab_txt = render_crontab_content(hour=9, minute=0)
+        self.assertTrue(crontab_txt.endswith("\n"))
+        self.assertIn("/usr/sbin", crontab_txt)
+        self.assertIn("0 9 * * 1-6 root gosu astra /app/cron/run_cron_job.sh python manage.py trigger_auto_mail --require-window", crontab_txt)
+        self.assertIn("*/30 * * * * root gosu astra /app/cron/run_cron_job.sh python manage.py check_sla_violations", crontab_txt)
+
+        env_txt = serialize_env_exports({
+            "MYSQL_PASSWORD": "root@123 $special*",
+            "DJANGO_ALLOWED_HOSTS": "*",
+            "UID": "0",
+            "BAD-KEY": "skip",
+        })
+        self.assertIn("export MYSQL_PASSWORD='root@123 $special*'", env_txt)
+        self.assertIn("export DJANGO_ALLOWED_HOSTS='*'", env_txt)
+        self.assertNotIn("UID=", env_txt)
+        self.assertNotIn("BAD-KEY", env_txt)
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            zone_root = root / "zoneinfo"
+            (zone_root / "Asia").mkdir(parents=True)
+            (zone_root / "Asia" / "Kolkata").write_text("IST", encoding="utf-8")
+            name, path = resolve_zoneinfo_path("../../etc/passwd", zoneinfo_root=zone_root)
+            self.assertEqual(name, "Asia/Kolkata")
+            self.assertEqual(path, (zone_root / "Asia" / "Kolkata").resolve())
+
+            localtime_file = root / "localtime"
+            tz_file = root / "timezone"
+            synced = sync_system_timezone(
+                "Asia/Kolkata",
+                zoneinfo_root=zone_root,
+                localtime_path=localtime_file,
+                timezone_file=tz_file,
+            )
+            self.assertEqual(synced, "Asia/Kolkata")
+            self.assertEqual(tz_file.read_text(encoding="utf-8"), "Asia/Kolkata\n")
+            self.assertTrue(localtime_file.is_symlink())
+
+        with patch("core.management.commands.check_sla_violations.check_sla_violations", return_value="SLA ok") as mock_sla:
+            call_command("check_sla_violations")
+            mock_sla.assert_called_once()
+
+    def test_post_build_test_delay_cron_line_and_env_setting(self):
+        from datetime import datetime
+        from pathlib import Path
+        from zoneinfo import ZoneInfo
+        from django.conf import settings
+        from astra_sales.cron_config import render_crontab_content
+
+        ist = ZoneInfo("Asia/Kolkata")
+        boot_time = datetime(2026, 12, 9, 11, 50, 12, tzinfo=ist)
+        tab = render_crontab_content(hour=9, minute=0, test_delay_minutes=3, now=boot_time)
+        self.assertIn("0 9 * * 1-6 root gosu astra /app/cron/run_cron_job.sh python manage.py trigger_auto_mail --require-window", tab)
+        self.assertIn("53 11 9 12 * root gosu astra /app/cron/run_cron_job.sh python manage.py trigger_auto_mail --force", tab)
+
+        year_end_boot = datetime(2026, 12, 31, 23, 58, 0, tzinfo=ist)
+        rollover_tab = render_crontab_content(hour=9, minute=0, test_delay_minutes=3, now=year_end_boot)
+        self.assertIn("1 0 1 1 * root gosu astra /app/cron/run_cron_job.sh python manage.py trigger_auto_mail --force", rollover_tab)
+
+        env_txt = (Path(settings.BASE_DIR).parent.parent / ".env.docker").read_text(encoding="utf-8")
+        self.assertIn("AUTO_MAIL_TEST_DELAY_MINUTES=3", env_txt)
+
+    def test_permanent_vs_transient_smtp_failure_and_pre_campaign_error_logging(self):
+        from smtplib import SMTPAuthenticationError, SMTPServerDisconnected
+        from unittest.mock import patch
+        from celery.exceptions import Retry
+        from core.models.email_campaign import EmailCampaign
+        from core.models.email_log import EmailLog
+
+        self.assertNotIn("SMTPException", str(auto_trigger_mail_report_task.autoretry_for))
+
+        with patch(
+            "core.services.email_service.EmailMessage.send",
+            side_effect=SMTPAuthenticationError(535, b"5.7.8 Authentication failed"),
+        ):
+            with self.assertRaises(RuntimeError):
+                auto_trigger_mail_report_task.apply(
+                    kwargs={"target_date": date(2026, 12, 9)},
+                    throw=True,
+                )
+
+        failed_campaign = EmailCampaign.objects.get(
+            name__startswith="Auto Business Day Report - 09-12-2026"
+        )
+        self.assertEqual(failed_campaign.status, EmailCampaign.Status.FAILED)
+        self.assertTrue(
+            EmailLog.objects.filter(
+                campaign=failed_campaign,
+                status=EmailLog.Status.FAILED,
+                is_transient_failure=False,
+            ).exists()
+        )
+
+        with patch(
+            "core.services.email_service.EmailMessage.send",
+            side_effect=SMTPServerDisconnected("Temporary disconnect"),
+        ), patch.object(
+            auto_trigger_mail_report_task,
+            "retry",
+            side_effect=Retry("Retrying transient error"),
+        ) as mock_retry:
+            with self.assertRaises(Retry):
+                auto_trigger_mail_report_task.apply(
+                    kwargs={"target_date": date(2026, 12, 11)},
+                    throw=True,
+                )
+            self.assertEqual(mock_retry.call_count, 1)
+
+        with patch(
+            "core.tasks.mail_tasks.EmailService.compose_crm_report_body",
+            side_effect=ValueError("broken template context"),
+        ), self.assertLogs("core.tasks.mail_tasks", level="ERROR") as log_ctx:
+            with self.assertRaises(ValueError):
+                execute_auto_trigger_mail_report(target_date=date(2026, 12, 10))
+        self.assertTrue(
+            any("before campaign creation" in line for line in log_ctx.output)
+        )
 
 
