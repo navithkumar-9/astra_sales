@@ -12,132 +12,170 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 
 from pathlib import Path
 import os
+import socket
 from dotenv import load_dotenv
 from datetime import timedelta
+from kombu import Exchange, Queue
+from celery.schedules import crontab
 
-load_dotenv()
-
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+load_dotenv(BASE_DIR.parent.parent / ".env.docker")
+load_dotenv(BASE_DIR / ".env")
+load_dotenv()
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
+def _env_bool(name: str, default: bool = False) -> bool:
+    """Parse boolean environment flags consistently."""
+    return os.getenv(name, str(default)).strip().lower() in ("true", "1", "yes")
+
+
+def _can_resolve_host(hostname: str) -> bool:
+    """Return True when a Docker service hostname resolves in the current network."""
+    try:
+        socket.gethostbyname(hostname)
+        return True
+    except OSError:
+        return False
+
+
+def _resolve_redis_url(env_var: str, default: str) -> str:
+    """Fall back to 127.0.0.1 when running locally outside Docker Compose."""
+    url = os.getenv(env_var, default).strip()
+    if "//redis:" in url and not _can_resolve_host("redis"):
+        url = url.replace("//redis:", "//127.0.0.1:")
+    return url
+
+
 SECRET_KEY = os.getenv(
     "DJANGO_SECRET_KEY",
     "django-insecure-i6)y0t6c)!3l9efuc)q*x+l07!2di0$1&8%#u$r-ps)^#xh9w(",
-)
+).strip()
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.getenv("DJANGO_DEBUG", "True").lower() in ("true", "1", "yes")
+DEBUG = _env_bool("DJANGO_DEBUG", True)
 
-ALLOWED_HOSTS = os.getenv("DJANGO_ALLOWED_HOSTS", "*").split(",")
+ALLOWED_HOSTS = [
+    h.strip() for h in os.getenv("DJANGO_ALLOWED_HOSTS", "*").split(",") if h.strip()
+]
 
 
-# Application definition
+AUTH_USER_MODEL = "core.User"
 
 INSTALLED_APPS = [
-    'django.contrib.admin',
-    'django.contrib.auth',
-    'django.contrib.contenttypes',
-    'django.contrib.sessions',
-    'django.contrib.messages',
-    'django.contrib.staticfiles',
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "django.contrib.humanize",
     "rest_framework",
     "rest_framework_simplejwt",
+    "rest_framework_simplejwt.token_blacklist",
     "corsheaders",
+    "django_prometheus",
     "core",
 ]
 
 MIDDLEWARE = [
-    'django.middleware.security.SecurityMiddleware',
-    'django.contrib.sessions.middleware.SessionMiddleware',
-    'django.middleware.common.CommonMiddleware',
-    'django.middleware.csrf.CsrfViewMiddleware',
-    'django.contrib.auth.middleware.AuthenticationMiddleware',
-    'django.contrib.messages.middleware.MessageMiddleware',
-    'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    "django_prometheus.middleware.PrometheusBeforeMiddleware",
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "core.middleware.ApiPerformanceLogMiddleware",
+    "django_prometheus.middleware.PrometheusAfterMiddleware",
 ]
 
-ROOT_URLCONF = 'astra_sales.urls'
+ROOT_URLCONF = "astra_sales.urls"
 
 TEMPLATES = [
     {
-        'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
-        'APP_DIRS': True,
-        'OPTIONS': {
-            'context_processors': [
-                'django.template.context_processors.request',
-                'django.contrib.auth.context_processors.auth',
-                'django.contrib.messages.context_processors.messages',
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
             ],
         },
     },
 ]
 
-WSGI_APPLICATION = 'astra_sales.wsgi.application'
+WSGI_APPLICATION = "astra_sales.wsgi.application"
 
 
-# Database
-# https://docs.djangoproject.com/en/6.0/ref/settings/#databases
+_db_host = os.getenv("MYSQL_HOST", default="127.0.0.1").strip()
+if _db_host == "mysql" and not _can_resolve_host("mysql"):
+    _db_host = "127.0.0.1"
 
 DATABASES = {
     "default": {
-        "ENGINE": "django.db.backends.mysql",
-        "NAME": os.getenv("MYSQL_DB", default="astra_sales"),
-        "USER": os.getenv("MYSQL_USER", default="root"),
-        "PASSWORD": os.getenv("MYSQL_PASSWORD", default="password"),
-        "HOST": os.getenv("MYSQL_HOST", default="127.0.0.1"),
-        "PORT": os.getenv("MYSQL_PORT", default="3306"),
-        "CONN_MAX_AGE": 600,
+        "ENGINE": "django_prometheus.db.backends.mysql",
+        "NAME": os.getenv("MYSQL_DB", default="astra_sales").strip(),
+        "USER": os.getenv("MYSQL_USER", default="root").strip(),
+        "PASSWORD": os.getenv("MYSQL_PASSWORD", default="password").strip(),
+        "HOST": _db_host,
+        "PORT": os.getenv("MYSQL_PORT", default="3306").strip(),
+        "CONN_MAX_AGE": 240,
         "CONN_HEALTH_CHECKS": True,
     }
 }
 
 
-# Password validation
-# https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators
-
 AUTH_PASSWORD_VALIDATORS = [
     {
-        'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
+        "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
+        "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
     },
 ]
 
 
-# Internationalization
-# https://docs.djangoproject.com/en/6.0/topics/i18n/
+LANGUAGE_CODE = "en-us"
 
-LANGUAGE_CODE = 'en-us'
-
-TIME_ZONE = 'UTC'
+TIME_ZONE = "UTC"
 
 USE_I18N = True
 
 USE_TZ = True
 
 
-# Static files (CSS, JavaScript, Images)
-# https://docs.djangoproject.com/en/6.0/howto/static-files/
+STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
 
-STATIC_URL = 'static/'
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+DATA_UPLOAD_MAX_MEMORY_SIZE = 30 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 
-REDIS_URL = os.getenv("REDIS_URL", "redis://127.0.0.1:6379/1")
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = "DENY"
+if not DEBUG:
+    SESSION_COOKIE_SECURE = _env_bool("DJANGO_SESSION_COOKIE_SECURE", True)
+    CSRF_COOKIE_SECURE = _env_bool("DJANGO_CSRF_COOKIE_SECURE", True)
+    SECURE_HSTS_SECONDS = int(os.getenv("DJANGO_SECURE_HSTS_SECONDS", 31536000))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+
+REDIS_URL = _resolve_redis_url("REDIS_URL", "redis://127.0.0.1:6379/1")
+os.environ["REDIS_URL"] = REDIS_URL
 CACHES = {
     "default": {
-        "BACKEND": "django_redis.cache.RedisCache",
+        "BACKEND": "django_prometheus.cache.backends.redis.RedisCache",
         "LOCATION": REDIS_URL,
         "OPTIONS": {
             "CLIENT_CLASS": "django_redis.client.DefaultClient",
@@ -146,9 +184,8 @@ CACHES = {
                 "retry_on_timeout": True,
                 "protocol": 2,
             },
-            # Fail silently and query database directly if Redis is down
             "IGNORE_EXCEPTIONS": True,
-        }
+        },
     }
 }
 
@@ -157,18 +194,22 @@ REST_FRAMEWORK = {
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ),
     "DEFAULT_THROTTLE_CLASSES": [
-        "rest_framework.throttling.AnonRateThrottle",
-        "rest_framework.throttling.UserRateThrottle",
+        "core.throttling.TokenBucketRateThrottle",
     ],
-    "DEFAULT_THROTTLE_RATES": {
-        "anon": "30/minute",
-        "user": "150/minute",
-    },
+    "DEFAULT_PAGINATION_CLASS": "core.pagination.CustomPagination",
+    "PAGE_SIZE": 10,
+    "EXCEPTION_HANDLER": "core.exceptions.custom_exception_handler",
 }
 
+SESSION_INACTIVITY_TIMEOUT_MINUTES = int(
+    os.getenv("SESSION_INACTIVITY_TIMEOUT_MINUTES", 30)
+)
+
 SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(days=1),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    "REFRESH_TOKEN_LIFETIME": timedelta(minutes=SESSION_INACTIVITY_TIMEOUT_MINUTES),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
 }
 
 _cors_origins = os.getenv("CORS_ALLOWED_ORIGINS", "")
@@ -177,7 +218,247 @@ if _cors_origins:
         origin.strip() for origin in _cors_origins.split(",") if origin.strip()
     ]
 else:
-    # In development, allow all origins
     CORS_ALLOW_ALL_ORIGINS = DEBUG
 
 CORS_ALLOW_CREDENTIALS = True
+
+
+_celery_broker = _resolve_redis_url(
+    "CELERY_BROKER_URL", "redis://127.0.0.1:6379/2"
+)
+if "@rabbitmq:" in _celery_broker and not _can_resolve_host("rabbitmq"):
+    try:
+        with socket.create_connection(("127.0.0.1", 5672), timeout=0.5):
+            _celery_broker = _celery_broker.replace("@rabbitmq:", "@127.0.0.1:")
+    except OSError:
+        _celery_broker = "redis://127.0.0.1:6379/2"
+CELERY_BROKER_URL = _celery_broker
+os.environ["CELERY_BROKER_URL"] = _celery_broker
+
+CELERY_RESULT_BACKEND = _resolve_redis_url(
+    "CELERY_RESULT_BACKEND", "redis://localhost:6379/0"
+)
+os.environ["CELERY_RESULT_BACKEND"] = CELERY_RESULT_BACKEND
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_TIMEZONE = os.getenv("CELERY_TIMEZONE", "Asia/Kolkata").strip()
+AUTO_MAIL_REPORT_HOUR = int(os.getenv("AUTO_MAIL_REPORT_HOUR", 9))
+AUTO_MAIL_REPORT_MINUTE = int(os.getenv("AUTO_MAIL_REPORT_MINUTE", 0))
+AUTO_MAIL_CATCHUP_INTERVAL_SECONDS = max(
+    60, int(os.getenv("AUTO_MAIL_CATCHUP_INTERVAL_SECONDS", 180))
+)
+
+CELERY_TASK_SOFT_TIME_LIMIT = 300
+CELERY_TASK_TIME_LIMIT = 360
+CELERY_TASK_ACKS_LATE = True
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_WORKER_HIJACK_ROOT_LOGGER = False
+CELERY_BEAT_MAX_LOOP_INTERVAL = 60
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_BROKER_CONNECTION_MAX_RETRIES = None
+CELERY_BROKER_TRANSPORT_OPTIONS = {
+    "visibility_timeout": 3600,
+    "socket_connect_timeout": 5,
+    "socket_timeout": 5,
+    "retry_on_timeout": True,
+}
+
+default_exchange = Exchange("default", type="direct")
+email_exchange = Exchange("email", type="direct")
+
+CELERY_TASK_QUEUES = (
+    Queue("default", default_exchange, routing_key="default"),
+    Queue("email_high_priority", email_exchange, routing_key="email.high"),
+    Queue("email_bulk", email_exchange, routing_key="email.bulk"),
+    Queue("email_dlq", email_exchange, routing_key="email.dlq"),
+)
+
+CELERY_TASK_DEFAULT_QUEUE = "default"
+CELERY_TASK_DEFAULT_EXCHANGE = "default"
+CELERY_TASK_DEFAULT_ROUTING_KEY = "default"
+
+CELERY_TASK_ROUTES = {
+    "core.tasks.mail_tasks.send_single_email_task": {"queue": "default", "routing_key": "default"},
+    "core.tasks.mail_tasks.send_email_batch_task": {"queue": "default", "routing_key": "default"},
+    "core.tasks.mail_tasks.dispatch_campaign_task": {"queue": "default", "routing_key": "default"},
+    "core.tasks.mail_tasks.send_mail_all_task": {"queue": "default", "routing_key": "default"},
+    "core.tasks.mail_tasks.auto_trigger_mail_report_task": {"queue": "default", "routing_key": "default"},
+    "core.tasks.sla_tasks.check_sla_violations": {"queue": "default", "routing_key": "default"},
+    "core.tasks.cache_tasks.refresh_dashboard_cache": {"queue": "default", "routing_key": "default"},
+    "core.tasks.export_tasks.run_export_task": {"queue": "default", "routing_key": "default"},
+    "core.tasks.import_tasks.run_import_task": {"queue": "default", "routing_key": "default"},
+}
+
+CELERY_BEAT_SCHEDULE = {
+    "check-sla-violations-every-30-mins": {
+        "task": "core.tasks.sla_tasks.check_sla_violations",
+        "schedule": 1800.0,
+    },
+    "refresh-dashboard-stats-every-hour": {
+        "task": "core.tasks.cache_tasks.refresh_dashboard_cache",
+        "schedule": 3600.0,
+    },
+    "auto-trigger-business-day-mail-report": {
+        "task": "core.tasks.mail_tasks.auto_trigger_mail_report_task",
+        "schedule": crontab(
+            hour=AUTO_MAIL_REPORT_HOUR,
+            minute=AUTO_MAIL_REPORT_MINUTE,
+            day_of_week="1-6",
+        ),
+    },
+    "catchup-business-day-mail-report": {
+        "task": "core.tasks.mail_tasks.auto_trigger_mail_report_task",
+        "schedule": float(AUTO_MAIL_CATCHUP_INTERVAL_SECONDS),
+        "kwargs": {"require_after_schedule_time": True},
+    },
+}
+
+EMAIL_BACKEND = os.getenv(
+    "EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend"
+).strip()
+EMAIL_HOST = os.getenv("EMAIL_HOST", "localhost").strip()
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", 1025))
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "").strip()
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "").strip()
+EMAIL_USE_TLS = _env_bool("EMAIL_USE_TLS", False)
+EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", 15))
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@astracrm.com").strip()
+
+PROMETHEUS_EXPORT_MIGRATIONS = False
+
+ENABLE_PERFORMANCE_LOGS = _env_bool("ENABLE_PERFORMANCE_LOGS", False)
+
+def _resolve_log_dir():
+    candidates = []
+    env_log_dir = os.getenv("LOG_DIR", "").strip()
+    if env_log_dir:
+        candidates.append(Path(env_log_dir))
+    candidates.extend([BASE_DIR / "logs", BASE_DIR.parent.parent / "logs"])
+    for candidate in candidates:
+        try:
+            if candidate.exists() and candidate.is_dir():
+                probe = candidate / f".log_write_probe_{os.getpid()}"
+                with open(probe, "a", encoding="utf-8"):
+                    pass
+                probe.unlink(missing_ok=True)
+                return candidate
+        except OSError:
+            continue
+    return None
+
+
+AUTO_MAIL_LOG_DIR = _resolve_log_dir()
+
+_MAIL_LOG_HANDLERS = ["console"]
+_CELERY_LOG_HANDLERS = ["console"]
+_LOGGING_HANDLERS = {
+    "console": {
+        "class": "logging.StreamHandler",
+        "formatter": "verbose",
+    },
+}
+
+if AUTO_MAIL_LOG_DIR is not None:
+    _LOGGING_HANDLERS["auto_mail_file"] = {
+        "class": "logging.handlers.RotatingFileHandler",
+        "filename": str(AUTO_MAIL_LOG_DIR / "auto_mail.log"),
+        "maxBytes": 10 * 1024 * 1024,
+        "backupCount": 5,
+        "delay": True,
+        "encoding": "utf-8",
+        "formatter": "verbose",
+    }
+    _LOGGING_HANDLERS["celery_file"] = {
+        "class": "logging.handlers.RotatingFileHandler",
+        "filename": str(AUTO_MAIL_LOG_DIR / "celery.log"),
+        "maxBytes": 10 * 1024 * 1024,
+        "backupCount": 5,
+        "delay": True,
+        "encoding": "utf-8",
+        "formatter": "verbose",
+    }
+    _MAIL_LOG_HANDLERS.append("auto_mail_file")
+    _CELERY_LOG_HANDLERS.append("celery_file")
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "verbose": {
+            "format": "[%(asctime)s] [%(levelname)s] [%(name)s:%(lineno)d] %(message)s",
+            "datefmt": "%Y-%m-%d %H:%M:%S",
+        },
+        "simple": {
+            "format": "%(levelname)s %(message)s",
+        },
+    },
+    "handlers": _LOGGING_HANDLERS,
+    "root": {
+        "handlers": ["console"],
+        "level": "INFO",
+    },
+    "loggers": {
+        "django": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "django.request": {
+            "handlers": ["console"],
+            "level": "WARNING",
+            "propagate": False,
+        },
+        "core": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "core.performance": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "core.tasks.mail_tasks": {
+            "handlers": _MAIL_LOG_HANDLERS,
+            "level": "INFO",
+            "propagate": False,
+        },
+        "core.services.email_service": {
+            "handlers": _MAIL_LOG_HANDLERS,
+            "level": "INFO",
+            "propagate": False,
+        },
+        "core.services.campaign_service": {
+            "handlers": _MAIL_LOG_HANDLERS,
+            "level": "INFO",
+            "propagate": False,
+        },
+        "core.services.report_service": {
+            "handlers": _MAIL_LOG_HANDLERS,
+            "level": "INFO",
+            "propagate": False,
+        },
+        "core.services.holiday_service": {
+            "handlers": _MAIL_LOG_HANDLERS,
+            "level": "INFO",
+            "propagate": False,
+        },
+        "core.management.commands.trigger_auto_mail": {
+            "handlers": _MAIL_LOG_HANDLERS,
+            "level": "INFO",
+            "propagate": False,
+        },
+        "astra_sales.celery": {
+            "handlers": _MAIL_LOG_HANDLERS,
+            "level": "INFO",
+            "propagate": False,
+        },
+        "celery": {
+            "handlers": _CELERY_LOG_HANDLERS,
+            "level": "INFO",
+            "propagate": False,
+        },
+    },
+}

@@ -1,0 +1,339 @@
+services:
+  # ──────────────────────────────────────────────
+  # MySQL 8.0
+  # ──────────────────────────────────────────────
+  mysql:
+    image: mysql:8.0
+    container_name: astra_mysql
+    restart: unless-stopped
+    env_file: .env.docker
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./mysql/my.cnf:/etc/mysql/conf.d/my.cnf:ro
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p$${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - astra_network
+
+  # ──────────────────────────────────────────────
+  # Redis 7 (Cache + Celery Result Backend)
+  # ──────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: astra_redis
+    restart: unless-stopped
+    command: redis-server --maxmemory 400mb --maxmemory-policy allkeys-lru
+    ports:
+      - "6380:6379"
+    volumes:
+      - redis_data:/data
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - astra_network
+
+  # ──────────────────────────────────────────────
+  # RabbitMQ 3 (Message Broker)
+  # ──────────────────────────────────────────────
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: astra_rabbitmq
+    restart: unless-stopped
+    ports:
+      - "5672:5672"     # AMQP protocol
+      - "15672:15672"   # Management UI
+      - "15692:15692"   # Prometheus metrics port
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      - ./rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+    environment:
+      - RABBITMQ_DEFAULT_USER=guest
+      - RABBITMQ_DEFAULT_PASS=guest
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    networks:
+      - astra_network
+
+  # ──────────────────────────────────────────────
+  # Django Backend (Development — runserver)
+  # ──────────────────────────────────────────────
+  backend:
+    build:
+      context: ./Backend/astra_sales
+      dockerfile: Dockerfile
+      target: development
+    container_name: astra_backend
+    restart: unless-stopped
+    env_file: .env.docker
+    environment:
+      - PYTHONDONTWRITEBYTECODE=1
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./Backend/astra_sales:/app
+      - ./logs:/app/logs
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - astra_network
+
+  # ──────────────────────────────────────────────
+  # Celery Worker
+  # ──────────────────────────────────────────────
+  celery_worker:
+    build:
+      context: ./Backend/astra_sales
+      dockerfile: Dockerfile
+      target: development
+    container_name: astra_celery_worker
+    restart: unless-stopped
+    env_file: .env.docker
+    environment:
+      - PYTHONDONTWRITEBYTECODE=1
+      - SKIP_MIGRATIONS=1
+    command: celery -A astra_sales worker -Q default,email_high_priority,email_bulk,email_dlq --concurrency=2 --max-tasks-per-child=200 --without-gossip --without-mingle --loglevel=info
+    volumes:
+      - ./Backend/astra_sales:/app
+      - ./logs:/app/logs
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - astra_network
+
+  # ──────────────────────────────────────────────
+  # React Frontend (Development — Vite dev server)
+  # ──────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./Frontend/frontend_admin
+      dockerfile: Dockerfile
+      target: development
+    container_name: astra_frontend
+    restart: unless-stopped
+    ports:
+      - "5174:5174"
+    volumes:
+      - ./Frontend/frontend_admin:/app
+      - /app/node_modules
+    environment:
+      - VITE_DEV_BACKEND_URL=http://backend:8000
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    depends_on:
+      - backend
+    networks:
+      - astra_network
+
+  # ──────────────────────────────────────────────
+  # Prometheus (Metrics Collection)
+  # ──────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: astra_prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=15d'
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    depends_on:
+      - backend
+    networks:
+      - astra_network
+
+  # ──────────────────────────────────────────────
+  # Grafana (Metrics Visualization)
+  # ──────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:latest
+    container_name: astra_grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_SMTP_ENABLED=true
+      - GF_SMTP_HOST=${EMAIL_HOST:-smtp.zoho.com}:${EMAIL_PORT:-587}
+      - GF_SMTP_USER=${EMAIL_HOST_USER:-navithkumar.n@wyzmindz.com}
+      - GF_SMTP_PASSWORD=${EMAIL_HOST_PASSWORD:-P0Zth76T2kLW}
+      - GF_SMTP_FROM_ADDRESS=${DEFAULT_FROM_EMAIL:-navithkumar.n@wyzmindz.com}
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    depends_on:
+      - prometheus
+    networks:
+      - astra_network
+
+  # ──────────────────────────────────────────────
+  # MySQL Exporter
+  # ──────────────────────────────────────────────
+  mysql_exporter:
+    image: prom/mysqld-exporter:latest
+    container_name: astra_mysql_exporter
+    restart: unless-stopped
+    volumes:
+      - ./prometheus/.my.cnf:/etc/.my.cnf:ro
+    command:
+      - '--config.my-cnf=/etc/.my.cnf'
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - astra_network
+
+  # ──────────────────────────────────────────────
+  # Redis Exporter
+  # ──────────────────────────────────────────────
+  redis_exporter:
+    image: oliver006/redis_exporter:latest
+    container_name: astra_redis_exporter
+    restart: unless-stopped
+    environment:
+      - REDIS_ADDR=redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - astra_network
+
+  # ──────────────────────────────────────────────
+  # Celery Exporter
+  # ──────────────────────────────────────────────
+  celery_exporter:
+    build:
+      context: ./Backend/astra_sales
+      dockerfile: Dockerfile
+      target: development
+    container_name: astra_celery_exporter
+    restart: unless-stopped
+    env_file: .env.docker
+    command: celery-prometheus-exporter --broker redis://redis:6379/2 --queue-list default email_high_priority email_bulk email_dlq
+    depends_on:
+      redis:
+        condition: service_healthy
+    ports:
+      - "8888:8888"
+    networks:
+      - astra_network
+
+  # ──────────────────────────────────────────────
+  # cAdvisor (Container Resource Metrics)
+  # ──────────────────────────────────────────────
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    container_name: astra_cadvisor
+    restart: unless-stopped
+    privileged: true
+    command:
+      - '--docker_only=true'
+      - '--disable_metrics=disk,diskIO,tcp,udp,percpu,sched,process,hugetlb,referenced_memory'
+      - '--housekeeping_interval=30s'
+      - '--store_container_labels=false'
+      - '--logtostderr=false'
+      - '--log_dir=/tmp'
+    volumes:
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+    ports:
+      - "8080:8080"
+    networks:
+      - astra_network
+
+  # ──────────────────────────────────────────────
+  # Node Exporter (Host System Metrics)
+  # ──────────────────────────────────────────────
+  node_exporter:
+    image: prom/node-exporter:latest
+    container_name: astra_node_exporter
+    restart: unless-stopped
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    command:
+      - '--path.procfs=/host/proc'
+      - '--path.sysfs=/host/sys'
+      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
+    ports:
+      - "9100:9100"
+    networks:
+      - astra_network
+
+# ──────────────────────────────────────────────
+# Persistent Volumes
+# ──────────────────────────────────────────────
+volumes:
+  mysql_data:
+    driver: local
+  redis_data:
+    driver: local
+  rabbitmq_data:
+    driver: local
+  prometheus_data:
+    driver: local
+  grafana_data:
+    driver: local
+
+# ──────────────────────────────────────────────
+# Network
+# ──────────────────────────────────────────────
+networks:
+  astra_network:
+    driver: bridge

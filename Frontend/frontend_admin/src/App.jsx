@@ -2,174 +2,230 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import './App.css';
 import Layout from './components/Layout';
-import ProtectedRoute from './components/ProtectedRoute';
+import ProtectedRoute, { PublicRoute } from './components/ProtectedRoute';
 import { AuthProvider } from './context/AuthContext';
+import { ToastProvider } from './context/ToastContext';
 
-// Lazy load page components
 const Login = lazy(() => import('./pages/Login'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
-const Tasks = lazy(() => import('./pages/Tasks'));
-const CreateMember = lazy(() => import('./pages/CreateMember'));
 const TeamList = lazy(() => import('./pages/TeamList'));
+const CreateMember = lazy(() => import('./pages/CreateMember'));
 const Settings = lazy(() => import('./pages/Settings'));
-const Timesheet = lazy(() => import('./pages/Timesheet'));
-const Calendar = lazy(() => import('./pages/Calendar'));
-const Announcements = lazy(() => import('./pages/Announcements'));
-const CompletedTasks = lazy(() => import('./pages/CompletedTasks'));
-const Scorecards = lazy(() => import('./pages/Scorecards'));
+const Enquiries = lazy(() => import('./pages/Enquiries'));
+const PendingEngg = lazy(() => import('./pages/PendingEngg'));
+const PendingCosting = lazy(() => import('./pages/PendingCosting'));
+const SalesToQuote = lazy(() => import('./pages/SalesToQuote'));
+const PendingSales = lazy(() => import('./pages/PendingSales'));
+const KanbanBoard = lazy(() => import('./pages/KanbanBoard'));
+const OpenL1 = lazy(() => import('./pages/OpenL1'));
+const Won = lazy(() => import('./pages/Won'));
+const Regretted = lazy(() => import('./pages/Regretted'));
+const Lost = lazy(() => import('./pages/Lost'));
+const Hold = lazy(() => import('./pages/Hold'));
+const QuotedOver90 = lazy(() => import('./pages/QuotedOver90'));
+const BudgetaryQuote = lazy(() => import('./pages/BudgetaryQuote'));
+const SalesRepPerformance = lazy(() => import('./pages/SalesRepPerformance'));
 
 const LoadingFallback = () => (
-    <div
-        style={{
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            height: '100vh',
-            width: '100vw',
-            backgroundColor: '#0a0a0c',
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            zIndex: 9999,
-        }}
-    >
-        <div
-            style={{
-                width: '40px',
-                height: '40px',
-                border: '3px solid rgba(79, 70, 229, 0.1)',
-                borderTop: '3px solid #4f46e5',
-                borderRadius: '50%',
-                animation: 'spin 0.8s linear infinite',
-            }}
-        ></div>
-        <style>{`
-      @keyframes spin {
-        0% { transform: rotate(0deg); }
-        100% { transform: rotate(360deg); }
-      }
-    `}</style>
+    <div className="loading-fallback-container">
+        <div className="loading-fallback-spinner"></div>
     </div>
 );
 
 function App() {
     return (
         <AuthProvider>
-            <BrowserRouter>
-                <Suspense fallback={<LoadingFallback />}>
-                    <Routes>
-                        <Route path="/login" element={<Login />} />
-                        <Route
-                            path="/dashboard"
-                            element={
-                                <ProtectedRoute>
-                                    <Layout>
-                                        <Dashboard />
-                                    </Layout>
-                                </ProtectedRoute>
-                            }
-                        />
-                        <Route
-                            path="/tasks"
-                            element={
-                                <ProtectedRoute>
-                                    <Layout>
-                                        <Tasks />
-                                    </Layout>
-                                </ProtectedRoute>
-                            }
-                        />
-                        <Route
-                            path="/completed-tasks"
-                            element={
-                                <ProtectedRoute>
-                                    <Layout>
-                                        <CompletedTasks />
-                                    </Layout>
-                                </ProtectedRoute>
-                            }
-                        />
-                        <Route
-                            path="/scorecards"
-                            element={
-                                <ProtectedRoute>
-                                    <Layout>
-                                        <Scorecards />
-                                    </Layout>
-                                </ProtectedRoute>
-                            }
-                        />
-                        <Route
-                            path="/timesheets"
-                            element={
-                                <ProtectedRoute>
-                                    <Layout>
-                                        <Timesheet />
-                                    </Layout>
-                                </ProtectedRoute>
-                            }
-                        />
-                        <Route
-                            path="/announcements"
-                            element={
-                                <ProtectedRoute>
-                                    <Layout>
-                                        <Announcements />
-                                    </Layout>
-                                </ProtectedRoute>
-                            }
-                        />
-                        <Route
-                            path="/create-member"
-                            element={
-                                <ProtectedRoute>
-                                    <Layout>
-                                        <CreateMember />
-                                    </Layout>
-                                </ProtectedRoute>
-                            }
-                        />
-                        <Route
-                            path="/team"
-                            element={
-                                <ProtectedRoute>
-                                    <Layout>
-                                        <TeamList />
-                                    </Layout>
-                                </ProtectedRoute>
-                            }
-                        />
-                        <Route
-                            path="/settings"
-                            element={
-                                <ProtectedRoute>
-                                    <Layout>
-                                        <Settings />
-                                    </Layout>
-                                </ProtectedRoute>
-                            }
-                        />
-                        <Route
-                            path="/calendar"
-                            element={
-                                <ProtectedRoute>
-                                    <Layout>
-                                        <Calendar />
-                                    </Layout>
-                                </ProtectedRoute>
-                            }
-                        />
-                        <Route
-                            path="/scoreboard"
-                            element={<Navigate to="/scorecards" replace />}
-                        />
-                        <Route
-                            path="*"
-                            element={<Navigate to="/login" replace />}
-                        />
-                    </Routes>
-                </Suspense>
-            </BrowserRouter>
+            <ToastProvider>
+                <BrowserRouter>
+                    <Suspense fallback={<LoadingFallback />}>
+                        <Routes>
+                            <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
+                            <Route
+                                path="/dashboard"
+                                element={
+                                    <ProtectedRoute>
+                                        <Layout>
+                                            <Dashboard />
+                                        </Layout>
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
+                                path="/team"
+                                element={
+                                    <ProtectedRoute>
+                                        <Layout>
+                                            <TeamList />
+                                        </Layout>
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
+                                path="/create-member"
+                                element={
+                                    <ProtectedRoute>
+                                        <Layout>
+                                            <CreateMember />
+                                        </Layout>
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
+                                path="/settings"
+                                element={
+                                    <ProtectedRoute>
+                                        <Layout>
+                                            <Settings />
+                                        </Layout>
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
+                                path="/enquiries"
+                                element={
+                                    <ProtectedRoute>
+                                        <Layout>
+                                            <Enquiries />
+                                        </Layout>
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
+                                path="/pending-engg"
+                                element={
+                                    <ProtectedRoute>
+                                        <Layout>
+                                            <PendingEngg />
+                                        </Layout>
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
+                                path="/pending-costing"
+                                element={
+                                    <ProtectedRoute>
+                                        <Layout>
+                                            <PendingCosting />
+                                        </Layout>
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
+                                path="/sales-to-quote"
+                                element={
+                                    <ProtectedRoute>
+                                        <Layout>
+                                            <SalesToQuote />
+                                        </Layout>
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
+                                path="/pending-sales"
+                                element={
+                                    <ProtectedRoute>
+                                        <Layout>
+                                            <PendingSales />
+                                        </Layout>
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
+                                path="/kanban"
+                                element={
+                                    <ProtectedRoute>
+                                        <Layout>
+                                            <KanbanBoard />
+                                        </Layout>
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
+                                path="/pipeline/quoted-90"
+                                element={
+                                    <ProtectedRoute>
+                                        <Layout>
+                                            <QuotedOver90 />
+                                        </Layout>
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
+                                path="/pipeline/open-l1"
+                                element={
+                                    <ProtectedRoute>
+                                        <Layout>
+                                            <OpenL1 />
+                                        </Layout>
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
+                                path="/pipeline/won"
+                                element={
+                                    <ProtectedRoute>
+                                        <Layout>
+                                            <Won />
+                                        </Layout>
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
+                                path="/pipeline/regretted"
+                                element={
+                                    <ProtectedRoute>
+                                        <Layout>
+                                            <Regretted />
+                                        </Layout>
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
+                                path="/pipeline/lost"
+                                element={
+                                    <ProtectedRoute>
+                                        <Layout>
+                                            <Lost />
+                                        </Layout>
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
+                                path="/pipeline/hold"
+                                element={
+                                    <ProtectedRoute>
+                                        <Layout>
+                                            <Hold />
+                                        </Layout>
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
+                                path="/pipeline/budgetary-quote"
+                                element={
+                                    <ProtectedRoute>
+                                        <Layout>
+                                            <BudgetaryQuote />
+                                        </Layout>
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
+                                path="/sales-rep-performance"
+                                element={
+                                    <ProtectedRoute>
+                                        <Layout>
+                                            <SalesRepPerformance />
+                                        </Layout>
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                            <Route path="*" element={<Navigate to="/login" replace />} />
+                        </Routes>
+                    </Suspense>
+                </BrowserRouter>
+            </ToastProvider>
         </AuthProvider>
     );
 }

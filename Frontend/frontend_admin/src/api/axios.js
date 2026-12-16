@@ -1,33 +1,113 @@
 import axios from 'axios';
+import {
+    IDLE_LOGOUT_EVENT,
+    TOKENS_KEY,
+    clearStoredSession,
+    getStoredTokens,
+    isSessionExpired,
+    touchLastActivity,
+} from '../utils/sessionTimeout';
 
 const API = axios.create({
     baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
 });
 
 let cachedToken = null;
+let refreshPromise = null;
 
-// Retrieve access token from memory cache or fallback to localStorage
+export const setCachedToken = (token) => {
+    cachedToken = token;
+    if (token) {
+        API.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+    } else {
+        delete API.defaults.headers.common['Authorization'];
+    }
+};
+
+export const forceSessionLogout = (reason = 'timeout') => {
+    clearStoredSession(reason);
+    setCachedToken(null);
+    if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(IDLE_LOGOUT_EVENT, { detail: { reason } }));
+        if (!window.location.pathname.startsWith('/login')) {
+            const target = reason === 'timeout' ? '/login?reason=timeout' : '/login';
+            window.location.replace(target);
+        }
+    }
+};
+
+export const refreshAccessTokenSingleFlight = async () => {
+    if (refreshPromise) {
+        return refreshPromise;
+    }
+
+    const tokens = getStoredTokens();
+    if (!tokens?.refresh) {
+        throw new Error('No refresh token available.');
+    }
+
+    const refreshUrl = `${API.defaults.baseURL.replace(/\/$/, '')}/token/refresh/`;
+    refreshPromise = axios
+        .post(refreshUrl, { refresh: tokens.refresh })
+        .then((res) => {
+            if (!res.data?.access) {
+                throw new Error('Token refresh response missing access token.');
+            }
+            const newTokens = {
+                ...tokens,
+                access: res.data.access,
+                ...(res.data.refresh ? { refresh: res.data.refresh } : {}),
+            };
+            localStorage.setItem(TOKENS_KEY, JSON.stringify(newTokens));
+            touchLastActivity();
+            setCachedToken(res.data.access);
+            if (typeof window !== 'undefined') {
+                window.dispatchEvent(new CustomEvent('auth:tokens-refreshed', { detail: newTokens }));
+            }
+            return newTokens;
+        })
+        .finally(() => {
+            refreshPromise = null;
+        });
+
+    return refreshPromise;
+};
+
 const getAccessToken = () => {
     if (cachedToken) return cachedToken;
-    try {
-        const tokens = JSON.parse(localStorage.getItem('admin_tokens'));
-        cachedToken = tokens?.access || null;
-    } catch (e) {
-        cachedToken = null;
-    }
+    const tokens = getStoredTokens();
+    cachedToken = tokens?.access || null;
     return cachedToken;
 };
 
-// Invalidate token cache when storage changes in another window/tab
 if (typeof window !== 'undefined') {
     window.addEventListener('storage', (e) => {
-        if (e.key === 'admin_tokens') {
-            cachedToken = null;
+        if (e.key === TOKENS_KEY) {
+            if (!e.newValue) {
+                setCachedToken(null);
+            } else {
+                try {
+                    const parsed = JSON.parse(e.newValue);
+                    setCachedToken(parsed?.access || null);
+                } catch {
+                    setCachedToken(null);
+                }
+            }
         }
     });
 }
 
+const isPublicAuthUrl = (url = '') =>
+    url.includes('/login/') ||
+    url.endsWith('/login') ||
+    url.includes('/logout/') ||
+    url.includes('/token/refresh/');
+
 API.interceptors.request.use((config) => {
+    if (!isPublicAuthUrl(config.url) && isSessionExpired()) {
+        forceSessionLogout('timeout');
+        return Promise.reject(new axios.Cancel('Session expired after 30 minutes of inactivity.'));
+    }
     const token = getAccessToken();
     if (token) {
         config.headers.Authorization = `Bearer ${token}`;
@@ -35,82 +115,40 @@ API.interceptors.request.use((config) => {
     return config;
 });
 
-let isRefreshing = false;
-let failedQueue = [];
-
-const processQueue = (error, token = null) => {
-    failedQueue.forEach((prom) => {
-        if (error) {
-            prom.reject(error);
-        } else {
-            prom.resolve(token);
-        }
-    });
-    failedQueue = [];
-};
-
 API.interceptors.response.use(
     (response) => response,
     async (error) => {
         const originalRequest = error.config;
+        if (!originalRequest) {
+            return Promise.reject(error);
+        }
 
-        if (error.response?.status === 401 && !originalRequest._retry) {
-            if (isRefreshing) {
-                return new Promise((resolve, reject) => {
-                    failedQueue.push({ resolve, reject });
-                })
-                    .then((token) => {
-                        originalRequest.headers.Authorization = `Bearer ${token}`;
-                        return API(originalRequest);
-                    })
-                    .catch((err) => Promise.reject(err));
+        const isLoginRequest =
+            originalRequest.url &&
+            (originalRequest.url.includes('/login/') || originalRequest.url.endsWith('/login'));
+
+        if (
+            error.response?.status === 401 &&
+            !originalRequest._retry &&
+            !isLoginRequest &&
+            !isPublicAuthUrl(originalRequest.url)
+        ) {
+            if (isSessionExpired()) {
+                forceSessionLogout('timeout');
+                return Promise.reject(error);
             }
 
             originalRequest._retry = true;
-            isRefreshing = true;
-
             try {
-                const tokens = JSON.parse(localStorage.getItem('admin_tokens'));
-                if (tokens?.refresh) {
-                    const refreshUrl = `${API.defaults.baseURL.replace(/\/$/, '')}/token/refresh/`;
-                    const res = await axios.post(refreshUrl, {
-                        refresh: tokens.refresh,
-                    });
-                    if (res.data?.access) {
-                        const newTokens = {
-                            ...tokens,
-                            access: res.data.access,
-                        };
-                        localStorage.setItem(
-                            'admin_tokens',
-                            JSON.stringify(newTokens),
-                        );
-                        cachedToken = res.data.access; // Cache the new token
-
-                        API.defaults.headers.common['Authorization'] =
-                            `Bearer ${res.data.access}`;
-                        originalRequest.headers.Authorization = `Bearer ${res.data.access}`;
-
-                        processQueue(null, res.data.access);
-                        return API(originalRequest);
-                    }
-                }
+                const newTokens = await refreshAccessTokenSingleFlight();
+                originalRequest.headers.Authorization = `Bearer ${newTokens.access}`;
+                return API(originalRequest);
             } catch (refreshError) {
-                processQueue(refreshError, null);
-                localStorage.removeItem('admin_tokens');
-                localStorage.removeItem('admin_user');
-                cachedToken = null; // Clear token cache
-                window.location.href = '/login';
+                forceSessionLogout('timeout');
                 return Promise.reject(refreshError);
-            } finally {
-                isRefreshing = false;
             }
-
-            localStorage.removeItem('admin_tokens');
-            localStorage.removeItem('admin_user');
-            cachedToken = null; // Clear token cache
-            window.location.href = '/login';
         }
+
         return Promise.reject(error);
     },
 );

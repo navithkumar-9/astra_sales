@@ -20,14 +20,14 @@ export default defineConfig(({ mode }) => {
         output: {
           manualChunks(id) {
             if (id.includes('node_modules')) {
-              if (id.includes('react') || id.includes('react-dom') || id.includes('react-router-dom')) {
-                return 'vendor';
+              if (id.includes('/recharts/')) {
+                return 'charts'
               }
-              if (id.includes('recharts')) {
-                return 'charts';
+              if (/node_modules\/(react|react-dom|react-router-dom)\//.test(id)) {
+                return 'vendor'
               }
-              if (id.includes('axios')) {
-                return 'http';
+              if (id.includes('/axios/')) {
+                return 'http'
               }
             }
           }
@@ -37,4 +37,3 @@ export default defineConfig(({ mode }) => {
     }
   }
 })
-

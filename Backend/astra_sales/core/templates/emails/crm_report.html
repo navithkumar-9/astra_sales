@@ -1,0 +1,246 @@
+{% load humanize %}
+<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="x-apple-disable-message-reformatting">
+    <title>RFQ Report</title>
+    <!--[if mso]>
+    <style>
+        table {border-collapse:collapse;border-spacing:0;margin:0;}
+        div, td {padding:0;}
+        div {margin:0 !important;}
+    </style>
+    <![endif]-->
+    <style>
+        body, html {
+            margin: 0 !important;
+            padding: 0 !important;
+            width: 100% !important;
+            min-width: 100% !important;
+            -webkit-text-size-adjust: 100% !important;
+            -ms-text-size-adjust: 100% !important;
+        }
+        * {
+            box-sizing: border-box;
+        }
+        table {
+            border-collapse: collapse;
+        }
+        @media screen and (max-width: 600px) {
+            .email-outer-td {
+                padding: 10px 4px !important;
+            }
+            .email-main-card {
+                padding: 14px 10px !important;
+            }
+            .kpi-title {
+                font-size: 8.5px !important;
+            }
+            .kpi-value {
+                font-size: 14px !important;
+            }
+            .kpi-val-currency {
+                font-size: 9.5px !important;
+            }
+            .kpi-value-triplet {
+                font-size: 10px !important;
+            }
+            .kpi-sub {
+                font-size: 6px !important;
+            }
+        }
+    </style>
+</head>
+<body style="margin: 0; padding: 0; background-color: #F8FAFC; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;">
+    <!-- Full-width outer background table -->
+    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width: 100% !important; min-width: 100%; border-collapse: collapse; background-color: #F8FAFC; margin: 0; padding: 0;">
+        <tr>
+            <td class="email-outer-td" align="left" valign="top" style="padding: 16px 8px; background-color: #F8FAFC;">
+                
+                <!-- Main Card Container: margin 0 auto centers when space allows, pins to left: 0 when viewport is narrow -->
+                <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" class="email-main-card" style="max-width: 740px; width: 100%; border-collapse: collapse; background-color: #FFFFFF; border-radius: 12px; border: 1px solid #E2E8F0; padding: 20px; margin: 0 auto; text-align: left;">
+                    <tr>
+                        <td style="padding: 0;">
+                            
+                            <!-- BRAND HEADER HERO -->
+                            <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width: 100%; border-collapse: collapse; margin-bottom: 16px;">
+                                <tr>
+                                    <td style="padding: 20px 16px; background: linear-gradient(135deg, #da8cff 0%, #9a55ff 100%); background-color: #9a55ff; border-radius: 8px; text-align: center;">
+                                        <h1 style="margin: 0 0 4px 0; font-size: 22px; font-weight: 700; color: #FFFFFF; letter-spacing: -0.5px;">Astra CRM</h1>
+                                        <p style="margin: 0; font-size: 13px; font-weight: 400; color: #F3E8FF; opacity: 0.9;">Real-time RFQ Pipeline Summary{% if fy_label and fy_label != 'All Financial Years' %} ({{ fy_label }}){% endif %}</p>
+                                    </td>
+                                </tr>
+                            </table>
+
+                            <!-- TOP INFO SECTION -->
+                            <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width: 100%; border-collapse: collapse; margin-bottom: 16px;">
+                                <tr>
+                                    <td style="text-align: left;">
+                                        <p style="margin: 0 0 4px 0; font-size: 15px; color: #1e293b; font-weight: 500; line-height: 1.4;">Please find the below summary and open RFQ status as on today</p>
+                                        <p style="margin: 0; font-size: 13px; color: #9a55ff; font-weight: bold; line-height: 1.4;">Note: {{ fy_note|default:"Displaying data across all Financial Years." }}</p>
+                                    </td>
+                                </tr>
+                            </table>
+
+                            <!-- 18 KPI GRID SECTION: Mathematically proportioned columns to fit standard widths -->
+                            <table role="presentation" border="0" cellpadding="0" cellspacing="5" width="100%" style="width: 100%; table-layout: fixed; border-collapse: separate; margin: 0 0 20px 0;">
+                                <!-- ROW 1: 6 Pipeline Counts -->
+                                <tr>
+                                    <td align="center" valign="middle" style="background-color: #fe7096; background: linear-gradient(135deg, #ffbf96 0%, #fe7096 100%); padding: 10px 4px; border-radius: 6px; width: 16.66%;">
+                                        <div class="kpi-title" style="font-size: 9.5px; font-weight: bold; color: #ffffff; text-transform: uppercase; margin-bottom: 3px; line-height: 1.1; letter-spacing: 0.2px; opacity: 0.95;">Total Enquiry</div>
+                                        <div class="kpi-value" style="font-size: 16px; font-weight: 700; color: #ffffff;">{{ kpis.totalEnquiryCount|default:"0" }}</div>
+                                    </td>
+                                    <td align="center" valign="middle" style="background-color: #047edf; background: linear-gradient(135deg, #90caf9 0%, #047edf 100%); padding: 10px 4px; border-radius: 6px; width: 16.66%;">
+                                        <div class="kpi-title" style="font-size: 9.5px; font-weight: bold; color: #ffffff; text-transform: uppercase; margin-bottom: 3px; line-height: 1.1; letter-spacing: 0.2px; opacity: 0.95;">Overall Pending</div>
+                                        <div class="kpi-value" style="font-size: 16px; font-weight: 700; color: #ffffff;">{{ kpis.overallPendingCount|default:"0" }}</div>
+                                    </td>
+                                    <td align="center" valign="middle" style="background-color: #07cdae; background: linear-gradient(135deg, #84d9d2 0%, #07cdae 100%); padding: 8px 3px; border-radius: 6px; width: 16.66%;">
+                                        <div class="kpi-title" style="font-size: 8.5px; font-weight: bold; color: #ffffff; text-transform: uppercase; margin-bottom: 2px; line-height: 1.1; letter-spacing: 0.1px; opacity: 0.95;">Quoted &amp; &gt;= 90 Days</div>
+                                        <div class="kpi-value kpi-value-triplet" style="font-size: 13.5px; font-weight: 700; color: #ffffff; white-space: nowrap; letter-spacing: -0.3px;">{{ kpis.quoted90Days|default:"0/0/0" }}</div>
+                                        <div class="kpi-sub" style="font-size: 7px; font-weight: 600; color: #ffffff; opacity: 0.95; margin-top: 2px; line-height: 1.1; white-space: nowrap; letter-spacing: 0.1px;">Total / Active / &gt;90 Days</div>
+                                    </td>
+                                    <td align="center" valign="middle" style="background-color: #fe7096; background: linear-gradient(135deg, #ffbf96 0%, #fe7096 100%); padding: 10px 4px; border-radius: 6px; width: 16.66%;">
+                                        <div class="kpi-title" style="font-size: 9.5px; font-weight: bold; color: #ffffff; text-transform: uppercase; margin-bottom: 3px; line-height: 1.1; letter-spacing: 0.2px; opacity: 0.95;">Open-L1</div>
+                                        <div class="kpi-value" style="font-size: 16px; font-weight: 700; color: #ffffff;">{{ kpis.openL1Count|default:"0" }}</div>
+                                    </td>
+                                    <td align="center" valign="middle" style="background-color: #07cdae; background: linear-gradient(135deg, #84d9d2 0%, #07cdae 100%); padding: 10px 4px; border-radius: 6px; width: 16.66%;">
+                                        <div class="kpi-title" style="font-size: 9.5px; font-weight: bold; color: #ffffff; text-transform: uppercase; margin-bottom: 3px; line-height: 1.1; letter-spacing: 0.2px; opacity: 0.95;">Won</div>
+                                        <div class="kpi-value" style="font-size: 16px; font-weight: 700; color: #ffffff;">{{ kpis.wonCount|default:"0" }}</div>
+                                    </td>
+                                    <td align="center" valign="middle" style="background-color: #7f39fb; background: linear-gradient(135deg, #c3a1ff 0%, #7f39fb 100%); padding: 10px 4px; border-radius: 6px; width: 16.66%;">
+                                        <div class="kpi-title" style="font-size: 9.5px; font-weight: bold; color: #ffffff; text-transform: uppercase; margin-bottom: 3px; line-height: 1.1; letter-spacing: 0.2px; opacity: 0.95;">Regretted</div>
+                                        <div class="kpi-value" style="font-size: 16px; font-weight: 700; color: #ffffff;">{{ kpis.regrettedCount|default:"0" }}</div>
+                                    </td>
+                                </tr>
+                                <!-- ROW 2: 2 Counts (10% each) + 4 Large Values (20% each) -->
+                                <tr>
+                                    <td align="center" valign="middle" style="background-color: #475569; background: linear-gradient(135deg, #64748b 0%, #475569 100%); padding: 10px 4px; border-radius: 6px; width: 10%;">
+                                        <div class="kpi-title" style="font-size: 9.5px; font-weight: bold; color: #ffffff; text-transform: uppercase; margin-bottom: 3px; line-height: 1.1; letter-spacing: 0.2px; opacity: 0.95;">Lost</div>
+                                        <div class="kpi-value" style="font-size: 16px; font-weight: 700; color: #ffffff;">{{ kpis.lostCount|default:"0" }}</div>
+                                    </td>
+                                    <td align="center" valign="middle" style="background-color: #fe7096; background: linear-gradient(135deg, #ffbf96 0%, #fe7096 100%); padding: 10px 4px; border-radius: 6px; width: 10%;">
+                                        <div class="kpi-title" style="font-size: 9.5px; font-weight: bold; color: #ffffff; text-transform: uppercase; margin-bottom: 3px; line-height: 1.1; letter-spacing: 0.2px; opacity: 0.95;">Hold</div>
+                                        <div class="kpi-value" style="font-size: 16px; font-weight: 700; color: #ffffff;">{{ kpis.holdCount|default:"0" }}</div>
+                                    </td>
+                                    <td align="center" valign="middle" style="background-color: #047edf; background: linear-gradient(135deg, #90caf9 0%, #047edf 100%); padding: 10px 4px; border-radius: 6px; width: 20%;">
+                                        <div class="kpi-title" style="font-size: 9px; font-weight: bold; color: #ffffff; text-transform: uppercase; margin-bottom: 3px; line-height: 1.1; letter-spacing: 0.1px; opacity: 0.95;">Quoted Value</div>
+                                        <div class="kpi-val-currency" style="font-size: 10.5px; font-weight: 700; color: #ffffff; white-space: nowrap; letter-spacing: -0.2px;">Rs {{ kpis.quotedValue|intcomma }}</div>
+                                    </td>
+                                    <td align="center" valign="middle" style="background-color: #07cdae; background: linear-gradient(135deg, #84d9d2 0%, #07cdae 100%); padding: 10px 4px; border-radius: 6px; width: 20%;">
+                                        <div class="kpi-title" style="font-size: 9px; font-weight: bold; color: #ffffff; text-transform: uppercase; margin-bottom: 3px; line-height: 1.1; letter-spacing: 0.1px; opacity: 0.95;">PO Value</div>
+                                        <div class="kpi-val-currency" style="font-size: 10.5px; font-weight: 700; color: #ffffff; white-space: nowrap; letter-spacing: -0.2px;">Rs {{ kpis.poValue|intcomma }}</div>
+                                    </td>
+                                    <td align="center" valign="middle" style="background-color: #7f39fb; background: linear-gradient(135deg, #c3a1ff 0%, #7f39fb 100%); padding: 10px 4px; border-radius: 6px; width: 20%;">
+                                        <div class="kpi-title" style="font-size: 9px; font-weight: bold; color: #ffffff; text-transform: uppercase; margin-bottom: 3px; line-height: 1.1; letter-spacing: 0.1px; opacity: 0.95;">Open-L1 Value</div>
+                                        <div class="kpi-val-currency" style="font-size: 10.5px; font-weight: 700; color: #ffffff; white-space: nowrap; letter-spacing: -0.2px;">Rs {{ kpis.openL1Value|intcomma }}</div>
+                                    </td>
+                                    <td align="center" valign="middle" style="background-color: #475569; background: linear-gradient(135deg, #64748b 0%, #475569 100%); padding: 10px 4px; border-radius: 6px; width: 20%;">
+                                        <div class="kpi-title" style="font-size: 9px; font-weight: bold; color: #ffffff; text-transform: uppercase; margin-bottom: 3px; line-height: 1.1; letter-spacing: 0.1px; opacity: 0.95;">Lost Value</div>
+                                        <div class="kpi-val-currency" style="font-size: 10.5px; font-weight: 700; color: #ffffff; white-space: nowrap; letter-spacing: -0.2px;">Rs {{ kpis.lostValue|intcomma }}</div>
+                                    </td>
+                                </tr>
+                                <!-- ROW 3: 6 Stage & Due Counts -->
+                                <tr>
+                                    <td align="center" valign="middle" style="background-color: #047edf; background: linear-gradient(135deg, #90caf9 0%, #047edf 100%); padding: 10px 4px; border-radius: 6px; width: 16.66%;">
+                                        <div class="kpi-title" style="font-size: 9.5px; font-weight: bold; color: #ffffff; text-transform: uppercase; margin-bottom: 3px; line-height: 1.1; letter-spacing: 0.2px; opacity: 0.95;">Sales To Quote</div>
+                                        <div class="kpi-value" style="font-size: 16px; font-weight: 700; color: #ffffff;">{{ kpis.salesToQuoteCount|default:"0" }}</div>
+                                    </td>
+                                    <td align="center" valign="middle" style="background-color: #7f39fb; background: linear-gradient(135deg, #c3a1ff 0%, #7f39fb 100%); padding: 10px 4px; border-radius: 6px; width: 16.66%;">
+                                        <div class="kpi-title" style="font-size: 9.5px; font-weight: bold; color: #ffffff; text-transform: uppercase; margin-bottom: 3px; line-height: 1.1; letter-spacing: 0.2px; opacity: 0.95;">Pending Sales</div>
+                                        <div class="kpi-value" style="font-size: 16px; font-weight: 700; color: #ffffff;">{{ kpis.pendingWithSalesCount|default:"0" }}</div>
+                                    </td>
+                                    <td align="center" valign="middle" style="background-color: #fe7096; background: linear-gradient(135deg, #ffbf96 0%, #fe7096 100%); padding: 10px 4px; border-radius: 6px; width: 16.66%;">
+                                        <div class="kpi-title" style="font-size: 9.5px; font-weight: bold; color: #ffffff; text-transform: uppercase; margin-bottom: 3px; line-height: 1.1; letter-spacing: 0.2px; opacity: 0.95;">Pending Engg</div>
+                                        <div class="kpi-value" style="font-size: 16px; font-weight: 700; color: #ffffff;">{{ kpis.pendingWithEnggCount|default:"0" }}</div>
+                                    </td>
+                                    <td align="center" valign="middle" style="background-color: #07cdae; background: linear-gradient(135deg, #84d9d2 0%, #07cdae 100%); padding: 10px 4px; border-radius: 6px; width: 16.66%;">
+                                        <div class="kpi-title" style="font-size: 9.5px; font-weight: bold; color: #ffffff; text-transform: uppercase; margin-bottom: 3px; line-height: 1.1; letter-spacing: 0.2px; opacity: 0.95;">Pending Costing</div>
+                                        <div class="kpi-value" style="font-size: 16px; font-weight: 700; color: #ffffff;">{{ kpis.pendingWithCostingCount|default:"0" }}</div>
+                                    </td>
+                                    <td align="center" valign="middle" style="background-color: #fe7096; background: linear-gradient(135deg, #ffbf96 0%, #fe7096 100%); padding: 10px 4px; border-radius: 6px; width: 16.66%;">
+                                        <div class="kpi-title" style="font-size: 9.5px; font-weight: bold; color: #ffffff; text-transform: uppercase; margin-bottom: 3px; line-height: 1.1; letter-spacing: 0.2px; opacity: 0.95;">Today's Due</div>
+                                        <div class="kpi-value" style="font-size: 16px; font-weight: 700; color: #ffffff;">{{ kpis.todaysDue|default:"0" }}</div>
+                                    </td>
+                                    <td align="center" valign="middle" style="background-color: #7f39fb; background: linear-gradient(135deg, #c3a1ff 0%, #7f39fb 100%); padding: 10px 4px; border-radius: 6px; width: 16.66%;">
+                                        <div class="kpi-title" style="font-size: 9.5px; font-weight: bold; color: #ffffff; text-transform: uppercase; margin-bottom: 3px; line-height: 1.1; letter-spacing: 0.2px; opacity: 0.95;">Tomorrow Due</div>
+                                        <div class="kpi-value" style="font-size: 16px; font-weight: 700; color: #ffffff;">{{ kpis.tomorrowDue|default:"0" }}</div>
+                                    </td>
+                                </tr>
+                            </table>
+
+                            <!-- OPEN RFQ DETAILED TABLE: 100% Fluid 6-Column Layout that never overflows -->
+                            <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width: 100%; table-layout: fixed; border-collapse: collapse; border: 1px solid #cbd5e1; font-size: 12px; border-radius: 6px; overflow: hidden; margin-bottom: 16px;">
+                                <thead>
+                                    <tr style="background: linear-gradient(135deg, #da8cff 0%, #9a55ff 100%); background-color: #9a55ff;">
+                                        <th align="center" style="font-weight: bold; color: #FFFFFF; border: 1px solid #cbd5e1; padding: 10px 4px; font-size: 11px; width: 5%; text-transform: uppercase; letter-spacing: 0.5px;">#</th>
+                                        <th align="left" style="font-weight: bold; color: #FFFFFF; border: 1px solid #cbd5e1; padding: 10px 8px; font-size: 11px; width: 21%; text-transform: uppercase; letter-spacing: 0.5px;">Project / RFQ No</th>
+                                        <th align="left" style="font-weight: bold; color: #FFFFFF; border: 1px solid #cbd5e1; padding: 10px 8px; font-size: 11px; width: 25%; text-transform: uppercase; letter-spacing: 0.5px;">Customer & Division</th>
+                                        <th align="left" style="font-weight: bold; color: #FFFFFF; border: 1px solid #cbd5e1; padding: 10px 8px; font-size: 11px; width: 18%; text-transform: uppercase; letter-spacing: 0.5px;">Dates</th>
+                                        <th align="center" style="font-weight: bold; color: #FFFFFF; border: 1px solid #cbd5e1; padding: 10px 4px; font-size: 11px; width: 8%; text-transform: uppercase; letter-spacing: 0.5px;">Aging</th>
+                                        <th align="left" style="font-weight: bold; color: #FFFFFF; border: 1px solid #cbd5e1; padding: 10px 8px; font-size: 11px; width: 23%; text-transform: uppercase; letter-spacing: 0.5px;">Status & Remarks</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for enq in enquiries %}
+                                    <tr style="background-color: {% if forloop.counter|divisibleby:2 %}#fdfbff{% else %}#ffffff{% endif %}; border-bottom: 1px solid #e2e8f0;">
+                                        <td align="center" style="border: 1px solid #cbd5e1; padding: 8px 4px; color: #475569; font-weight: 500;">{{ forloop.counter }}</td>
+                                        <td align="left" style="border: 1px solid #cbd5e1; padding: 8px 8px; word-break: break-word;">
+                                            <div style="font-weight: bold; color: #9a55ff;">{{ enq.project_number }}</div>
+                                            <div style="font-size: 11px; color: #475569; margin-top: 2px;">{{ enq.rfq_no }}</div>
+                                        </td>
+                                        <td align="left" style="border: 1px solid #cbd5e1; padding: 8px 8px; word-break: break-word;">
+                                            <div style="font-weight: 600; color: #1e293b;">{{ enq.customer.name }}</div>
+                                            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">
+                                                {{ enq.division.name }}{% if enq.sbu %} &bull; SBU: {{ enq.sbu.name }}{% endif %}{% if enq.rfq_type %} &bull; {{ enq.rfq_type.name }}{% endif %}
+                                            </div>
+                                        </td>
+                                        <td align="left" style="border: 1px solid #cbd5e1; padding: 8px 8px; word-break: break-word;">
+                                            <div style="font-size: 11px; color: #475569; white-space: nowrap;">RFQ: {{ enq.rfq_date|date:"d-m-Y"|default:enq.rfq_date }}</div>
+                                            <div style="font-size: 11px; color: #1e293b; font-weight: 600; margin-top: 2px; white-space: nowrap;">Due: {{ enq.rfq_due_date|date:"d-m-Y"|default:enq.rfq_due_date }}</div>
+                                        </td>
+                                        <td align="center" style="border: 1px solid #cbd5e1; padding: 8px 4px; color: #475569; font-weight: bold; font-size: 12px;">
+                                            {{ enq.rfq_aging }} d
+                                        </td>
+                                        <td align="left" style="border: 1px solid #cbd5e1; padding: 8px 8px; word-break: break-word;">
+                                            <div>
+                                                <span style="display: inline-block; padding: 2px 7px; background-color: #f3e8ff; color: #6b21a8; border-radius: 4px; font-size: 11px; font-weight: 600;">{{ enq.status }}</span>
+                                            </div>
+                                            {% if enq.remarks %}
+                                            <div style="font-size: 11px; color: #64748b; margin-top: 3px; line-height: 1.3;">
+                                                {{ enq.remarks|truncatechars:45 }}
+                                            </div>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                    {% empty %}
+                                    <tr>
+                                        <td colspan="6" align="center" style="padding: 24px; font-size: 13px; color: #64748b; border: 1px solid #cbd5e1;">No open RFQs as of today.</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+
+                            <!-- FOOTER DETAILS SECTION -->
+                            <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width: 100%; border-collapse: collapse; border-top: 1px solid #e2e8f0; padding-top: 14px;">
+                                <tr>
+                                    <td style="padding-top: 14px; text-align: left; font-size: 11.5px; color: #64748b; line-height: 1.5;">
+                                        <p style="margin: 0 0 4px 0;">&bull; Note: The complete detailed pipeline report has been attached to this email as a CSV spreadsheet (<strong>Daily-Tracker</strong>).</p>
+                                        <p style="margin: 0 0 4px 0;">This is an automated performance update generated by Astra CRM.</p>
+                                        <p style="margin: 0 0 10px 0;"><strong>Dispatch Date:</strong> {{ current_date }}</p>
+                                        <p style="margin: 0;">Best Regards,<br/><strong>Astra CRM Automation System</strong></p>
+                                    </td>
+                                </tr>
+                            </table>
+
+                        </td>
+                    </tr>
+                </table>
+
+            </td>
+        </tr>
+    </table>
+</body>
+</html>
